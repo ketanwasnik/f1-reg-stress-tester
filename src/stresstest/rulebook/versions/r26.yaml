@@ -251,3 +251,42 @@ values:
       threshold is defined (per-event, B7.2.1 b xiii — A6/D8). These are the
       regions where the rate limit stops binding, i.e. where the worst legal
       deceleration transients can occur (Rule 13 hypothesis, tested in physics).
+
+      
+  # --- Driver demand shaping (C5.12.3 torque floor, C5.13.1 latency) ----
+  # Two small REG scalars that bound the driver's demand map, not the ERS-K
+  # power directly. C5.12.3 is the most-negative torque demand allowed (engine-
+  # braking / regen floor); C5.13.1 is the pedal-to-demand control latency.
+  # Both R27-identical (not repeated in the r27 delta).
+
+  C5.12.3:
+    value:
+      kind: piecewise_linear
+      input: N
+      input_unit: rpm
+      segments:
+        - {in_min: 0.0, in_max: null, slope: -0.0027, intercept: -30.0}
+    unit: Nm
+    article: C5.12.3
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Minimum driver torque-demand curve: the demand T must be a negative value
+      greater than T_min(N) = -0.0027*N - 30 (Nm), N in rpm. Slope unit Nm/rpm,
+      intercept Nm. This is the strongest engine-braking / regen torque the map
+      accepts; via P = T*omega (omega = 2*pi*N/60) it is a braking-power ceiling
+      rising to ~110.7 kW at 15000 rpm (engineering readout, tested in physics).
+      One segment across the engine range (no rpm breakpoint in the clause).
+
+  C5.13.1:
+    value: 50.0
+    unit: ms
+    article: C5.13.1
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Maximum delay between accelerator-pedal position input and the output
+      demand being achieved, as recorded by the FIA ADR / Standard ECU. Bounds
+      how instantly the quasi-steady physics core may treat a control change:
+      control-lag distance d = v*t is ~4.58 m at 330 kph (informs the R3
+      transient caveat). R27 identical.
