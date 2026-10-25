@@ -154,3 +154,62 @@ values:
       corner true -> false (R27 drops the mandatory fail-safe for the RW Flap,
       DOC-001). Kept a separate entry from the FW article (one article = one
       value), so the forecast attributes each wing's change independently.
+
+      
+  # Group (iii): C5.2.8 deploy caps — R27 replaces R26's speed-tapered curves
+  # with FLAT caps. A5=(a): baseline is pure flat caps (no R26-shape-scaling);
+  # A1 (the repeated old taper) is read as a drafting artefact -> flat-cap-only
+  # baseline, the taper reading deferred to a variant file. A2-DEFER: the
+  # Overtake-active quali/SQ cap OUTSIDE power-limited periods is NOT stated in
+  # R27 and is left a documented gap (FITTED/estimated from telemetry later,
+  # like C4.7 / C9.6.2) — NOT assumed. Only the three stated REG flat caps are
+  # encoded, so this entry is 100% REG. Each flat cap is a single-segment
+  # piecewise_linear (slope 0) so the physics layer reads C5.2.8 the same way
+  # across versions; store-raw-clip still applies (physics does min(cap, 375)),
+  # though the clip is inert here since every flat cap is below the 375 ceiling.
+
+  C5.2.8:
+    value:
+      overtake_active:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: null, slope: 0.0, intercept: 350.0}
+      overtake_inactive:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: null, slope: 0.0, intercept: 300.0}
+      power_limited_quali:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: null, slope: 0.0, intercept: 300.0}
+      power_limited_sector:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: null, slope: 0.0, intercept: 250.0}
+    unit: kW
+    article: C5.2.8
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      R27 flat deploy caps, replacing the R26 speed-tapered curves. Stated REG
+      clauses: i overtake_active 350 kW (Race/Sprint, OT active); ii 300 kW,
+      split here into overtake_inactive (Race/Sprint, OT not active) and
+      power_limited_quali (Quali/SQ power-limited period); iii
+      power_limited_sector 250 kW (Race/Sprint power-limited sector). Each is a
+      flat single-segment curve, clipped by C5.2.7 (375) in the physics layer
+      (inert: all caps < 375). NOT encoded (A2-DEFER): the OT-active quali/SQ cap
+      outside power-limited periods — unstated in R27, a documented gap to be
+      FITTED/estimated from telemetry. A1 (the repeated R26 taper in R27 iii) is
+      read as a drafting artefact (flat-cap baseline); A5=(a) keeps the baseline
+      pure flat caps; both the A1-taper and A5-scaled readings are variant files.
+      Key difference from R26: no high-speed taper to 0 — R27 holds 350/300 flat
+      at all speeds (e.g. 350 kW vs R26's 100 kW at 350 kph for an OT car), while
+      compressing the active-vs-inactive gap to a flat 50 kW.

@@ -65,7 +65,8 @@ def test_changed_articles_from_r27(r27):
 
 def test_unchanged_articles_inherited(r27):
     # these are NOT in r27.yaml -> must come from the r26 base
-    for a in ("C5.2.5", "C5.2.8", "C5.12.4", "C5.12.7", "C4.1", "C9.8.4"):
+    # (C5.2.8 is overlaid by R27 group iii, so it is NOT in this list)
+    for a in ("C5.2.5", "C5.12.4", "C5.12.7", "C4.1", "C9.8.4"):
         assert r27.provenance[a] == "r26"
 
 def test_r27_adds_exactly_one_article(r26, r27):
