@@ -1,0 +1,64 @@
+# R26 rulebook-as-code — 2026 F1 Technical Regulations, Section C Issue 21
+# (19 Oct 2026). VALUES ONLY, each cited by article. Verbatim clause text is
+# NOT stored here; it lives only in the private regs_local extracts.
+#
+# Value shapes:
+#   - a mapping of named scalars (e.g. C5.2.3): read each field by name.
+#   - a piecewise-linear curve: kind: piecewise_linear, with
+#       segments: [{in_min, in_max, slope, intercept}]
+#     giving  output = slope*input + intercept  over the half-open input range
+#     [in_min, in_max);  null = unbounded on that side.
+#   `unit` is the OUTPUT unit; coefficient units are stated in `note`.
+
+version: R26
+
+values:
+
+  # --- Fuel energy flow — ICE chemical-power ceiling --------------------
+
+  C5.2.3:
+    value:
+      fuel_energy_flow_max: 3000.0
+      per_cylinder_max: 550.0
+    unit: MJ/h
+    article: C5.2.3
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Absolute fuel energy flow ceiling (3000 MJ/h) and per-cylinder sub-limit
+      (550 MJ/h). The C5.2.4 ramp reaches 3000 MJ/h exactly at 10500 rpm, so
+      this flat cap binds at and above 10500 rpm.
+
+  C5.2.4:
+    value:
+      kind: piecewise_linear
+      input: N
+      input_unit: rpm
+      segments:
+        - {in_min: 0.0, in_max: 10500.0, slope: 0.27, intercept: 165.0}
+    unit: MJ/h
+    article: C5.2.4
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Fuel energy flow ceiling below 10500 rpm: EF = 0.27*N + 165 (MJ/h),
+      N in rpm. Slope unit MJ/h per rpm, intercept MJ/h. Equals 3000 MJ/h at
+      N=10500 (continuous with the C5.2.3 flat cap).
+
+  C5.2.5:
+    value:
+      kind: piecewise_linear
+      input: P_eng
+      input_unit: kW
+      segments:
+        - {in_min: null, in_max: -50.0, slope: 0.0, intercept: 380.0}
+        - {in_min: -50.0, in_max: null, slope: 9.78, intercept: 869.0}
+    unit: MJ/h
+    article: C5.2.5
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Partial-load fuel-flow upper limit vs engine power P_eng (kW): floor
+      380 MJ/h for P_eng <= -50 kW; EF = 9.78*P_eng + 869 above. Continuous at
+      P_eng = -50 kW (both give 380 MJ/h). Upper-segment slope unit MJ/h per kW,
+      intercept MJ/h. R27 identical (not repeated in the r27 delta).
