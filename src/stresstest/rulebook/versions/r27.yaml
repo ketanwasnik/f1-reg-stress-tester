@@ -1,0 +1,117 @@
+# R27 delta overlay — 2027 F1 Technical Regulations, Section C Issue 04
+# (19 Oct 2026). Lists ONLY the articles that change from the R26 base, so the
+# file reads as the literal 2026->2027 diff the forecast attribution needs
+# (D-D). Unchanged articles are inherited from r26 by the loader's base chain.
+# VALUES ONLY; verbatim clause text lives in the private regs_local extracts.
+#
+# Group (i): clean energy/fuel deltas + the R27-only C5.12.9. All REG, all read
+# verbatim from the 2027 C Iss04 extracts (no assumptions). The aero delta
+# (group ii) and the ambiguous C5.2.8 (group iii) land in later commits.
+
+version: R27
+base: r26
+
+values:
+
+  C5.2.3:
+    value:
+      fuel_energy_flow_max: 3150.0
+      per_cylinder_max: 550.0
+    unit: MJ/h
+    article: C5.2.3
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      Fuel energy flow ceiling raised 3000 -> 3150 MJ/h; per-cylinder sub-limit
+      unchanged at 550. The C5.2.4 R27 ramp reaches 3150 at 10500 rpm, so this
+      flat cap binds at and above 10500 rpm (continuous, as in R26).
+
+  C5.2.4:
+    value:
+      kind: piecewise_linear
+      input: N
+      input_unit: rpm
+      segments:
+        - {in_min: 0.0, in_max: 10500.0, slope: 0.284, intercept: 168.0}
+    unit: MJ/h
+    article: C5.2.4
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      Fuel energy flow below 10500 rpm: EF = 0.284*N + 168 (MJ/h) — both
+      coefficients changed from R26 (0.27, 165). Slope unit MJ/h per rpm,
+      intercept MJ/h. Equals 3150 MJ/h at N=10500 (continuous with the R27
+      C5.2.3 flat cap).
+
+  C5.2.7:
+    value: 375.0
+    unit: kW
+    article: C5.2.7
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      Absolute ERS-K DC power ceiling raised 350 -> 375 kW, both directions.
+      Still caps every C5.2.8 deploy curve via min(curve, 375) in the physics
+      layer (store-raw-clip): the higher ceiling re-clips the raw curves
+      automatically.
+
+  C5.2.9:
+    value: 4.5
+    unit: MJ
+    article: C5.2.9
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      ES state-of-charge window raised 4 -> 4.5 MJ. More usable electrical
+      energy to move within a lap -> larger legal SoC spread between two cars
+      (the T1 closing-speed headroom grows).
+
+  C5.2.10:
+    value:
+      base: 8.5
+      reduced_i: 7.0
+      quali_floor_ii: 4.0
+      overtake_bonus_iii: 0.5
+      special_laps_b: 10.0
+    unit: MJ
+    article: C5.2.10
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      Per-lap recharge. base 8.5 and conditions i-iii unchanged from R26
+      (including the 4 MJ quali floor). R27 ADDS clause b: special_laps_b 10 MJ
+      on reconnaissance / formation / safety-car laps (Race/Sprint) and outlaps
+      / SECU-flagged slow laps (Quali/SQ). Which value is active is per-event
+      (A6/D8). No recharge limit behind SC in Low Grip.
+
+  C5.12.6:
+    value:
+      rate_max_long_sector: 50.0
+      rate_max_default: 100.0
+      long_sector_distance_threshold: 3500.0
+      total_reduction_max: 725.0
+      ersk_rate_gate: 100.0
+    unit: mixed
+    article: C5.12.6
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      Power-reduction rate limits unchanged (50 / 100 kW/s, 3500 m threshold,
+      100 kW ERS-K gate); only the cumulative cap rises 700 -> 725 kW. Units as
+      the R26 entry.
+
+  C5.12.9:
+    value:
+      min_demand_rpm_threshold: 10000.0
+      mguk_dc_floor: 350.0
+    unit: mixed
+    article: C5.12.9
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      R27-only, new in 2027. Above min_demand_rpm_threshold 10000 rpm (unit
+      rpm), the driver's maximum power demand must not be less than the sum of
+      the maximum ICE power and mguk_dc_floor 350 kW of MGU-K DC power (unit kW).
+      max ICE power is not a fixed scalar (set by the fuel-flow curves), so only
+      the rpm threshold and the 350 kW MGU-K floor are encoded; the physics
+      layer adds the ICE term. Cross-refs the A2 quali-cap reasoning (350 kW).
