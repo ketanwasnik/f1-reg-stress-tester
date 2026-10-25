@@ -3,11 +3,13 @@
 # NOT stored here; it lives only in the private regs_local extracts.
 #
 # Value shapes:
+#   - a bare scalar (e.g. C5.2.7): a single number.
 #   - a mapping of named scalars (e.g. C5.2.3): read each field by name.
 #   - a piecewise-linear curve: kind: piecewise_linear, with
 #       segments: [{in_min, in_max, slope, intercept}]
 #     giving  output = slope*input + intercept  over the half-open input range
 #     [in_min, in_max);  null = unbounded on that side.
+#   - a mapping of named curves (e.g. C5.2.8): each value a piecewise_linear.
 #   `unit` is the OUTPUT unit; coefficient units are stated in `note`.
 
 version: R26
@@ -62,3 +64,55 @@ values:
       380 MJ/h for P_eng <= -50 kW; EF = 9.78*P_eng + 869 above. Continuous at
       P_eng = -50 kW (both give 380 MJ/h). Upper-segment slope unit MJ/h per kW,
       intercept MJ/h. R27 identical (not repeated in the r27 delta).
+
+  # --- ERS-K power limits — the H1 closing-speed core -------------------
+
+  C5.2.7:
+    value: 350.0
+    unit: kW
+    article: C5.2.7
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Absolute ERS-K DC power ceiling, both directions. Positive = deploy,
+      negative = harvest; this is the magnitude limit on each. It caps every
+      C5.2.8 deploy curve, so effective deploy = min(C5.2.8 curve, 350). The
+      physics layer applies that min (store-raw-clip-in-physics). R27 -> 375 kW.
+
+  C5.2.8:
+    value:
+      overtake_inactive:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: 340.0, slope: -5.0, intercept: 1800.0}
+          - {in_min: 340.0, in_max: 345.0, slope: -20.0, intercept: 6900.0}
+          - {in_min: 345.0, in_max: null, slope: 0.0, intercept: 0.0}
+      overtake_active:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: 355.0, slope: -20.0, intercept: 7100.0}
+          - {in_min: 355.0, in_max: null, slope: 0.0, intercept: 0.0}
+      power_limited_sector:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: 310.0, slope: 0.0, intercept: 250.0}
+          - {in_min: 310.0, in_max: 340.0, slope: -5.0, intercept: 1800.0}
+          - {in_min: 340.0, in_max: 345.0, slope: -20.0, intercept: 6900.0}
+          - {in_min: 345.0, in_max: null, slope: 0.0, intercept: 0.0}
+    unit: kW
+    article: C5.2.8
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      RAW deploy power caps vs car speed v (kph), stored verbatim BEFORE the
+      C5.2.7 clip; the physics layer applies min(curve, C5.2.7). i overtake
+      inactive: 1800-5v (<340), 6900-20v (340-345), 0 (>=345). ii overtake
+      active: 7100-20v (<355), 0 (>=355). iii power-limited sector (Race/Sprint):
+      250 (<310), then the i taper. Clipped knees fall at 290 kph (i) and 337.5
+      kph (ii). A1 (the R27 retained-taper reading) is an R27-only concern.
