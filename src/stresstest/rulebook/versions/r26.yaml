@@ -290,3 +290,47 @@ values:
       how instantly the quasi-steady physics core may treat a control change:
       control-lag distance d = v*t is ~4.58 m at 330 kph (informs the R3
       transient caveat). R27 identical.
+
+      
+  # --- Active aero actuator limits (C3.10.10 FW, C3.11.6 RW) ------------
+  # Structural limits on the two-position (Corner / Straight) active-aero
+  # system. Scoped encoding: the transition-time scalar and the failure-mode
+  # flag only — both are quantities or genuine R26->R27 deltas the forecast
+  # attribution needs. The two-position enum and the zone-gating (B7.1.1) are
+  # R27-identical logic left to the physics/behaviour layer, not the rulebook.
+  # FW and RW carry identical R26 values but are keyed separately (one article
+  # = one entry), so provenance stays per-article and they may diverge later.
+
+  C3.10.10:
+    value:
+      transition_time_ms: 400.0
+      failure_returns_to_corner: true
+    unit: mixed
+    article: C3.10.10
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Front-wing active-aero actuator. transition_time_ms 400 ms: max time from
+      the Standard-ECU mode-change command until the position sensor confirms
+      the commanded fixed position, unit ms (R27 -> 300 ms). failure_returns_to_
+      corner true: on system failure the FW Flap returns to Corner Mode
+      (dimensionless flag; R27 drops this mandatory fail-safe -> the forecast
+      attributes that change via the overlay). Engineering: mid-transition the
+      config is between Corner and Straight, covering d = v*t track (~36.7 m at
+      330 kph), an H1 closing-speed contributor. Two-position enum and zone-
+      gating (B7.1.1) are R27-identical and handled in the physics layer.
+
+  C3.11.6:
+    value:
+      transition_time_ms: 400.0
+      failure_returns_to_corner: true
+    unit: mixed
+    article: C3.11.6
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Rear-wing active-aero actuator (RW Flap). Values identical to C3.10.10 in
+      R26: transition_time_ms 400 ms (R27 -> 300 ms), unit ms; failure_returns_
+      to_corner true (R27 drops the mandatory fail-safe), dimensionless flag.
+      Keyed separately from the FW article so each wing's provenance is distinct
+      and they may diverge in a later issue. Engineering and scoping as C3.10.10.
