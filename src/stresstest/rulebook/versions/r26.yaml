@@ -334,3 +334,67 @@ values:
       to_corner true (R27 drops the mandatory fail-safe), dimensionless flag.
       Keyed separately from the FW article so each wing's provenance is distinct
       and they may diverge in a later issue. Engineering and scoping as C3.10.10.
+
+      
+  # --- Mass (C4) -------------------------------------------------------
+  # Minimum-mass and weight-distribution limits. These build the real car mass
+  # that replaces the group-4 800 kg placeholder in the physics core: total min
+  # mass = C4.1 base + C4.7 Nominal Tyre Mass (FITTED later, A7) + C4.6 heat
+  # hazard when declared. The C4.2 factors set the weight distribution driving
+  # the per-axle grip ellipse (Milliken & Milliken, Race Car Vehicle Dynamics,
+  # SAE 1995, Ch.2). All REG, all R27-identical. C4.7 NTM is deferred (no TR
+  # value, nothing to fit yet).
+
+  C4.1:
+    value:
+      quali_sq_base: 726.0
+      other_base: 724.0
+    unit: kg
+    article: C4.1
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Base minimum mass: quali_sq_base 726 kg during Qualifying and Sprint
+      Qualifying; other_base 724 kg in all other sessions. Both are additive
+      with the Nominal Tyre Mass (C4.7, FITTED later) and, when a Heat Hazard is
+      declared, the Heat Hazard Mass Increase (C4.6): total = base + NTM
+      (+ heat hazard). The 2 kg quali premium is the only base difference.
+
+  C4.2:
+    value:
+      front_axle_factor: 0.44
+      rear_axle_factor: 0.54
+    unit: dimensionless
+    article: C4.2
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Axle minimum-mass factors, applied to the C4.1 Minimum Mass, during
+      Qualifying and Sprint Qualifying only: measured front-axle mass >= 0.44 *
+      Mmin, rear-axle mass >= 0.54 * Mmin. They sum to 0.98, leaving ~2% of the
+      minimum mass unconstrained between the axles. Sets the weight-distribution
+      floor the physics core's per-axle grip model must respect.
+
+  C4.5.2:
+    value: 82.0
+    unit: kg
+    article: C4.5.2
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Reference mass of the driver plus any driver ballast must not be less than
+      82 kg at any time during the Competition.
+
+  C4.6:
+    value:
+      heat_hazard_ttcs: 5.0
+      heat_hazard_other: 2.0
+    unit: kg
+    article: C4.6
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Heat Hazard Mass Increase added to the C4.1 Minimum Mass when a Heat
+      Hazard is declared: heat_hazard_ttcs 5 kg for the declared TTCS (Race /
+      Sprint) session; heat_hazard_other 2 kg for the other sessions at that
+      Competition.
