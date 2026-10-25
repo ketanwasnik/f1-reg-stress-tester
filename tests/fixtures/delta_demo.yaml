@@ -1,0 +1,17 @@
+# Fixture only — NOT regulation data. A delta overlay on base_demo:
+# overrides X2, adds X3, leaves X1 untouched.
+version: DELTA_DEMO
+base: base_demo
+values:
+  X2:
+    value: 4.5
+    unit: MJ
+    article: X2
+    issue: "demo delta"
+    tag: REG
+  X3:
+    value: 375.0
+    unit: kW
+    article: X3
+    issue: "demo delta"
+    tag: REG

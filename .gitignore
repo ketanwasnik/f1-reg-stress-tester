@@ -1,0 +1,52 @@
+# ---------------------------------------------------------------------------
+# NEVER COMMIT — private / copyrighted / secret
+# ---------------------------------------------------------------------------
+# Verbatim FIA Technical & Sporting Regulation clause text (copyrighted,
+# supplied privately). Only tagged VALUES + article refs live in the committed
+# rulebook YAML; the clause prose stays local, here, forever.
+regs_local/
+*_TR_Extracts.md
+F1_Stress_Tester_TR_Extracts.md
+
+# Secrets / tokens / credentials
+.env
+.env.*
+*.pat
+*.token
+secrets.*
+
+# ---------------------------------------------------------------------------
+# Large / regenerable data (re-queryable, not source)
+# ---------------------------------------------------------------------------
+data/
+*.cache
+fastf1_cache/
+*.tif
+*.tiff
+*.hgt
+
+# ---------------------------------------------------------------------------
+# Python / tooling
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ---------------------------------------------------------------------------
+# Editor / OS
+# ---------------------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

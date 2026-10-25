@@ -1,0 +1,31 @@
+[project]
+name = "stresstest"
+version = "0.1.0"
+description = "Public adversarial stress-tester for F1 energy and active-aero regulations"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+# Added in later stages as each layer is built, so the base env stays light.
+# physics  : numpy, numba, casadi, scipy
+# world    : fastf1, rasterio
+# plots    : matplotlib, plotly
+# frontend : streamlit
+dev = [
+    "pytest>=8.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stresstest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
