@@ -116,3 +116,37 @@ values:
       active: 7100-20v (<355), 0 (>=355). iii power-limited sector (Race/Sprint):
       250 (<310), then the i taper. Clipped knees fall at 290 kph (i) and 337.5
       kph (ii). A1 (the R27 retained-taper reading) is an R27-only concern.
+
+  # --- Energy budget — ES window + recharge (H1/H2 energy side) ---------
+
+  C5.2.9:
+    value: 4.0
+    unit: MJ
+    article: C5.2.9
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      ES state-of-charge window (max - min SoC), the usable electrical energy
+      the car can move within a lap. This is the headroom that lets two legal
+      cars arrive at a stretch in different SoC states (the T1 closing-speed
+      scenario). R27 -> 4.5 MJ.
+
+  C5.2.10:
+    value:
+      base: 8.5
+      reduced_i: 7.0
+      quali_floor_ii: 4.0
+      overtake_bonus_iii: 0.5
+    unit: MJ
+    article: C5.2.10
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Per-lap recharge at the CU-K HV DC bus. base 8.5 MJ; (i) FIA may reduce to
+      7 MJ; (ii) FIA may further reduce to no less than 4 MJ in Quali/SQ (Iss21
+      changed this floor 5->4 MJ); (iii) up to +0.5 MJ additional under B7.2
+      (Overtake). Which value is active is a per-event figure (A6/D8) — sourced
+      or swept later, never baked in. No recharge limit behind SC in Low Grip.
+      A-priori (Rule 13, tested by the model, not asserted): at the 350 kW cap,
+      8.5 MJ buys ~24.3 s of full deploy per lap; with the 4 MJ window, ~35.7 s
+      — the seed of H2 (a lap wants far more, so it must clip).
