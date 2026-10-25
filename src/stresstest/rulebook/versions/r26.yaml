@@ -150,3 +150,104 @@ values:
       A-priori (Rule 13, tested by the model, not asserted): at the 350 kW cap,
       8.5 MJ buys ~24.3 s of full deploy per lap; with the 4 MJ window, ~35.7 s
       — the seed of H2 (a lap wants far more, so it must clip).
+
+      
+  # --- Power-reduction limits (C5.12) — the H1 leader-deceleration bound -
+  # These bound how fast and how far the driver maximum power demand (and the
+  # ERS-K DC power) may be cut during a power-limited(-pending) period. The
+  # kinematic consequence is  da = dP / (m*v)  (Gillespie, Fundamentals of
+  # Vehicle Dynamics, SAE 1992, Ch.2): a bounded power cut is a bounded decel,
+  # which is what caps the leader's slow-down in an H1 closing-speed event (D10).
+  # Condition-flag lists (C5.12.5, C5.12.7) are machine tokens; their meanings
+  # are in `note`, never verbatim clause prose (Rule 30).
+
+  C5.12.4:
+    value:
+      step_cut_max: 150.0
+      step_hold_min: 1.0
+      low_grip_sector_min_cut: 250.0
+    unit: mixed
+    article: C5.12.4
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Driver maximum power-demand STEP cut at the start of a power-limited-
+      pending period. step_cut_max 150 kW (the cut may not exceed this), unit
+      kW; step_hold_min 1 s (once applied the reduction is fixed for at least
+      this long), unit s; low_grip_sector_min_cut 250 kW (in Low Grip a cut of
+      at least this is imposed on specified Race/Sprint sectors), unit kW.
+      "Except for conforming to C5.2.8": reductions forced by the deploy curve
+      do NOT count against the 150 kW step. Larger cuts on specified circuit
+      sectors are a per-event figure (B7.2.1 b x) — A6/D8, sourced or swept
+      later, never baked in. a = dP/(m*v): 150 kW at 330 kph, 800 kg placeholder
+      mass -> ~0.21g (placeholder only; real mass FITTED in the physics core).
+
+  C5.12.6:
+    value:
+      rate_max_long_sector: 50.0
+      rate_max_default: 100.0
+      long_sector_distance_threshold: 3500.0
+      total_reduction_max: 700.0
+      ersk_rate_gate: 100.0
+    unit: mixed
+    article: C5.12.6
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Maximum RATE of reduction of driver maximum power demand, and its
+      cumulative ceiling, while ERS-K DC power is above the gate.
+      rate_max_long_sector 50 kW per 1 s period at Competitions where the FIA
+      determines the power-limited distance exceeds the threshold; rate_max_
+      default 100 kW per 1 s period otherwise; both unit kW/s. long_sector_
+      distance_threshold 3500 m (power-limited-distance trigger for the 50 kW/s
+      rate), unit m. total_reduction_max 700 kW (R26; R27 -> 725), the cumulative
+      cap on total power reduction, unit kW. ersk_rate_gate 100 kW: the rate cap
+      applies only whilst ERS-K DC power exceeds this, unit kW. Which rate is
+      active is a per-event figure (B7.2.1 b vi) — A6/D8. a = dP/(m*v): 50 kW/s
+      at 330 kph, 800 kg placeholder -> ~0.068g per second of ramp.
+
+  C5.12.5:
+    value:
+      increase_forbidden: true
+      exceptions:
+        - boost_selected
+        - power_reduction_reset_permitted
+    unit: dimensionless
+    article: C5.12.5
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Driver maximum power demand may not be INCREASED during any power-limited-
+      pending or power-limited period (increase_forbidden true), except on the
+      listed flags. Flag meanings: boost_selected = the driver has selected Boost
+      (Appendix C1: a mode that maintains or increases ERS-K power demand);
+      power_reduction_reset_permitted = a reset of a power reduction is permitted
+      on specified sectors subject to B7.2.1 (per-event, A6; in Low Grip, reset
+      only in the last LTCS sector, never TTCS, per B7.2.1 g). The physics layer
+      tests  flag in exceptions  to allow a demand increase.
+
+  C5.12.7:
+    value:
+      exceptions:
+        - theoretical_mguk_below_100kw
+        - ice_power_negative
+        - needed_for_c5_2_8_cap
+        - driver_demand_negative
+        - gearshift_in_progress
+        - speed_below_210kph
+    unit: dimensionless
+    article: C5.12.7
+    issue: "2026 C Iss21"
+    tag: REG
+    note: >
+      Conditions under which the ERS-K DC power may be reduced FASTER than the
+      C5.12.6 rate cap. Flag meanings: theoretical_mguk_below_100kw = the MGU-K
+      power resulting from reduction at the C5.12.6 rate is already below 100 kW;
+      ice_power_negative = ICE power is negative and ERS-K must drop further to
+      meet driver demand; needed_for_c5_2_8_cap = ERS-K must drop to meet the
+      C5.2.8 deploy cap; driver_demand_negative = driver power demand is negative;
+      gearshift_in_progress = a gearshift is underway; speed_below_210kph = car
+      speed is below 210 kph, EXCEPT on specified sectors where a higher speed
+      threshold is defined (per-event, B7.2.1 b xiii — A6/D8). These are the
+      regions where the rate limit stops binding, i.e. where the worst legal
+      deceleration transients can occur (Rule 13 hypothesis, tested in physics).
