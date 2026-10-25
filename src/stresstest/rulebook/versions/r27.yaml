@@ -115,3 +115,42 @@ values:
       max ICE power is not a fixed scalar (set by the fuel-flow curves), so only
       the rpm threshold and the 350 kW MGU-K floor are encoded; the physics
       layer adds the ICE term. Cross-refs the A2 quali-cap reasoning (350 kW).
+
+      
+  # Group (ii): aero delta (C3.10.10 FW, C3.11.6 RW). Two changes per wing,
+  # both REG: transition time 400 -> 300 ms, and the mandatory fail-safe
+  # dropped (R27 only requires teams to minimise + document the risk per
+  # DOC-001). The fail-safe flip is a genuine new R27 hazard surface — a failed
+  # wing can no longer be assumed to revert to the safe Corner Mode.
+
+  C3.10.10:
+    value:
+      transition_time_ms: 300.0
+      failure_returns_to_corner: false
+    unit: mixed
+    article: C3.10.10
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      Front-wing active-aero actuator, R27. transition_time_ms 400 -> 300 ms
+      (unit ms): faster mode change, so the mid-transition aero-in-flux window
+      shrinks (~27.5 m vs 36.7 m at 330 kph). failure_returns_to_corner true ->
+      false (dimensionless flag): R27 drops the mandatory return-to-Corner-Mode
+      fail-safe, requiring only that teams minimise and document failure modes
+      (DOC-001). The physics/hazard layer can no longer assume a failed FW Flap
+      reverts to the safe high-downforce state.
+
+  C3.11.6:
+    value:
+      transition_time_ms: 300.0
+      failure_returns_to_corner: false
+    unit: mixed
+    article: C3.11.6
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      Rear-wing active-aero actuator (RW Flap), R27. Same two changes as
+      C3.10.10: transition_time_ms 400 -> 300 ms (unit ms); failure_returns_to_
+      corner true -> false (R27 drops the mandatory fail-safe for the RW Flap,
+      DOC-001). Kept a separate entry from the FW article (one article = one
+      value), so the forecast attributes each wing's change independently.
