@@ -1,0 +1,99 @@
+# R27 variant A5 — C5.2.8 deploy caps, shaped reading (base: r27).
+# ---------------------------------------------------------------------------
+# Ambiguity A5 (handover): the R27 TR states only a single flat cap per mode
+# (350/300/300/250); the actual speed-dependent deploy curves were moved to
+# FIA-F1-DOC-111, which is NOT available. The r27 baseline reads the gap as
+# "pure flat caps at all speeds" (A5=a). This variant is the alternative
+# reading: DOC-111 reinstates the R26-SHAPED speed taper, re-anchored at the
+# stated R27 plateau (Fork B).
+#
+# Construction (Fork B — no invented numbers):
+#   each mode's plateau = the R27 stated flat cap (REG, 2027 C Iss04);
+#   where the R26 taper LINE drops below that plateau, the R26 line takes over
+#   verbatim (REG, 2026 C Iss21). The only thing ASSUMED is the STRUCTURAL
+#   hypothesis that DOC-111 restores the R26 shape at all — no coefficient is
+#   fitted or guessed. Because the R27 active/sector plateaus equal the R26
+#   C5.2.7-clip values, active and power_limited_sector come out IDENTICAL to
+#   R26; only overtake_inactive (plateau 350 -> 300, knee 290 -> 300) and the
+#   R27-only power_limited_quali (same shape as inactive) actually move.
+#
+# Purpose: robustness flip for Suzuka H1/H2. At high speed this diverges hard
+# from the r27 flat baseline — e.g. OT-active at 350 kph: A5 = 7100-20*350 =
+# 100 kW (the R26 cutoff) vs baseline 350 kW held flat. A5 tests whether the
+# hazard ranking survives DOC-111 bringing back that cutoff.
+#
+# Whole-article tag is ASSUMED: every number is REG-sourced, but the entry
+# embodies the unverifiable DOC-111-shape hypothesis, so it is NOT read-from-
+# -TR. First non-REG value in the project -> first to clear the non-REG audit
+# (carries note + source). store-raw-clip still applies in physics: min(curve,
+# C5.2.7=375); inert here, every value <= 350.
+
+version: R27_A5
+base: r27
+
+values:
+
+  C5.2.8:
+    value:
+      overtake_active:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: 337.5, slope: 0.0, intercept: 350.0}
+          - {in_min: 337.5, in_max: 355.0, slope: -20.0, intercept: 7100.0}
+          - {in_min: 355.0, in_max: null, slope: 0.0, intercept: 0.0}
+      overtake_inactive:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: 300.0, slope: 0.0, intercept: 300.0}
+          - {in_min: 300.0, in_max: 340.0, slope: -5.0, intercept: 1800.0}
+          - {in_min: 340.0, in_max: 345.0, slope: -20.0, intercept: 6900.0}
+          - {in_min: 345.0, in_max: null, slope: 0.0, intercept: 0.0}
+      power_limited_quali:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: 300.0, slope: 0.0, intercept: 300.0}
+          - {in_min: 300.0, in_max: 340.0, slope: -5.0, intercept: 1800.0}
+          - {in_min: 340.0, in_max: 345.0, slope: -20.0, intercept: 6900.0}
+          - {in_min: 345.0, in_max: null, slope: 0.0, intercept: 0.0}
+      power_limited_sector:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: 310.0, slope: 0.0, intercept: 250.0}
+          - {in_min: 310.0, in_max: 340.0, slope: -5.0, intercept: 1800.0}
+          - {in_min: 340.0, in_max: 345.0, slope: -20.0, intercept: 6900.0}
+          - {in_min: 345.0, in_max: null, slope: 0.0, intercept: 0.0}
+    unit: kW
+    article: C5.2.8
+    issue: "2027 C Iss04"
+    tag: ASSUMED
+    note: >
+      A5 shaped reading of the R27 C5.2.8 deploy caps (Fork B). Each mode's
+      low-speed plateau is the R27 STATED flat cap (REG): overtake_active 350,
+      overtake_inactive 300, power_limited_quali 300, power_limited_sector 250.
+      Where the R26 taper line falls below that plateau, the R26 line is reused
+      VERBATIM (REG): 1800-5v then 6900-20v to 0 at 345 kph (active uses
+      7100-20v to 0 at 355). No coefficient is fitted or invented. Consequences
+      of the anchoring: overtake_active and power_limited_sector are IDENTICAL
+      to R26 (R27 plateaus equal the R26 C5.2.7-clip values); overtake_inactive
+      re-anchors plateau 350 -> 300 with the plateau/taper knee moving 290 ->
+      300 kph; power_limited_quali (R27-only split) reuses the inactive shape.
+      The sole ASSUMED element is the STRUCTURAL hypothesis that the unavailable
+      DOC-111 reinstates the R26-shaped taper rather than the baseline flat cap
+      held at all speeds. Sensitivity: re-run Suzuka H1 (closing speed) and H2
+      vs the r27 flat-cap baseline; the divergence is concentrated at high speed
+      (OT-active at 350 kph: A5 100 kW vs baseline 350 kW; a 250 kW gap). Clipped
+      in physics by C5.2.7 (375) via min(curve, 375) — inert, all values <= 350.
+    source: >
+      R26 C5.2.8 taper segments [2026 C Iss21] + R27 C5.2.8 stated plateaus
+      [2027 C Iss04], composed by the Fork B anchor method (R26 shape, R27
+      plateau). Fills the FIA-F1-DOC-111 gap (speed-dependent deploy curves,
+      referenced by R27 C5.2.8 but not supplied). Structural hypothesis only;
+      no fitted parameter. Baseline comparison: versions/r27.yaml C5.2.8.

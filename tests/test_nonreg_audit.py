@@ -35,7 +35,7 @@ from stresstest.rulebook.models import Rulebook, Tag, TaggedValue
 # Grow this as variants land (r27_a5, r27_a1, ...). The meta-test below fails
 # if a *.yaml appears in versions/ that is not listed here.
 # ---------------------------------------------------------------------------
-AUDITED_VERSIONS: tuple[str, ...] = ("r26", "r27")
+AUDITED_VERSIONS: tuple[str, ...] = ("r26", "r27", "r27_a5")
 
 
 # ---- helpers: build synthetic Rulebooks directly, bypassing YAML -----------
