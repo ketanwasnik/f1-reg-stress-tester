@@ -1,0 +1,106 @@
+# R27 variant A1 — retained-R26-sector-taper reading of C5.2.8 (base: r27).
+# ---------------------------------------------------------------------------
+# Ambiguity A1 (handover): R27 C5.2.8 clause iii is reproduced in the 2027 PDF
+# in UNCHANGED (black) text — the R26 race power-limited-SECTOR taper, verbatim
+# — sitting below the new flat-cap clauses i/ii/iii. The r27 baseline reads that
+# black text as a drafting artefact and uses pure flat caps. This variant is the
+# alternative "the black text is live" reading, taken LITERALLY (A1-narrow):
+#
+#   only the one mode the black text actually covers — power_limited_sector —
+#   reverts to the R26 clause-iii taper. The overtake modes (i/ii) and the
+#   Quali/SQ split have NO taper reproduced anywhere in R27, so they stay at the
+#   R27 stated flat caps. Reinstating an R26 taper for THEM would be the A5
+#   structural hypothesis (DOC-111 restores the R26 shape), NOT the A1 reading —
+#   that is exactly what makes A5 ASSUMED and keeps A1 REG.
+#
+# Clause-combination robustness: in the sector mode the new flat 250 (R27 iii)
+# and the black-text R26 taper coexist. The taper is 250 at/below 310 kph and
+# below 250 above it, so min(flat 250, taper) == taper at every speed — the A1
+# sector curve is identical whether the taper REPLACES the flat clause or merely
+# COEXISTS with it and the physics takes the min. No interpretive choice touches
+# a number here.
+#
+# Every value is stated verbatim in the R27 PDF: the flat caps from clauses
+# i/ii/iii, and the sector taper from the black-text clause iii. No number is
+# invented, derived, or fitted -> whole-article tag REG. Does NOT exercise the
+# non-REG audit (REG exempt), but r27_a1 is added to AUDITED_VERSIONS so the
+# coverage meta-test stays satisfied.
+#
+# Construction (copy-paste, Rule 2):
+#   overtake_active      = r27 flat 350  (verbatim from versions/r27.yaml)
+#   overtake_inactive    = r27 flat 300  (verbatim from versions/r27.yaml)
+#   power_limited_quali  = r27 flat 300  (verbatim from versions/r27.yaml)
+#   power_limited_sector = R26 clause-iii taper (verbatim; byte-identical to the
+#                          A5 sector curve in versions/r27_a5.yaml)
+#
+# Robustness ladder:
+#   vs r27 baseline : differs in power_limited_sector ONLY.
+#   vs r27_a5       : differs in overtake_active/inactive + quali ONLY (A1 holds
+#                     the R27 flat caps there; A5 applies the R26 taper). The two
+#                     variants' sector curves are IDENTICAL.
+# So A1 and A5 probe genuinely non-overlapping robustness questions for the
+# Suzuka H1/H2 flips.
+#
+# store-raw-clip still applies in physics: min(curve, C5.2.7=375). Inert here —
+# max A1 deploy value is 350 (<375).
+
+version: R27_A1
+base: r27
+
+values:
+
+  C5.2.8:
+    value:
+      overtake_active:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: null, slope: 0.0, intercept: 350.0}
+      overtake_inactive:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: null, slope: 0.0, intercept: 300.0}
+      power_limited_quali:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: null, slope: 0.0, intercept: 300.0}
+      power_limited_sector:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: 310.0, slope: 0.0, intercept: 250.0}
+          - {in_min: 310.0, in_max: 340.0, slope: -5.0, intercept: 1800.0}
+          - {in_min: 340.0, in_max: 345.0, slope: -20.0, intercept: 6900.0}
+          - {in_min: 345.0, in_max: null, slope: 0.0, intercept: 0.0}
+    unit: kW
+    article: C5.2.8
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      A1 alternative reading of R27 C5.2.8 (A1-narrow): the black-text clause iii
+      reproduced in the 2027 PDF (the R26 race power-limited-sector taper) is read
+      as a live limit rather than a drafting artefact. Taken literally, this
+      changes ONLY the power_limited_sector mode, which reverts to the R26
+      clause-iii taper (250 below 310 kph; 1800-5v over 310-340; 6900-20v over
+      340-345; 0 at/above 345). The overtake modes and the Quali/SQ split have no
+      taper stated anywhere in R27, so they hold the R27 flat caps verbatim
+      (overtake_active 350, overtake_inactive 300, power_limited_quali 300). The
+      sector taper's max is 250 so min(flat 250, taper) == taper at every speed:
+      the curve is identical whether the taper replaces or coexists with the flat
+      clause. Every value is read from the R27 TR -> REG; no coefficient invented.
+      Used only for Suzuka H1/H2 robustness flips. Differs from the r27 baseline
+      in power_limited_sector only; differs from r27_a5 in the overtake modes +
+      quali only (sector identical). Clipped in physics by C5.2.7 (375) via
+      min(curve, 375) — inert, max value 350.
+    source: >
+      R27 C5.2.8 [2027 C Iss04]: flat caps from clauses i (overtake_active 350),
+      ii (overtake_inactive / power_limited_quali 300); sector taper from the
+      black-text clause iii, which reproduces the R26 C5.2.8 iii segments [2026 C
+      Iss21] verbatim. Baseline comparison: versions/r27.yaml C5.2.8. Sector curve
+      byte-identical to versions/r27_a5.yaml power_limited_sector.
