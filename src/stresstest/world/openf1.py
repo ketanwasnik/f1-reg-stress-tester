@@ -1,0 +1,95 @@
+"""OpenF1 data ingest: fetch a single flying lap's position trace.
+
+Network and disk I/O live here, out of the geometry kernel, so the kernel
+stays unit-testable offline. Raw API responses are cached under
+data/openf1_cache/ so a pulled session is reproducible and re-runs work
+offline (Rule 26 spirit; data/ is gitignored).
+
+OpenF1 position (x, y, z) comes from the same F1 position stream as FastF1,
+in units of 1/10 m; this module scales to metres on the way out.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import numpy as np
+import requests
+
+BASE = "https://api.openf1.org/v1"
+POS_UNIT_TO_M = 0.1  # OpenF1 x/y/z are in 1/10 m
+
+
+@dataclass(frozen=True)
+class LapTrace:
+    x: np.ndarray        # metres
+    y: np.ndarray        # metres
+    year: int
+    circuit: str
+    session: str
+    driver_number: int
+    lap_number: int
+    lap_duration: float
+    session_key: int
+    n_raw: int           # points returned inside the lap window
+
+
+def _cache_dir() -> Path:
+    d = Path("data") / "openf1_cache"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _get(path, **params):
+    """GET an OpenF1 endpoint, caching the raw JSON to disk by path+params."""
+    stem = path + "__" + "_".join(f"{k}-{v}" for k, v in sorted(params.items()))
+    stem = "".join(c if (c.isalnum() or c in "-_") else "_" for c in stem)
+    fp = _cache_dir() / f"{stem}.json"
+    if fp.exists():
+        return json.loads(fp.read_text(encoding="utf-8"))
+    r = requests.get(f"{BASE}/{path}", params=params, timeout=60)
+    r.raise_for_status()
+    data = r.json()
+    fp.write_text(json.dumps(data), encoding="utf-8")
+    return data
+
+
+def load_fastest_lap_xy(year, country, session="Qualifying") -> LapTrace:
+    """Fetch the fastest lap's (x, y) position trace, in metres.
+
+    Picks the session's fastest timed lap, windows the driver's location
+    stream to that lap, and returns a single-lap trace.
+    """
+    sessions = _get("sessions", year=year, country_name=country,
+                    session_name=session)
+    if not sessions:
+        raise RuntimeError(f"OpenF1: no {year} {country} {session} session found")
+    sk = sessions[0]["session_key"]
+    circuit = sessions[0].get("circuit_short_name", country)
+
+    laps = _get("laps", session_key=sk)
+    timed = [lp for lp in laps if lp.get("lap_duration") and lp.get("date_start")]
+    if not timed:
+        raise RuntimeError("OpenF1: no timed laps with a date_start")
+    fast = min(timed, key=lambda lp: lp["lap_duration"])
+    drv = fast["driver_number"]
+
+    loc = _get("location", session_key=sk, driver_number=drv)
+    t0 = datetime.fromisoformat(fast["date_start"])
+    t1 = t0 + timedelta(seconds=float(fast["lap_duration"]))
+    pts = [
+        d for d in loc
+        if d.get("x") is not None and d.get("y") is not None
+        and t0 <= datetime.fromisoformat(d["date"]) <= t1
+    ]
+    pts.sort(key=lambda d: d["date"])
+    x = np.array([d["x"] for d in pts], float) * POS_UNIT_TO_M
+    y = np.array([d["y"] for d in pts], float) * POS_UNIT_TO_M
+    return LapTrace(
+        x=x, y=y, year=year, circuit=circuit, session=session,
+        driver_number=drv, lap_number=int(fast["lap_number"]),
+        lap_duration=float(fast["lap_duration"]), session_key=int(sk),
+        n_raw=len(pts),
+    )
