@@ -26,6 +26,7 @@ POS_UNIT_TO_M = 0.1  # OpenF1 x/y/z are in 1/10 m
 class LapTrace:
     x: np.ndarray        # metres
     y: np.ndarray        # metres
+    z: np.ndarray        # metres (elevation, from the same stream)
     year: int
     circuit: str
     session: str
@@ -87,8 +88,9 @@ def load_fastest_lap_xy(year, country, session="Qualifying") -> LapTrace:
     pts.sort(key=lambda d: d["date"])
     x = np.array([d["x"] for d in pts], float) * POS_UNIT_TO_M
     y = np.array([d["y"] for d in pts], float) * POS_UNIT_TO_M
+    z = np.array([(d.get("z") or 0.0) for d in pts], float) * POS_UNIT_TO_M
     return LapTrace(
-        x=x, y=y, year=year, circuit=circuit, session=session,
+        x=x, y=y, z=z, year=year, circuit=circuit, session=session,
         driver_number=drv, lap_number=int(fast["lap_number"]),
         lap_duration=float(fast["lap_duration"]), session_key=int(sk),
         n_raw=len(pts),

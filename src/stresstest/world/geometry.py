@@ -95,3 +95,23 @@ def track_geometry(x, y, smooth, n_eval=None, periodic=False):
     kappa = curvature_spline(u_eval, tck)
     s = arc_length(xs, ys)
     return TrackGeometry(s=s, kappa=kappa, x=xs, y=ys, u=u_eval)
+
+def elevation_grade(s, z, smooth):
+    """Road grade and slope angle from elevation z sampled at arc length s.
+
+    grade = dz/ds (rise/run, dimensionless); theta = arctan(grade) [rad].
+    A 1-D smoothing spline is fit to z(s) and differentiated analytically, so
+    first-derivative noise is controlled. smooth is the UnivariateSpline
+    Reinsch factor (sum(residual^2) <= smooth); the exposed knob (Rule 24).
+    Returns (z_smooth, grade, theta), each aligned to the input s.
+    """
+    from scipy.interpolate import UnivariateSpline
+
+    s = np.asarray(s, float)
+    z = np.asarray(z, float)
+    keep = np.concatenate(([True], np.diff(s) > 0.0))  # strictly increasing for the spline
+    spl = UnivariateSpline(s[keep], z[keep], s=smooth)
+    z_smooth = spl(s)
+    grade = spl.derivative()(s)
+    theta = np.arctan(grade)
+    return z_smooth, grade, theta

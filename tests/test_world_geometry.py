@@ -11,10 +11,10 @@ from stresstest.world.geometry import (
     arc_length,
     curvature_fd,
     curvature_spline,
+    elevation_grade,
     smooth_xy,
     track_geometry,
 )
-
 
 def _circle(R, n, ccw=True, closed=False):
     end = 2 * np.pi
@@ -119,3 +119,50 @@ def test_smoothing_rejects_added_noise(sigma):
     k_sm = np.abs(curvature_spline(u_eval, tck)[5:-5])
     assert np.median(k_sm) == pytest.approx(1.0 / R, rel=0.1)  # within 10% of truth
     assert np.median(k_sm) < 0.1 * np.median(k_raw)            # and far below raw
+
+    # --- elevation grade -------------------------------------------------------
+
+def test_grade_constant_incline():
+    s = np.linspace(0, 1000, 500)
+    _, grade, theta = elevation_grade(s, 0.05 * s, smooth=0.0)
+    assert np.allclose(grade[5:-5], 0.05, atol=1e-4)
+    assert np.allclose(theta[5:-5], np.arctan(0.05), atol=1e-4)
+
+
+def test_grade_flat():
+    s = np.linspace(0, 1000, 500)
+    _, grade, _ = elevation_grade(s, np.full_like(s, 37.0), smooth=0.0)
+    assert np.allclose(grade, 0.0, atol=1e-6)
+
+
+def test_grade_sinusoid_derivative():
+    L, A = 1000.0, 20.0
+    s = np.linspace(0, L, 2000)
+    z = A * np.sin(2 * np.pi * s / L)
+    _, grade, _ = elevation_grade(s, z, smooth=0.0)
+    expected = A * (2 * np.pi / L) * np.cos(2 * np.pi * s / L)
+    assert np.allclose(grade[10:-10], expected[10:-10], atol=5e-4)
+
+
+def test_grade_sign():
+    s = np.linspace(0, 100, 200)
+    up = elevation_grade(s, 0.08 * s, smooth=0.0)[1]
+    down = elevation_grade(s, -0.08 * s, smooth=0.0)[1]
+    assert np.median(up) > 0 and np.median(down) < 0
+
+
+def test_grade_gravity_component_5pct():
+    s = np.linspace(0, 100, 200)
+    _, _, theta = elevation_grade(s, 0.05 * s, smooth=0.0)
+    a_grav = 9.81 * np.sin(theta)
+    assert np.allclose(a_grav[5:-5], 0.49, atol=0.02)  # ~0.49 m/s2 at 5%
+
+
+def test_grade_smoothing_rejects_noise():
+    rng = np.random.default_rng(1)
+    L, A, n, sigma = 1000.0, 20.0, 1500, 1.5
+    s = np.linspace(0, L, n)
+    z = A * np.sin(2 * np.pi * s / L) + rng.normal(0, sigma, n)
+    _, grade_sm, _ = elevation_grade(s, z, smooth=2 * n * sigma ** 2)
+    true = A * (2 * np.pi / L) * np.cos(2 * np.pi * s / L)
+    assert np.corrcoef(grade_sm[20:-20], true[20:-20])[0, 1] > 0.95
