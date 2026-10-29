@@ -1,4 +1,4 @@
-"""OpenF1 data ingest: fetch a single flying lap's position trace.
+"""OpenF1 data ingest: lap position trace + car telemetry.
 
 Network and disk I/O live here, out of the geometry kernel, so the kernel
 stays unit-testable offline. Raw API responses are cached under
@@ -37,6 +37,18 @@ class LapTrace:
     n_raw: int           # points returned inside the lap window
 
 
+@dataclass(frozen=True)
+class CarData:
+    speed: np.ndarray    # km/h
+    rpm: np.ndarray
+    n_gear: np.ndarray
+    throttle: np.ndarray
+    brake: np.ndarray
+    drs: np.ndarray
+    driver_number: int
+    session_key: int
+
+
 def _cache_dir() -> Path:
     d = Path("data") / "openf1_cache"
     d.mkdir(parents=True, exist_ok=True)
@@ -58,7 +70,7 @@ def _get(path, **params):
 
 
 def load_fastest_lap_xy(year, country, session="Qualifying") -> LapTrace:
-    """Fetch the fastest lap's (x, y) position trace, in metres.
+    """Fetch the fastest lap's (x, y, z) position trace, in metres.
 
     Picks the session's fastest timed lap, windows the driver's location
     stream to that lap, and returns a single-lap trace.
@@ -94,4 +106,32 @@ def load_fastest_lap_xy(year, country, session="Qualifying") -> LapTrace:
         driver_number=drv, lap_number=int(fast["lap_number"]),
         lap_duration=float(fast["lap_duration"]), session_key=int(sk),
         n_raw=len(pts),
+    )
+
+
+def load_car_data(year, country, session="Qualifying", driver_number=None) -> CarData:
+    """Fetch a driver's car_data (speed, rpm, n_gear, ...) for the whole session.
+
+    Defaults to the fastest-lap driver. Cached like the location data.
+    """
+    sessions = _get("sessions", year=year, country_name=country, session_name=session)
+    if not sessions:
+        raise RuntimeError(f"OpenF1: no {year} {country} {session} session found")
+    sk = sessions[0]["session_key"]
+    if driver_number is None:
+        laps = _get("laps", session_key=sk)
+        timed = [lp for lp in laps if lp.get("lap_duration")]
+        if not timed:
+            raise RuntimeError("OpenF1: no timed laps to pick a driver")
+        driver_number = min(timed, key=lambda lp: lp["lap_duration"])["driver_number"]
+    cd = _get("car_data", session_key=sk, driver_number=driver_number)
+
+    def col(key):
+        return np.array([(d.get(key) if d.get(key) is not None else np.nan) for d in cd],
+                        float)
+
+    return CarData(
+        speed=col("speed"), rpm=col("rpm"), n_gear=col("n_gear"),
+        throttle=col("throttle"), brake=col("brake"), drs=col("drs"),
+        driver_number=int(driver_number), session_key=int(sk),
     )
