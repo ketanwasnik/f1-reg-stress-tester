@@ -7,6 +7,12 @@ offline (Rule 26 spirit; data/ is gitignored).
 
 OpenF1 position (x, y, z) comes from the same F1 position stream as FastF1,
 in units of 1/10 m; this module scales to metres on the way out.
+
+Both LapTrace and CarData carry t_abs (POSIX epoch seconds per sample, parsed
+from the OpenF1 `date` field). This is the only key common to the two streams,
+so it is what lets car_data (speed/throttle/brake) be aligned onto the lap's
+arc-length axis (world/align.py); the gearing fit uses car_data alone and does
+not need it, but the aero fit and the Gate-1 trace comparison do.
 """
 from __future__ import annotations
 
@@ -27,6 +33,7 @@ class LapTrace:
     x: np.ndarray        # metres
     y: np.ndarray        # metres
     z: np.ndarray        # metres (elevation, from the same stream)
+    t_abs: np.ndarray    # POSIX epoch seconds per location point (from `date`)
     year: int
     circuit: str
     session: str
@@ -45,8 +52,19 @@ class CarData:
     throttle: np.ndarray
     brake: np.ndarray
     drs: np.ndarray
+    t_abs: np.ndarray    # POSIX epoch seconds per sample (from `date`)
     driver_number: int
     session_key: int
+
+
+def _epoch(date_str):
+    """POSIX seconds from an ISO 8601 `date`; NaN if missing/unparseable."""
+    if not date_str:
+        return np.nan
+    try:
+        return datetime.fromisoformat(date_str).timestamp()
+    except ValueError:
+        return np.nan
 
 
 def _cache_dir() -> Path:
@@ -73,7 +91,8 @@ def load_fastest_lap_xy(year, country, session="Qualifying") -> LapTrace:
     """Fetch the fastest lap's (x, y, z) position trace, in metres.
 
     Picks the session's fastest timed lap, windows the driver's location
-    stream to that lap, and returns a single-lap trace.
+    stream to that lap, and returns a single-lap trace. t_abs carries each
+    point's timestamp (epoch seconds) for cross-stream alignment.
     """
     sessions = _get("sessions", year=year, country_name=country,
                     session_name=session)
@@ -101,8 +120,9 @@ def load_fastest_lap_xy(year, country, session="Qualifying") -> LapTrace:
     x = np.array([d["x"] for d in pts], float) * POS_UNIT_TO_M
     y = np.array([d["y"] for d in pts], float) * POS_UNIT_TO_M
     z = np.array([(d.get("z") or 0.0) for d in pts], float) * POS_UNIT_TO_M
+    t_abs = np.array([_epoch(d.get("date")) for d in pts], float)
     return LapTrace(
-        x=x, y=y, z=z, year=year, circuit=circuit, session=session,
+        x=x, y=y, z=z, t_abs=t_abs, year=year, circuit=circuit, session=session,
         driver_number=drv, lap_number=int(fast["lap_number"]),
         lap_duration=float(fast["lap_duration"]), session_key=int(sk),
         n_raw=len(pts),
@@ -112,7 +132,8 @@ def load_fastest_lap_xy(year, country, session="Qualifying") -> LapTrace:
 def load_car_data(year, country, session="Qualifying", driver_number=None) -> CarData:
     """Fetch a driver's car_data (speed, rpm, n_gear, ...) for the whole session.
 
-    Defaults to the fastest-lap driver. Cached like the location data.
+    Defaults to the fastest-lap driver. Cached like the location data. t_abs
+    carries each sample's timestamp (epoch seconds) for cross-stream alignment.
     """
     sessions = _get("sessions", year=year, country_name=country, session_name=session)
     if not sessions:
@@ -130,8 +151,9 @@ def load_car_data(year, country, session="Qualifying", driver_number=None) -> Ca
         return np.array([(d.get(key) if d.get(key) is not None else np.nan) for d in cd],
                         float)
 
+    t_abs = np.array([_epoch(d.get("date")) for d in cd], float)
     return CarData(
         speed=col("speed"), rpm=col("rpm"), n_gear=col("n_gear"),
         throttle=col("throttle"), brake=col("brake"), drs=col("drs"),
-        driver_number=int(driver_number), session_key=int(sk),
+        t_abs=t_abs, driver_number=int(driver_number), session_key=int(sk),
     )
