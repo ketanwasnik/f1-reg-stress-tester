@@ -53,7 +53,7 @@ MIN_STRAIGHT = 150.0
 
 DS_MESH = 2.0
 ETA_TH = 0.45
-Q_D_PROVISIONAL = 0.75
+Q_D_PROVISIONAL = 0.73      # Gate-1 step 4: q_d^S closed (inactive deploy, top-speed equil.)
 RULE_VERSION = "r26"
 HELD_MIN_RUN = 12              # >= this many identical consecutive speed samples
                                # = a dropped/held telemetry channel, not driving
@@ -130,7 +130,7 @@ def build_gears(car_full, trace):
 def make_closures(rb, sched):
     fuel_curve = rb.values["C5.2.4"].value
     fuel_ceil = rb.values["C5.2.3"].value["fuel_energy_flow_max"]
-    deploy_curve = rb.values["C5.2.8"].value["overtake_active"]   # quali = OT-active
+    deploy_curve = rb.values["C5.2.8"].value["overtake_inactive"]   # A2 resolved: quali = not-active (C5.2.8 i; B7.2.2/3 tie Overtake to race/sprint)
     ers_cap = rb.values["C5.2.7"].value
 
     def drive_force_at(v_ms, i):
