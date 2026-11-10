@@ -93,6 +93,11 @@ class CollocationResult:
     eps_final: float          # eps of the final (polish) stage
     iters: int                # IPOPT iterations (final stage)
     success: bool             # IPOPT converged (final stage)
+    recharge_shadow_s_per_mj: float   # shadow price of the C5.2.10 cap:
+                              # -dT/d(R_cap) = marginal lap-time value of 1 MJ of
+                              # recharge allowance (>0 when the cap binds; ~0 when
+                              # slack). The dominant component of lambda_E. NaN in
+                              # the validation leg (energy constraints off).
 
 
 def _interp(name, v_grid, y_grid, kind="bspline"):
@@ -130,7 +135,7 @@ def solve_collocation(
     recharge_cap_mj, soc_window_mj=4.0, e_start=None,
     eta_dt=0.95, eff_corr=0.97, c_rr=C_RR_DEFAULT, g=G_STD, gamma=0.0,
     v_floor=5.0, eps_coef=0.3, polish=True,
-    fixed_pk=None, max_iter=3000, tol=1e-7,
+    fixed_pk=None, max_iter=3000, tol=1e-7, verbose=False,
 ):
     """Solve the Gate-1 optimal-lap OCP. s, kappa, theta: node arrays (SI, theta
     rad), s[0]=0, uniform, NON-wrapped (node N at s=L). v_warm, pk_warm: three-pass
@@ -230,9 +235,11 @@ def solve_collocation(
     # ---- boundary ----
     opti.subject_to(V[N] == V[0])            # periodic speed (flying lap)
     opti.subject_to(T[0] == 0.0)
+    recharge_con = None
     if enforce_energy:
         opti.subject_to(E[0] == e_start)     # full store (quali outlap fill)
-        opti.subject_to(harvest_int <= recharge_cap_mj)   # C7 C5.2.10
+        recharge_con = harvest_int <= recharge_cap_mj     # C7 C5.2.10
+        opti.subject_to(recharge_con)
 
     # ---- fixed-deploy validation leg ----
     if fixed_pk is not None:
@@ -249,9 +256,13 @@ def solve_collocation(
     opti.set_initial(Pk, pw)
     opti.set_initial(Fx, 0.0)
     opti.set_initial(Pice, np.interp(vw, v_grid, pice_max_grid))
-    # E warm: draw down linearly from full by the warm deploy (rough, feasible-ish)
-    opti.set_initial(E, np.clip(e_start - np.cumsum(np.maximum(pw, 0))
-                                / max(len(pw), 1) * 0.0, 0, soc_window_mj))
+    # E warm: integrate the warm deploy as a drawdown from full (dE = -P_k/(1000 v)
+    # ds, deploy only in the guess), clipped to the window -- a feasible-ish E path
+    # so IPOPT does not repair every energy defect from a flat start.
+    de = -np.maximum(pw, 0.0) / (1000.0 * vw) * h
+    e_guess = np.clip(e_start + np.concatenate([[0.0], np.cumsum(de[:-1])]),
+                      0.0, soc_window_mj)
+    opti.set_initial(E, e_guess)
     opti.set_initial(T, np.cumsum(np.full(N + 1, h)) / np.mean(vw))
 
     def _run(eps):
@@ -261,12 +272,16 @@ def solve_collocation(
             for k in range(N):
                 seq.append(Pk[k]); seq.append(Pkm[k])
             seq.append(Pk[N])
-            reg = sum((seq[i + 1] - seq[i]) ** 2 for i in range(len(seq) - 1))
+            # normalise the jump by the DC cap so the penalty is O(1) per switch
+            # (not O(350^2) in kW) -- otherwise it swamps the ~90 s lap objective on
+            # a many-corner circuit and destabilises IPOPT's restoration phase.
+            reg = sum(((seq[i + 1] - seq[i]) / ERS_ABS_CAP_KW) ** 2
+                      for i in range(len(seq) - 1))
             Jtot = J + eps * reg
         opti.minimize(Jtot)
         opti.solver("ipopt", {"print_time": False},
-                    {"print_level": 0, "max_iter": max_iter, "tol": tol,
-                     "mu_strategy": "adaptive"})
+                    {"print_level": 5 if verbose else 0, "max_iter": max_iter,
+                     "tol": tol, "mu_strategy": "adaptive"})
         return opti.solve()
 
     eps1 = eps_coef * h
@@ -279,6 +294,18 @@ def solve_collocation(
         eps_final = 0.0
     else:
         eps_final = eps1
+
+    # recharge-cap shadow price: -dT/d(R_cap). opti.dual of a (g <= 0) constraint
+    # in a minimisation is >= 0; relaxing the cap (more harvest) lowers T, so the
+    # marginal value of a MJ of allowance is that multiplier. ~0 when the cap is
+    # slack. Reported as a magnitude in s/MJ.
+    if recharge_con is not None:
+        try:
+            shadow = abs(float(sol.value(opti.dual(recharge_con))))
+        except Exception:
+            shadow = float("nan")
+    else:
+        shadow = float("nan")
 
     vS = np.atleast_1d(sol.value(V)).ravel()
     ES = np.atleast_1d(sol.value(E)).ravel()
@@ -298,7 +325,8 @@ def solve_collocation(
         lap_time_s=float(tS[-1]), deploy_mj=dep, harvest_mj=har,
         e_drawdown_mj=float(ES[0] - ES.min()), recharge_cap_mj=float(recharge_cap_mj),
         eps_final=eps_final, iters=int(stats.get("iter_count", -1)),
-        success=bool(stats.get("success", False)))
+        success=bool(stats.get("success", False)),
+        recharge_shadow_s_per_mj=shadow)
 
 
 def _softplus(x, beta=1.5):
