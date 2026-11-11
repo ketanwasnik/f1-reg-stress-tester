@@ -74,6 +74,8 @@ from .eom import C_RR_DEFAULT, effective_mass
 from .grip import G_STD
 
 ERS_ABS_CAP_KW = 350.0        # C5.2.7 R26 absolute DC cap (deploy and harvest)
+FX_REF = 1.0e4                # N; scale of the longitudinal-force decision variable
+                              # (numerical conditioning only, not physics)
 
 
 @dataclass(frozen=True)
@@ -108,19 +110,22 @@ def _interp(name, v_grid, y_grid, kind="bspline"):
                           np.asarray(y_grid, float))
 
 
-def _f_res(m, v, theta, q_d, q_l, c_rr, g):
-    """resistive_force mirror (eom.resistive_force): q_d v^2 + c_rr N + m g sin."""
-    N = m * g * ca.cos(theta) + q_l * v * v          # grip.normal_load
-    return q_d * v * v + c_rr * N + m * g * ca.sin(theta)
-
-
 def _grip_sq_margin(m, v, kappa, theta, mu, q_l, g, f_x):
-    """(mu N)^2 - F_y^2 - F_x^2  >= 0  is the friction circle (grip.max_long_force
-    squared form). F_y = m v^2 |kappa|; |kappa| enters only squared so sign is
-    irrelevant: F_y^2 = (m v^2)^2 kappa^2."""
+    """Friction circle (grip.max_long_force squared form), NORMALISED to O(1):
+
+        1 - (F_y^2 + F_x^2) / (mu N)^2  >= 0
+
+    Mathematically identical to (mu N)^2 - F_y^2 - F_x^2 >= 0 (divide by the strictly
+    positive (mu N)^2), but dimensionless and O(1). The raw form has magnitude
+    (mu N)^2 ~ 1e8-1e9 at racing speed, so a 1%-infeasible warm-start node reads as a
+    ~1e7 constraint violation that, sitting next to O(1-100) dynamics defects, wrecks
+    IPOPT's KKT conditioning and stalls it in restoration. Normalising is standard
+    practice (Betts 2010, scale constraints to O(1)). F_y = m v^2 |kappa|; |kappa|
+    enters only squared so its sign is irrelevant."""
     N = m * g * ca.cos(theta) + q_l * v * v
+    cap_sq = (mu * N) ** 2
     fy_sq = (m * v * v) ** 2 * kappa ** 2
-    return (mu * N) ** 2 - fy_sq - f_x ** 2
+    return 1.0 - (fy_sq + f_x ** 2) / cap_sq
 
 
 def _drive_force(v, p_ice_w, p_k_kw, eta_dt, eff_corr):
@@ -134,7 +139,7 @@ def solve_collocation(
     v_warm, pk_warm,
     recharge_cap_mj, soc_window_mj=4.0, e_start=None,
     eta_dt=0.95, eff_corr=0.97, c_rr=C_RR_DEFAULT, g=G_STD, gamma=0.0,
-    v_floor=5.0, eps_coef=0.3, polish=True,
+    v_floor=5.0, eps_coef=0.3, polish=True, polish_ratio=10.0,
     fixed_pk=None, max_iter=3000, tol=1e-7, verbose=False,
 ):
     """Solve the Gate-1 optimal-lap OCP. s, kappa, theta: node arrays (SI, theta
@@ -165,12 +170,21 @@ def solve_collocation(
     E = opti.variable(N + 1)
     T = opti.variable(N + 1)
     Pk = opti.variable(N + 1)
-    Pice = opti.variable(N + 1)
-    Fx = opti.variable(N + 1)
+    # Fx is ~1e4 N; the decision variable is the O(1) scaled force FxS = Fx/FX_REF
+    # (variable scaling, Betts 2010) so IPOPT's steps are not dominated by it.
+    FxS = opti.variable(N + 1)
+    Fx = FX_REF * FxS
     # midpoint controls (Hermite-Simpson separated)
     Pkm = opti.variable(N)
-    Picem = opti.variable(N)
-    Fxm = opti.variable(N)
+    FxmS = opti.variable(N)
+    Fxm = FX_REF * FxmS
+    # ICE is NOT a free variable: per the OCP (legal-worst-case = what min-time
+    # wants) it sits at the C5.2.3/4 fuel-flow ceiling whenever propelling, and ICE
+    # fuel energy is not in the ES ledger, so pinning P_ice = pice_max(v) only sets
+    # the tractive-force CEILING (actual force is the control Fx, which goes negative
+    # to brake). Making P_ice free instead added a badly-scaled (~1e5 W) slack
+    # variable that left the KKT system degenerate under a fixed deploy. pice_max(v)
+    # is used directly in the C3 powertrain constraint below.
 
     J = 0
     harvest_int = 0
@@ -197,16 +211,18 @@ def solve_collocation(
     for k in range(N + 1):
         vk = V[k]
         opti.subject_to(vk >= v_floor)
-        # C8 ICE ceiling
-        opti.subject_to(Pice[k] >= 0)
-        opti.subject_to(Pice[k] <= pice_max(vk))
         # C2 deploy cap (C5.2.8 inactive) + C2' abs DC cap both sides (C5.2.7).
         # The explicit +ERS cap also clamps any b-spline overshoot at the curve's
-        # 350-kW kink, so P_k stays provably legal.
-        opti.subject_to(Pk[k] <= deploy_cap(vk))
-        opti.subject_to(opti.bounded(-ERS_ABS_CAP_KW, Pk[k], ERS_ABS_CAP_KW))
-        # C3 powertrain ceiling on the tractive force
-        opti.subject_to(Fx[k] <= _drive_force(vk, Pice[k], Pk[k], eta_dt, eff_corr))
+        # 350-kW kink, so P_k stays provably legal. SKIPPED in the validation leg:
+        # there P_k is pinned to the three-pass deploy (already legal by the same
+        # cap at the three-pass v); re-imposing the cap at the INTERPOLATED v makes
+        # the pin and the cap conflict at deploy transitions -> infeasible.
+        if fixed_pk is None:
+            opti.subject_to(Pk[k] <= deploy_cap(vk))
+            opti.subject_to(opti.bounded(-ERS_ABS_CAP_KW, Pk[k], ERS_ABS_CAP_KW))
+        # C3 powertrain ceiling on the tractive force (ICE pinned at pice_max(v))
+        opti.subject_to(FxS[k] <= _drive_force(vk, pice_max(vk), Pk[k], eta_dt,
+                                               eff_corr) / FX_REF)
         # C5 grip circle (squared)
         opti.subject_to(_grip_sq_margin(m, vk, kappa[k], theta[k], mu, q_l, g,
                                         Fx[k]) >= 0)
@@ -224,12 +240,11 @@ def solve_collocation(
             _node_rhs(V[k], Pk[k], Fx[k], m, m_eff, q_d, q_l, c_rr, g, theta[k])[0]
             - _node_rhs(V[k + 1], Pk[k + 1], Fx[k + 1], m, m_eff, q_d, q_l, c_rr,
                         g, theta[k + 1])[0])
-        opti.subject_to(Picem[k] >= 0)
-        opti.subject_to(Picem[k] <= pice_max(vm))
-        opti.subject_to(Pkm[k] <= deploy_cap(vm))
-        opti.subject_to(opti.bounded(-ERS_ABS_CAP_KW, Pkm[k], ERS_ABS_CAP_KW))
-        opti.subject_to(Fxm[k] <= _drive_force(vm, Picem[k], Pkm[k], eta_dt,
-                                               eff_corr))
+        if fixed_pk is None:        # pinned & legal in the validation leg (see C2)
+            opti.subject_to(Pkm[k] <= deploy_cap(vm))
+            opti.subject_to(opti.bounded(-ERS_ABS_CAP_KW, Pkm[k], ERS_ABS_CAP_KW))
+        opti.subject_to(FxmS[k] <= _drive_force(vm, pice_max(vm), Pkm[k], eta_dt,
+                                                eff_corr) / FX_REF)
         opti.subject_to(_grip_sq_margin(m, vm, km, thm, mu, q_l, g, Fxm[k]) >= 0)
 
     # ---- boundary ----
@@ -254,8 +269,26 @@ def solve_collocation(
     pw = np.asarray(pk_warm, float)
     opti.set_initial(V, vw)
     opti.set_initial(Pk, pw)
-    opti.set_initial(Fx, 0.0)
-    opti.set_initial(Pice, np.interp(vw, v_grid, pice_max_grid))
+    opti.set_initial(Pkm, 0.5 * (pw[:-1] + pw[1:]))
+    # Fx warm start CONSISTENT with the warm v(s): back it out of the EOM,
+    # m_eff v dv/ds = Fx - F_res (eom.dv_ds), with dv/ds a periodic central
+    # difference, then clip to the powertrain ceiling and the grip circle. Starting
+    # Fx at 0 (and the midpoint controls at their default 0) put every v-defect ~m/s
+    # out and fed the eps penalty fake 350->0->350 chatter, which on the real lap
+    # threw IPOPT into a failed restoration.
+    vu = vw[:N]                                    # unique nodes (node N == node 0)
+    dvds = (np.roll(vu, -1) - np.roll(vu, 1)) / (2.0 * h)
+    dvds = np.append(dvds, dvds[0])
+    n_load = m * g * np.cos(theta) + q_l * vw ** 2
+    f_res = q_d * vw ** 2 + c_rr * n_load + m * g * np.sin(theta)
+    fx0 = m_eff * vw * dvds + f_res
+    p_ice0 = np.interp(vw, v_grid, pice_max_grid)
+    fx0 = np.minimum(fx0, eta_dt * (p_ice0 + eff_corr * pw * 1.0e3) / vw)
+    fx_lim = np.sqrt(np.clip((mu * n_load) ** 2 - (m * vw ** 2 * kappa) ** 2,
+                             0.0, None))
+    fx0 = np.clip(fx0, -fx_lim, fx_lim)
+    opti.set_initial(FxS, fx0 / FX_REF)
+    opti.set_initial(FxmS, 0.5 * (fx0[:-1] + fx0[1:]) / FX_REF)
     # E warm: integrate the warm deploy as a drawdown from full (dE = -P_k/(1000 v)
     # ds, deploy only in the guess), clipped to the window -- a feasible-ish E path
     # so IPOPT does not repair every energy defect from a flat start.
@@ -263,7 +296,9 @@ def solve_collocation(
     e_guess = np.clip(e_start + np.concatenate([[0.0], np.cumsum(de[:-1])]),
                       0.0, soc_window_mj)
     opti.set_initial(E, e_guess)
-    opti.set_initial(T, np.cumsum(np.full(N + 1, h)) / np.mean(vw))
+    # t warm start: trapezoid of 1/v (consistent with dt/ds = 1/v)
+    opti.set_initial(T, np.concatenate(
+        [[0.0], np.cumsum(0.5 * (1.0 / vw[:-1] + 1.0 / vw[1:]) * h)]))
 
     def _run(eps):
         Jtot = J
@@ -281,39 +316,65 @@ def solve_collocation(
         opti.minimize(Jtot)
         opti.solver("ipopt", {"print_time": False},
                     {"print_level": 5 if verbose else 0, "max_iter": max_iter,
-                     "tol": tol, "mu_strategy": "adaptive"})
-        return opti.solve()
+                     "tol": tol, "mu_strategy": "adaptive",
+                     "mumps_mem_percent": 200})
+        try:
+            return opti.solve()
+        except RuntimeError:
+            # on failure, surface which constraints are most violated (by the line
+            # of code where subject_to was called) so the infeasibility can be
+            # located instead of guessed.
+            if verbose:
+                try:
+                    print("\n==== most-violated constraints (threshold 10) ====")
+                    opti.debug.show_infeasibilities(10.0)
+                except Exception:
+                    pass
+            raise
 
+    def _extract(sol, eps_f):
+        """Pull a full result dict from a solved Opti (so a failed polish can fall
+        back to the stage-1 values already captured)."""
+        if recharge_con is not None:
+            try:
+                sh = abs(float(sol.value(opti.dual(recharge_con))))
+            except Exception:
+                sh = float("nan")
+        else:
+            sh = float("nan")
+        st = sol.stats()
+        return dict(
+            v=np.atleast_1d(sol.value(V)).ravel(),
+            E=np.atleast_1d(sol.value(E)).ravel(),
+            t=np.atleast_1d(sol.value(T)).ravel(),
+            p_k=np.atleast_1d(sol.value(Pk)).ravel(),
+            f_x=np.atleast_1d(sol.value(Fx)).ravel(),
+            eps_final=eps_f, shadow=sh,
+            iters=int(st.get("iter_count", -1)),
+            success=bool(st.get("success", False)))
+
+    # stage 1: regularised at eps = eps_coef * h (mesh-scaled -> chatter suppression
+    # that does not weaken as the mesh refines).
     eps1 = eps_coef * h
     sol = _run(eps1)
+    data = _extract(sol, eps1)
     if polish:
-        # warm-start stage 2 from stage 1 primal, eps -> 0
-        for var in (V, E, T, Pk, Pice, Fx, Pkm, Picem, Fxm):
+        # stage 2: REDUCE eps (continuation), not to zero. At eps=0 the singular arc
+        # is degenerate and IPOPT stalls on the real circuit; a smaller mesh-scaled
+        # eps cuts the switch-location bias while staying well-posed. Warm-started
+        # from stage 1; if it fails to converge, keep the stage-1 solution rather
+        # than crashing the caller.
+        for var in (V, E, T, Pk, FxS, Pkm, FxmS):
             opti.set_initial(var, sol.value(var))
-        sol = _run(0.0)
-        eps_final = 0.0
-    else:
-        eps_final = eps1
-
-    # recharge-cap shadow price: -dT/d(R_cap). opti.dual of a (g <= 0) constraint
-    # in a minimisation is >= 0; relaxing the cap (more harvest) lowers T, so the
-    # marginal value of a MJ of allowance is that multiplier. ~0 when the cap is
-    # slack. Reported as a magnitude in s/MJ.
-    if recharge_con is not None:
         try:
-            shadow = abs(float(sol.value(opti.dual(recharge_con))))
-        except Exception:
-            shadow = float("nan")
-    else:
-        shadow = float("nan")
+            sol2 = _run(eps1 / polish_ratio)
+            data = _extract(sol2, eps1 / polish_ratio)
+        except RuntimeError:
+            pass   # stage-1 data stands
 
-    vS = np.atleast_1d(sol.value(V)).ravel()
-    ES = np.atleast_1d(sol.value(E)).ravel()
-    tS = np.atleast_1d(sol.value(T)).ravel()
-    pkS = np.atleast_1d(sol.value(Pk)).ravel()
-    piceS = np.atleast_1d(sol.value(Pice)).ravel()
-    fxS = np.atleast_1d(sol.value(Fx)).ravel()
-    stats = sol.stats()
+    vS, ES, tS, pkS, fxS = data["v"], data["E"], data["t"], data["p_k"], data["f_x"]
+    shadow = data["shadow"]
+    piceS = np.interp(vS, v_grid, pice_max_grid)   # ICE pinned at the ceiling
 
     inv = 1.0 / vS
     dep = float(np.sum(0.5 * (np.maximum(pkS[1:], 0) * inv[1:]
@@ -324,9 +385,8 @@ def solve_collocation(
         s=s, v=vS, E=ES, t=tS, p_k=pkS, p_ice=piceS, f_x=fxS,
         lap_time_s=float(tS[-1]), deploy_mj=dep, harvest_mj=har,
         e_drawdown_mj=float(ES[0] - ES.min()), recharge_cap_mj=float(recharge_cap_mj),
-        eps_final=eps_final, iters=int(stats.get("iter_count", -1)),
-        success=bool(stats.get("success", False)),
-        recharge_shadow_s_per_mj=shadow)
+        eps_final=data["eps_final"], iters=data["iters"],
+        success=data["success"], recharge_shadow_s_per_mj=shadow)
 
 
 def _softplus(x, beta=1.5):
