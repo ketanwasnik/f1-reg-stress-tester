@@ -25,6 +25,9 @@ OCP (space domain, s in [0, L]; D5 formulation):
     C2  deploy cap      P_k <= deploy_cap(v)           C5.2.8 i (inactive quali)
     C2' abs DC cap      -350 <= P_k <= 350             C5.2.7  (R26)
     C3  powertrain      F_x <= eta_dt*(P_ice + eff_corr*P_k*1e3)/v   powertrain
+    C4  torque cap      -tq_har(v) <= P_k <= tq_dep(v) C5.2.11 (500 Nm mech,
+                        crank-referenced; DC form, asymmetric via C5.2.21).
+                        Caller-supplied tables; None -> not enforced.
     C5  grip circle     F_x^2 + (m v^2 |kappa|)^2 <= (mu N)^2   grip (squared form)
     C6  SoC window      0 <= E <= soc_window            C5.2.9 (4 MJ R26) as box
     C7  recharge/lap    int max(-P_k,0)/(1000 v) ds <= R_cap   C5.2.10 (swept)
@@ -136,6 +139,7 @@ def _drive_force(v, p_ice_w, p_k_kw, eta_dt, eff_corr):
 def solve_collocation(
     s, kappa, theta, m, mu, q_l, q_d, *,
     v_grid, pice_max_grid, deploy_cap_grid,
+    torque_cap_dep_grid=None, torque_cap_har_grid=None,
     v_warm, pk_warm,
     recharge_cap_mj, soc_window_mj=4.0, e_start=None,
     eta_dt=0.95, eff_corr=0.97, c_rr=C_RR_DEFAULT, g=G_STD, gamma=0.0,
@@ -164,6 +168,15 @@ def solve_collocation(
 
     pice_max = _interp("pice_max", v_grid, pice_max_grid, "bspline")
     deploy_cap = _interp("deploy_cap", v_grid, deploy_cap_grid, "linear")
+    # C4 torque caps (C5.2.11): DC-power equivalents of the 500 Nm mechanical
+    # torque limit, asymmetric deploy vs harvest via the C5.2.21 0.97 correction.
+    # Linear interpolant: the caps sawtooth at every gear change (N drops at each
+    # upshift), and a b-spline would round those kinks and overshoot the legal
+    # torque -- same reasoning as deploy_cap. Omitted (None) -> C4 not enforced.
+    tq_cap_dep = (_interp("tq_dep", v_grid, torque_cap_dep_grid, "linear")
+                  if torque_cap_dep_grid is not None else None)
+    tq_cap_har = (_interp("tq_har", v_grid, torque_cap_har_grid, "linear")
+                  if torque_cap_har_grid is not None else None)
 
     opti = ca.Opti()
     V = opti.variable(N + 1)
@@ -220,6 +233,14 @@ def solve_collocation(
         if fixed_pk is None:
             opti.subject_to(Pk[k] <= deploy_cap(vk))
             opti.subject_to(opti.bounded(-ERS_ABS_CAP_KW, Pk[k], ERS_ABS_CAP_KW))
+        # C4 MGU-K torque cap (C5.2.11, 500 Nm mech, crank-referenced). DC-power
+        # form, asymmetric via C5.2.21. Deploy: P_k <= tq_cap_dep(v); harvest:
+        # P_k >= -tq_cap_har(v). Enforced in BOTH legs (a real mechanical limit
+        # the pinned three-pass deploy also obeys; linear in P_k, so it never
+        # conflicts with a legal pin the way the re-interpolated deploy cap does).
+        if tq_cap_dep is not None:
+            opti.subject_to(Pk[k] <= tq_cap_dep(vk))
+            opti.subject_to(Pk[k] >= -tq_cap_har(vk))
         # C3 powertrain ceiling on the tractive force (ICE pinned at pice_max(v))
         opti.subject_to(FxS[k] <= _drive_force(vk, pice_max(vk), Pk[k], eta_dt,
                                                eff_corr) / FX_REF)
@@ -243,6 +264,9 @@ def solve_collocation(
         if fixed_pk is None:        # pinned & legal in the validation leg (see C2)
             opti.subject_to(Pkm[k] <= deploy_cap(vm))
             opti.subject_to(opti.bounded(-ERS_ABS_CAP_KW, Pkm[k], ERS_ABS_CAP_KW))
+        if tq_cap_dep is not None:                       # C4 at midpoints
+            opti.subject_to(Pkm[k] <= tq_cap_dep(vm))
+            opti.subject_to(Pkm[k] >= -tq_cap_har(vm))
         opti.subject_to(FxmS[k] <= _drive_force(vm, pice_max(vm), Pkm[k], eta_dt,
                                                 eff_corr) / FX_REF)
         opti.subject_to(_grip_sq_margin(m, vm, km, thm, mu, q_l, g, Fxm[k]) >= 0)
@@ -267,6 +291,13 @@ def solve_collocation(
     # ---- warm start (three-pass) ----
     vw = np.asarray(v_warm, float)
     pw = np.asarray(pk_warm, float)
+    # clip the warm deploy to the C4 torque caps on the numpy grid (the three-pass
+    # ignores C5.2.11, so at low-speed nodes its deploy can start above tq_dep and
+    # feed IPOPT a C4-infeasible point -- same precaution as the Fx grip/power clip
+    # below). Uses the raw grids, not the CasADi interpolants.
+    if torque_cap_dep_grid is not None:
+        pw = np.clip(pw, -np.interp(vw, v_grid, torque_cap_har_grid),
+                     np.interp(vw, v_grid, torque_cap_dep_grid))
     opti.set_initial(V, vw)
     opti.set_initial(Pk, pw)
     opti.set_initial(Pkm, 0.5 * (pw[:-1] + pw[1:]))

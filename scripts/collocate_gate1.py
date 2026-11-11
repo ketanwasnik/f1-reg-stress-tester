@@ -48,6 +48,9 @@ RUN_VALIDATION_LEG = False  # the synthetic de-risk already validated the transc
                            # (-0.66%); the fixed-deploy leg is a bonus, off by default
 RECHARGE_CAPS_MJ = (8.5, 4.0)       # C5.2.10 a / DOC-034 floor ii (swept, Rule 8)
 SOC_WINDOW_MJ = 4.0                 # C5.2.9 R26
+MGUK_TORQUE_MAX_NM = 500.0          # C5.2.11 REG (R26/R27 identical); mech torque,
+                                    # crank-referenced. Not in the rulebook YAML
+                                    # (candidate to move in; cf. eff_corr note).
 V_GRID_HI = 100.0                   # m/s; above the Suzuka top speed (~89 m/s)
 
 # a-priori (Rule 13/25): pre-registered BEFORE the run.
@@ -57,13 +60,25 @@ SHADOW_BAND = (0.1, 0.5)            # s/MJ: marginal lap-time value of recharge
 BUDGET_BINDS = True                 # the cap should bind on the real lap
 
 
-def build_cap_tables(rb, sched):
+def build_cap_tables(rb, sched, eff_corr=pt.EFF_CORR_C5_2_21):
     """Speed-dependent regulation caps for the collocation interpolants, from the
     loaded rulebook + fitted gears (so the solver stays rulebook-free, Rule 23).
 
     P_ice,max(v) [W] : ICE at the C5.2.3/4 fuel-flow ceiling, through the gearing
                        N = engine_speed_geared(sched, v).
     deploy_cap(v)[kW]: C5.2.8 i inactive-overtake curve, clipped by the C5.2.7 cap.
+    tq_dep(v), tq_har(v) [kW]: DC-power equivalents of the C5.2.11 500 Nm mechanical
+                       torque cap, referenced to crankshaft speed (C5.18.2: MGU-K
+                       fixed-ratio to the crank, so shaft speed = N). omega = 2 pi N
+                       / 60. The C5.2.21 correction is applied in the appropriate
+                       direction each way (DERIVED):
+                         deploy  (DC->mech):  tau = eff_corr * P_dc / omega
+                                 => P_dc,max = tau_max * omega / eff_corr
+                         harvest (mech->DC):  tau = P_dc / (eff_corr * omega)
+                                 => |P_dc|max = tau_max * omega * eff_corr
+                       so the DC caps are asymmetric: deploy slightly looser,
+                       harvest slightly tighter. Both sawtooth down at each upshift
+                       (N drops), so the kernel interpolates them LINEARLY.
     """
     fuel_curve = rb.values["C5.2.4"].value
     fuel_ceil = rb.values["C5.2.3"].value["fuel_energy_flow_max"]
@@ -75,7 +90,12 @@ def build_cap_tables(rb, sched):
                      for v in v_grid])
     dep = np.array([float(pt.mguk_deploy_dc(3.6 * v, deploy_curve, ers_cap))
                     for v in v_grid])
-    return v_grid, pice, dep
+    # C5.2.11 torque caps. engine_speed_geared vectorises -> N[rpm] on the grid.
+    _, N = engine_speed_geared(sched, v_grid)
+    omega = 2.0 * np.pi * N / 60.0                       # crank/MGU-K shaft rad/s
+    tq_dep = MGUK_TORQUE_MAX_NM * omega / eff_corr / 1.0e3      # kW
+    tq_har = MGUK_TORQUE_MAX_NM * omega * eff_corr / 1.0e3      # kW magnitude
+    return v_grid, pice, dep, tq_dep, tq_har
 
 
 def collo_world(world, ds):
@@ -187,7 +207,17 @@ def main():
     print(f"=== three-pass reference: lap {res.lap_time_s:.3f} s "
           f"(mu={grip.mu:.3f}, q_l={grip.q_l:.3f}, N_lim={shift_rpm:.0f}) ===")
 
-    v_grid, pice_grid, dep_grid = build_cap_tables(rb, sched)
+    v_grid, pice_grid, dep_grid, tq_dep_grid, tq_har_grid = build_cap_tables(rb, sched)
+    # C4 bite report (a-priori, Rule 13): where does the torque cap fall below the
+    # 350 kW DC cap? That is the only region where C5.2.11 can change the optimum.
+    tl = tq_dep_grid < co.ERS_ABS_CAP_KW
+    if tl.any():
+        print(f"=== C5.2.11 torque cap: deploy torque-limited (<{co.ERS_ABS_CAP_KW:.0f} "
+              f"kW DC) up to {v_grid[tl].max():.1f} m/s ({3.6*v_grid[tl].max():.0f} "
+              f"km/h); above that the 350 kW cap binds and C4 is slack ===")
+    else:
+        print("=== C5.2.11 torque cap slack everywhere on the grid (N high enough "
+              "that 350 kW always binds first) ===")
     s_c, kappa_c, theta_c, L = collo_world(world, DS_COLLO)
     v_warm = np.interp(s_c, res.s, res.v, period=L)
     pk_warm = np.interp(s_c, res.s, res.deploy_kw, period=L)
@@ -205,6 +235,7 @@ def main():
               f"circle (solver will pull v down; coarsen-check if it stalls)")
 
     common = dict(v_grid=v_grid, pice_max_grid=pice_grid, deploy_cap_grid=dep_grid,
+                  torque_cap_dep_grid=tq_dep_grid, torque_cap_har_grid=tq_har_grid,
                   v_warm=v_warm, pk_warm=pk_warm, soc_window_mj=SOC_WINDOW_MJ,
                   q_d=Q_D_PROVISIONAL, verbose=True)   # verbose -> IPOPT iteration table
 
