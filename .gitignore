@@ -51,3 +51,4 @@ htmlcov/
 .DS_Store
 Thumbs.db
 scripts/*.png
+scripts/diag_gate1_warmstart.py
