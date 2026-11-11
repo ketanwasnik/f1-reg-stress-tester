@@ -170,9 +170,11 @@ def solve_collocation(
     deploy_cap = _interp("deploy_cap", v_grid, deploy_cap_grid, "linear")
     # C4 torque caps (C5.2.11): DC-power equivalents of the 500 Nm mechanical
     # torque limit, asymmetric deploy vs harvest via the C5.2.21 0.97 correction.
-    # Linear interpolant: the caps sawtooth at every gear change (N drops at each
-    # upshift), and a b-spline would round those kinks and overshoot the legal
-    # torque -- same reasoning as deploy_cap. Omitted (None) -> C4 not enforced.
+    # Linear interpolant (a b-spline would round the kink and overshoot the legal
+    # torque -- same reasoning as deploy_cap). The caller must clip the tables at
+    # the C5.2.7 cap: unclipped they sawtooth at every upshift, and those steep,
+    # discontinuous (inactive) gradients stall IPOPT's barrier subproblem.
+    # Omitted (None) -> C4 not enforced.
     tq_cap_dep = (_interp("tq_dep", v_grid, torque_cap_dep_grid, "linear")
                   if torque_cap_dep_grid is not None else None)
     tq_cap_har = (_interp("tq_har", v_grid, torque_cap_har_grid, "linear")

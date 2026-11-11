@@ -95,6 +95,17 @@ def build_cap_tables(rb, sched, eff_corr=pt.EFF_CORR_C5_2_21):
     omega = 2.0 * np.pi * N / 60.0                       # crank/MGU-K shaft rad/s
     tq_dep = MGUK_TORQUE_MAX_NM * omega / eff_corr / 1.0e3      # kW
     tq_har = MGUK_TORQUE_MAX_NM * omega * eff_corr / 1.0e3      # kW magnitude
+    # Clip at the C5.2.7 absolute cap. Legally identical (the kernel already
+    # enforces |P_k| <= ers_cap, so P_k <= tq AND P_k <= cap == P_k <= min(tq, cap)),
+    # but numerically essential: unclipped, the tables sawtooth at every upshift
+    # (~400 kW per (m/s) across one grid cell). Those constraints are inactive there,
+    # yet an interior-point method still adds (mu/slack)*grad from every inequality,
+    # so the discontinuous gradients stall the barrier subproblem (real lap: mu frozen
+    # at 10^-1.5, 5000 iterations; hairpin synthetic: 2725 vs 20 iterations clipped,
+    # identical lap). Every gear above 1st sits above the cap, so clipping removes
+    # all sawtooth teeth, leaving one gentle kink at the 1st-gear crossover.
+    tq_dep = np.minimum(tq_dep, ers_cap)
+    tq_har = np.minimum(tq_har, ers_cap)
     return v_grid, pice, dep, tq_dep, tq_har
 
 
@@ -109,15 +120,33 @@ def collo_world(world, ds):
     return s_c, kappa_c, theta_c, L
 
 
-def judge(tag, r, t_three_pass):
+def judge(tag, r, t_three_pass, v_grid, tq_dep, tq_har, ers_cap):
     """A-priori judgement line for a free-optimal solve (Rule 13/17)."""
     lo, hi = LAP_BAND_S
     slo, shi = SHADOW_BAND
     in_band = lo <= r.lap_time_s <= hi
     sh = r.recharge_shadow_s_per_mj
     binds = np.isfinite(sh) and sh > 1e-4
+    # comparability: only solves that finished at the nominal polish eps can be
+    # compared with each other (a fallback/failed-polish eps biases the switching and
+    # can leave the recharge cap slack -- seen with C4 sawtooth tables, harvest 6.92
+    # of 8.5 MJ). Nominal = kernel defaults eps_coef 0.3, polish_ratio 10, on the
+    # ACTUAL mesh spacing h = L/N (not DS_COLLO: round(L/ds) makes h = 10.0035 m at
+    # Suzuka, enough to fail isclose against 0.3*DS_COLLO/10).
+    eps_nominal = 0.3 * float(r.s[1] - r.s[0]) / 10.0
+    comparable = bool(np.isclose(r.eps_final, eps_nominal))
+    # C4 binding (Rule 12): nodes sitting on a torque cap where it is below ers_cap
+    tqd = np.interp(r.v, v_grid, tq_dep)
+    tqh = np.interp(r.v, v_grid, tq_har)
+    n_dep = int(np.sum((tqd < ers_cap - 1.0) & (r.p_k >= tqd - 1.0)))
+    n_har = int(np.sum((tqh < ers_cap - 1.0) & (r.p_k <= -tqh + 1.0)))
+    worst = float(max(np.max(r.p_k - tqd), np.max(-r.p_k - tqh)))
     print(f"-- {tag} --")
-    print(f"  success={r.success}  iters={r.iters}  eps_final={r.eps_final:.1e}")
+    print(f"  success={r.success}  iters={r.iters}  eps_final={r.eps_final:.1e}  "
+          f"{'COMPARABLE' if comparable else 'NOT COMPARABLE (eps != nominal)'}")
+    print(f"  C4 binding nodes: deploy {n_dep}  harvest {n_har}   v_min "
+          f"{r.v.min():.1f} m/s ({3.6*r.v.min():.0f} km/h)   worst torque-cap "
+          f"overshoot {worst:+.2f} kW")
     print(f"  lap = {r.lap_time_s:.3f} s   (a-priori {lo}-{hi} s)  "
           f"{'WITHIN' if in_band else 'OUTSIDE'}   "
           f"vs three-pass {t_three_pass:.3f} s ({(r.lap_time_s-t_three_pass):+.3f} s)")
@@ -259,7 +288,8 @@ def main():
             except RuntimeError:
                 print(f"!! R_cap={rcap}: retry also failed -- skipping this cap")
                 continue
-        judge(f"free-optimal, R_cap={rcap} MJ", r, res.lap_time_s)
+        judge(f"free-optimal, R_cap={rcap} MJ", r, res.lap_time_s, v_grid,
+              tq_dep_grid, tq_har_grid, rb.values["C5.2.7"].value)
         if base is None:
             base = (rcap, r)
 
