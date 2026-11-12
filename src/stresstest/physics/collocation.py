@@ -23,13 +23,13 @@ OCP (space domain, s in [0, L]; D5 formulation):
 
   path constraints
     C2  deploy cap      P_k <= deploy_cap(v)           C5.2.8 i (inactive quali)
-    C2' abs DC cap      -350 <= P_k <= 350             C5.2.7  (R26)
+    C2' abs DC cap      |P_k| <= ers_abs_cap_kw        C5.2.7  (caller, rulebook)
     C3  powertrain      F_x <= eta_dt*(P_ice + eff_corr*P_k*1e3)/v   powertrain
     C4  torque cap      -tq_har(v) <= P_k <= tq_dep(v) C5.2.11 (500 Nm mech,
                         crank-referenced; DC form, asymmetric via C5.2.21).
                         Caller-supplied tables; None -> not enforced.
     C5  grip circle     F_x^2 + (m v^2 |kappa|)^2 <= (mu N)^2   grip (squared form)
-    C6  SoC window      0 <= E <= soc_window            C5.2.9 (4 MJ R26) as box
+    C6  SoC window      0 <= E <= soc_window_mj         C5.2.9 (caller, rulebook) as box
     C7  recharge/lap    int max(-P_k,0)/(1000 v) ds <= R_cap   C5.2.10 (swept)
     C8  ICE ceiling     0 <= P_ice <= P_ice,max(v)      C5.2.3/4
     boundary  v periodic (flying lap);  E(0)=e_start (full);  E(L) free (quali);
@@ -76,7 +76,11 @@ except ImportError as e:  # pragma: no cover - dependency guard
 from .eom import C_RR_DEFAULT, effective_mass
 from .grip import G_STD
 
-ERS_ABS_CAP_KW = 350.0        # C5.2.7 R26 absolute DC cap (deploy and harvest)
+PK_REF_KW = 350.0             # kW; scale of the MGU-K power in the eps switching
+                              # penalty (numerical conditioning only, NOT the legal
+                              # cap). Fixed across rule versions on purpose: tying it
+                              # to C5.2.7 would give an R27 run (375 kW) 0.87x the
+                              # regularisation and confound R26-vs-R27 comparisons.
 FX_REF = 1.0e4                # N; scale of the longitudinal-force decision variable
                               # (numerical conditioning only, not physics)
 
@@ -141,7 +145,7 @@ def solve_collocation(
     v_grid, pice_max_grid, deploy_cap_grid,
     torque_cap_dep_grid=None, torque_cap_har_grid=None,
     v_warm, pk_warm,
-    recharge_cap_mj, soc_window_mj=4.0, e_start=None,
+    recharge_cap_mj, ers_abs_cap_kw, soc_window_mj, e_start=None,
     eta_dt=0.95, eff_corr=0.97, c_rr=C_RR_DEFAULT, g=G_STD, gamma=0.0,
     v_floor=5.0, eps_coef=0.3, polish=True, polish_ratio=10.0,
     fixed_pk=None, max_iter=3000, tol=1e-7, verbose=False,
@@ -149,7 +153,10 @@ def solve_collocation(
     """Solve the Gate-1 optimal-lap OCP. s, kappa, theta: node arrays (SI, theta
     rad), s[0]=0, uniform, NON-wrapped (node N at s=L). v_warm, pk_warm: three-pass
     warm-start on the same nodes (m/s, kW). v_grid/pice_max_grid/deploy_cap_grid:
-    tabulated caps (m/s; W; kW) for the interpolants. recharge_cap_mj: C5.2.10 cap.
+    tabulated caps (m/s; W; kW) for the interpolants. recharge_cap_mj (C5.2.10),
+    ers_abs_cap_kw (C5.2.7) and soc_window_mj (C5.2.9) are REQUIRED and come from the
+    loaded rulebook via the caller -- no defaults, so a missing value fails loudly
+    instead of silently using one rule version's number (Rule 23).
     e_start defaults to a full store (soc_window_mj).
 
     fixed_pk (optional): if given, P_k is pinned to this node array instead of
@@ -228,13 +235,13 @@ def solve_collocation(
         opti.subject_to(vk >= v_floor)
         # C2 deploy cap (C5.2.8 inactive) + C2' abs DC cap both sides (C5.2.7).
         # The explicit +ERS cap also clamps any b-spline overshoot at the curve's
-        # 350-kW kink, so P_k stays provably legal. SKIPPED in the validation leg:
+        # C5.2.7-cap kink, so P_k stays provably legal. SKIPPED in the validation leg:
         # there P_k is pinned to the three-pass deploy (already legal by the same
         # cap at the three-pass v); re-imposing the cap at the INTERPOLATED v makes
         # the pin and the cap conflict at deploy transitions -> infeasible.
         if fixed_pk is None:
             opti.subject_to(Pk[k] <= deploy_cap(vk))
-            opti.subject_to(opti.bounded(-ERS_ABS_CAP_KW, Pk[k], ERS_ABS_CAP_KW))
+            opti.subject_to(opti.bounded(-ers_abs_cap_kw, Pk[k], ers_abs_cap_kw))
         # C4 MGU-K torque cap (C5.2.11, 500 Nm mech, crank-referenced). DC-power
         # form, asymmetric via C5.2.21. Deploy: P_k <= tq_cap_dep(v); harvest:
         # P_k >= -tq_cap_har(v). Enforced in BOTH legs (a real mechanical limit
@@ -265,7 +272,7 @@ def solve_collocation(
                         g, theta[k + 1])[0])
         if fixed_pk is None:        # pinned & legal in the validation leg (see C2)
             opti.subject_to(Pkm[k] <= deploy_cap(vm))
-            opti.subject_to(opti.bounded(-ERS_ABS_CAP_KW, Pkm[k], ERS_ABS_CAP_KW))
+            opti.subject_to(opti.bounded(-ers_abs_cap_kw, Pkm[k], ers_abs_cap_kw))
         if tq_cap_dep is not None:                       # C4 at midpoints
             opti.subject_to(Pkm[k] <= tq_cap_dep(vm))
             opti.subject_to(Pkm[k] >= -tq_cap_har(vm))
@@ -340,10 +347,10 @@ def solve_collocation(
             for k in range(N):
                 seq.append(Pk[k]); seq.append(Pkm[k])
             seq.append(Pk[N])
-            # normalise the jump by the DC cap so the penalty is O(1) per switch
+            # normalise the jump by PK_REF_KW so the penalty is O(1) per switch
             # (not O(350^2) in kW) -- otherwise it swamps the ~90 s lap objective on
             # a many-corner circuit and destabilises IPOPT's restoration phase.
-            reg = sum(((seq[i + 1] - seq[i]) / ERS_ABS_CAP_KW) ** 2
+            reg = sum(((seq[i + 1] - seq[i]) / PK_REF_KW) ** 2
                       for i in range(len(seq) - 1))
             Jtot = J + eps * reg
         opti.minimize(Jtot)
@@ -425,7 +432,8 @@ def solve_collocation(
 def _softplus(x, beta=1.5):
     """Smooth max(x,0): (1/beta) log(1+exp(beta x)); beta in kW^-1. Used for the
     recharge integrand so int max(-P_k,0) is differentiable. beta=1.5 keeps the
-    worst exp argument (|x|<=350 kW) under the double-precision limit while holding
+    worst exp argument (|x| <= C5.2.7 cap: 350 kW R26 / 375 kW R27 -> 525 / 562.5,
+    both under the ~709.8 double-precision exp limit) finite while holding
     the residual at x=0 to (log2)/beta ~ 0.46 kW -> ~0.04 MJ of over-counted harvest
     per lap: a small CONSERVATIVE bias on the C5.2.10 cap (under-states allowed
     harvest), which is the safe side for a legal bound. Disclosed knob (Rule 24).

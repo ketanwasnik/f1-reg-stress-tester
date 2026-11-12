@@ -46,8 +46,18 @@ DS_COLLO = 10.0            # coarse for a fast first real run; drop to 2-4 for
                            # production once convergence is confirmed (Rule 24)
 RUN_VALIDATION_LEG = False  # the synthetic de-risk already validated the transcription
                            # (-0.66%); the fixed-deploy leg is a bonus, off by default
-RECHARGE_CAPS_MJ = (8.5, 4.0)       # C5.2.10 a / DOC-034 floor ii (swept, Rule 8)
-SOC_WINDOW_MJ = 4.0                 # C5.2.9 R26
+# C5.2.10 recharge caps are SWEPT, not chosen: which per-event value applies is a
+# B7.2.1 b document figure (A6/D8, not public). The sweep is defined by rulebook KEYS
+# so every value comes from the loaded rule version (Rule 23): the base limit (a)
+# and the quali floor (ii). Values: energy_rules(rb).
+RECHARGE_SWEEP_KEYS = ("base", "quali_floor_ii")
+# Session -> C5.2.8 deploy curve, per rule version. R26 quali = overtake_inactive
+# (A2, handover v10). R27 restructures C5.2.8 (adds power_limited_quali; A1
+# ambiguity) and its quali mapping is an OPEN DECISION -- an unmapped version
+# raises rather than silently reusing the R26 choice.
+QUALI_DEPLOY_CURVE = {"R26": "overtake_inactive"}
+# The a-priori bands below were registered for R26 only; other versions print n/a.
+APRIORI_VERSION = "R26"
 MGUK_TORQUE_MAX_NM = 500.0          # C5.2.11 REG (R26/R27 identical); mech torque,
                                     # crank-referenced. Not in the rulebook YAML
                                     # (candidate to move in; cf. eff_corr note).
@@ -58,6 +68,20 @@ LAP_BAND_S = (92.1, 93.3)           # optimal lap: slower than the three-pass on
                                     # 21.84 -> ~12.5 MJ legal energy clips
 SHADOW_BAND = (0.1, 0.5)            # s/MJ: marginal lap-time value of recharge
 BUDGET_BINDS = True                 # the cap should bind on the real lap
+
+
+def energy_rules(rb):
+    """The rule-version-dependent energy values the step-5 layer needs, read from
+    the loaded rulebook (Rule 23; values verified against the TR extracts):
+      ers_cap        [kW] C5.2.7  absolute ERS-K DC power (R26 350, R27 375)
+      soc_window     [MJ] C5.2.9  ES state-of-charge window (R26 4.0, R27 4.5)
+      recharge_caps  [MJ] C5.2.10 swept caps, in RECHARGE_SWEEP_KEYS order
+    """
+    rc = rb.values["C5.2.10"].value
+    return dict(ers_cap=float(rb.values["C5.2.7"].value),
+                soc_window=float(rb.values["C5.2.9"].value),
+                recharge_caps=tuple(float(rc[k]) for k in RECHARGE_SWEEP_KEYS),
+                version=rb.name)
 
 
 def build_cap_tables(rb, sched, eff_corr=pt.EFF_CORR_C5_2_21):
@@ -82,7 +106,11 @@ def build_cap_tables(rb, sched, eff_corr=pt.EFF_CORR_C5_2_21):
     """
     fuel_curve = rb.values["C5.2.4"].value
     fuel_ceil = rb.values["C5.2.3"].value["fuel_energy_flow_max"]
-    deploy_curve = rb.values["C5.2.8"].value["overtake_inactive"]
+    if rb.name not in QUALI_DEPLOY_CURVE:
+        raise NotImplementedError(
+            f"no quali C5.2.8 deploy-curve mapping for {rb.name} (open decision: "
+            f"R27 restructures C5.2.8; see QUALI_DEPLOY_CURVE)")
+    deploy_curve = rb.values["C5.2.8"].value[QUALI_DEPLOY_CURVE[rb.name]]
     ers_cap = rb.values["C5.2.7"].value
     v_grid = np.linspace(5.0, V_GRID_HI, 400)
     pice = np.array([float(pt.ice_power(engine_speed_geared(sched, v)[1],
@@ -120,8 +148,11 @@ def collo_world(world, ds):
     return s_c, kappa_c, theta_c, L
 
 
-def judge(tag, r, t_three_pass, v_grid, tq_dep, tq_har, ers_cap):
-    """A-priori judgement line for a free-optimal solve (Rule 13/17)."""
+def judge(tag, r, t_three_pass, v_grid, tq_dep, tq_har, ers_cap, version):
+    """A-priori judgement line for a free-optimal solve (Rule 13/17/21)."""
+    if version != APRIORI_VERSION:
+        print(f"-- {tag} [{version}] -- a-priori bands registered for "
+              f"{APRIORI_VERSION} only: WITHIN/OUTSIDE below is n/a")
     lo, hi = LAP_BAND_S
     slo, shi = SHADOW_BAND
     in_band = lo <= r.lap_time_s <= hi
@@ -141,7 +172,7 @@ def judge(tag, r, t_three_pass, v_grid, tq_dep, tq_har, ers_cap):
     n_dep = int(np.sum((tqd < ers_cap - 1.0) & (r.p_k >= tqd - 1.0)))
     n_har = int(np.sum((tqh < ers_cap - 1.0) & (r.p_k <= -tqh + 1.0)))
     worst = float(max(np.max(r.p_k - tqd), np.max(-r.p_k - tqh)))
-    print(f"-- {tag} --")
+    print(f"-- {tag} [{version}] --")
     print(f"  success={r.success}  iters={r.iters}  eps_final={r.eps_final:.1e}  "
           f"{'COMPARABLE' if comparable else 'NOT COMPARABLE (eps != nominal)'}")
     print(f"  C4 binding nodes: deploy {n_dep}  harvest {n_har}   v_min "
@@ -156,7 +187,8 @@ def judge(tag, r, t_three_pass, v_grid, tq_dep, tq_har, ers_cap):
           f"cap {'BINDS' if binds else 'slack'}; a-priori binds={BUDGET_BINDS})")
 
 
-def make_figures(s_c, r, res, v_meas_u, span, v_grid, dep_grid, grip, rcap):
+def make_figures(s_c, r, res, v_meas_u, span, v_grid, dep_grid, grip, rcap,
+                 soc_window_mj, version):
     s_km = s_c / 1000.0
     s_three_km = res.s / 1000.0
 
@@ -172,7 +204,7 @@ def make_figures(s_c, r, res, v_meas_u, span, v_grid, dep_grid, grip, rcap):
     axv.plot(s_km, r.v * 3.6, color="tab:red", lw=1.4, label="collocation (optimal)")
     axv.set_ylabel("speed [km/h]")
     axv.set_title(f"Gate 1 step 5: optimal lap vs three-pass vs measured "
-                  f"(R_cap={rcap} MJ, mu={grip.mu:.2f})")
+                  f"(R_cap={rcap} MJ, mu={grip.mu:.2f}, {version})")
     axv.legend(loc="lower right"); axv.grid(True, alpha=0.3)
     # residual: optimal - three-pass (resampled onto s_c)
     v_tp_on_c = np.interp(s_c, res.s, res.v, period=res.lap_length)
@@ -200,14 +232,14 @@ def make_figures(s_c, r, res, v_meas_u, span, v_grid, dep_grid, grip, rcap):
     axp.set_ylim(ymin, 380)
     axp.set_xlabel("arc length s [km]"); axp.set_ylabel("MGU-K DC power [kW]")
     axp.set_title(f"Gate 1 step 5: optimal deploy structure + ES ledger "
-                  f"(R_cap={rcap} MJ)")
+                  f"(R_cap={rcap} MJ, {version})")
     axp.legend(loc="upper left", fontsize=8, ncol=2)
     axp.grid(True, alpha=0.3)
     axe = axp.twinx()
     axe.plot(s_km, r.E, color="tab:blue", lw=1.2, label="E(s) [MJ]")
-    axe.axhline(SOC_WINDOW_MJ, color="tab:blue", ls=":", lw=0.8)
+    axe.axhline(soc_window_mj, color="tab:blue", ls=":", lw=0.8)
     axe.set_ylabel("ES charge E [MJ]", color="tab:blue")
-    axe.set_ylim(-0.1, SOC_WINDOW_MJ + 0.3)
+    axe.set_ylim(-0.1, soc_window_mj + 0.3)
     axe.tick_params(axis="y", labelcolor="tab:blue")
     figB.tight_layout()
     outB = HERE / "collocate_gate1_engineering.png"
@@ -236,17 +268,21 @@ def main():
     print(f"=== three-pass reference: lap {res.lap_time_s:.3f} s "
           f"(mu={grip.mu:.3f}, q_l={grip.q_l:.3f}, N_lim={shift_rpm:.0f}) ===")
 
+    rules = energy_rules(rb)
+    cap = rules["ers_cap"]
+    print(f"=== rules {rules['version']}: C5.2.7 {cap:.0f} kW, C5.2.9 "
+          f"{rules['soc_window']} MJ, C5.2.10 sweep {rules['recharge_caps']} MJ ===")
     v_grid, pice_grid, dep_grid, tq_dep_grid, tq_har_grid = build_cap_tables(rb, sched)
     # C4 bite report (a-priori, Rule 13): where does the torque cap fall below the
-    # 350 kW DC cap? That is the only region where C5.2.11 can change the optimum.
-    tl = tq_dep_grid < co.ERS_ABS_CAP_KW
+    # C5.2.7 DC cap? That is the only region where C5.2.11 can change the optimum.
+    tl = tq_dep_grid < cap
     if tl.any():
-        print(f"=== C5.2.11 torque cap: deploy torque-limited (<{co.ERS_ABS_CAP_KW:.0f} "
+        print(f"=== C5.2.11 torque cap: deploy torque-limited (<{cap:.0f} "
               f"kW DC) up to {v_grid[tl].max():.1f} m/s ({3.6*v_grid[tl].max():.0f} "
-              f"km/h); above that the 350 kW cap binds and C4 is slack ===")
+              f"km/h); above that the {cap:.0f} kW cap binds and C4 is slack ===")
     else:
-        print("=== C5.2.11 torque cap slack everywhere on the grid (N high enough "
-              "that 350 kW always binds first) ===")
+        print(f"=== C5.2.11 torque cap slack everywhere on the grid (N high enough "
+              f"that {cap:.0f} kW always binds first) ===")
     s_c, kappa_c, theta_c, L = collo_world(world, DS_COLLO)
     v_warm = np.interp(s_c, res.s, res.v, period=L)
     pk_warm = np.interp(s_c, res.s, res.deploy_kw, period=L)
@@ -265,13 +301,14 @@ def main():
 
     common = dict(v_grid=v_grid, pice_max_grid=pice_grid, deploy_cap_grid=dep_grid,
                   torque_cap_dep_grid=tq_dep_grid, torque_cap_har_grid=tq_har_grid,
-                  v_warm=v_warm, pk_warm=pk_warm, soc_window_mj=SOC_WINDOW_MJ,
+                  v_warm=v_warm, pk_warm=pk_warm, ers_abs_cap_kw=cap,
+                  soc_window_mj=rules["soc_window"],
                   q_d=Q_D_PROVISIONAL, verbose=True)   # verbose -> IPOPT iteration table
 
     # --- the deliverable: free-optimal lap, recharge swept. Run FIRST so a hiccup
     # in the optional validation leg can never cost the real result. ---
     base = None
-    for rcap in RECHARGE_CAPS_MJ:
+    for rcap in rules["recharge_caps"]:
         try:
             r = co.solve_collocation(s_c, kappa_c, theta_c, m, grip.mu, grip.q_l,
                                      recharge_cap_mj=rcap, polish=True,
@@ -289,7 +326,7 @@ def main():
                 print(f"!! R_cap={rcap}: retry also failed -- skipping this cap")
                 continue
         judge(f"free-optimal, R_cap={rcap} MJ", r, res.lap_time_s, v_grid,
-              tq_dep_grid, tq_har_grid, rb.values["C5.2.7"].value)
+              tq_dep_grid, tq_har_grid, cap, rules["version"])
         if base is None:
             base = (rcap, r)
 
@@ -297,7 +334,8 @@ def main():
         print("!! no free-optimal solve converged -- paste the IPOPT output above")
         return
     rcap0, r0 = base
-    make_figures(s_c, r0, res, v_meas_u, span, v_grid, dep_grid, grip, rcap0)
+    make_figures(s_c, r0, res, v_meas_u, span, v_grid, dep_grid, grip, rcap0,
+                 rules["soc_window"], rules["version"])
 
     # --- optional consistency check: fixed-deploy collocation vs three-pass. The
     # synthetic de-risk already validated the transcription (-0.66%), so this is a
