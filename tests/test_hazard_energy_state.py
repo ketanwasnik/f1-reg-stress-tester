@@ -159,3 +159,134 @@ def test_exit_cap_respected():
     assert cap.v[-1] == pytest.approx(vx)
     assert np.all(cap.v <= free.v + 1e-12)
     assert np.sum(cap.v < cap.v_fwd - 1e-12) > np.sum(free.v < free.v_fwd - 1e-12)
+
+def test_s_plus_net_crank_power_non_negative():
+    # a weak ICE (200 kW < 350/0.97) makes the S-+ crank limit bind: harvest is
+    # 0.97 x 200 = 194 kW DC, net crank power 0, never negative
+    weak = np.full_like(V_GRID, 200e3)
+    r = _run("S-+", pice_grid=weak)
+    trac = r.v >= r.v_fwd - 1e-12
+    assert np.all(r.p_dc[:-1][trac[:-1]] >= -EFF * 200.0 - 1e-9)
+    assert r.p_dc[:-1][trac[:-1]].min() == pytest.approx(-EFF * 200.0)
+    net = 200e3 + k_mech_w(r.p_dc, EFF)
+    assert np.all(net[:-1][trac[:-1]] >= -1e-6)
+
+
+def test_s_plus_ordering():
+    for pice in (PICE, np.full_like(V_GRID, 200e3)):
+        sm = _run("S-", pice_grid=pice)
+        sp = _run("S-+", pice_grid=pice)
+        s0 = _run("S0", pice_grid=pice)
+        assert np.all(sm.v <= sp.v + 1e-9) and np.all(sp.v <= s0.v + 1e-9)
+
+
+def test_s_plus_equals_s_minus_when_ice_strong():
+    # 375 kW ICE > 361 kW crank harvest: the S-+ limit never binds
+    np.testing.assert_allclose(_run("S-+").v, _run("S-").v, rtol=0, atol=1e-12)
+
+
+def test_s_plus_budget_respected():
+    r = _run("S-+", budget_mj=0.5)
+    assert r.budget_binds and r.harvest_mj <= 0.5 + 1e-9
+
+
+# ---- start-delay scan (worst placement of a binding harvest budget) -------------
+def _fast():
+    return _run("pinned", p_dc_pinned=np.full(N, 350.0)).v
+
+
+def _scan(mode, budget):
+    from stresstest.hazard.energy_state import scan_harvest_start
+    return scan_harvest_start(_fast(), V0, KAPPA, THETA, H, mode=mode,
+                              budget_mj=budget, **KW)
+
+
+def test_harvest_start_respected():
+    r = _run("S-", harvest_start=100)
+    trac = r.v >= r.v_fwd - 1e-12
+    assert np.all(r.p_dc[:100] == 0.0)
+    assert np.all(r.p_dc[100:-1][trac[100:-1]] < 0.0)
+
+
+@pytest.mark.parametrize("mode", ["S-", "S-+"])
+def test_scan_beats_greedy_when_budget_binds(mode):
+    # synthetic, 375 kW ICE, B = 0.6 MJ: greedy 18.4 km/h -> scan 27.1 (S-)
+    greedy = _run(mode, budget_mj=0.6)
+    hg, _ = closing_speed(_fast(), greedy.v)
+    r, a, hs, k, nrej = _scan(mode, 0.6)
+    assert greedy.budget_binds
+    assert hs > hg + 1.0 and a > 0
+    assert hs == pytest.approx(closing_speed(_fast(), r.v)[0])
+    assert r.harvest_mj <= 0.6 + 1e-9
+
+
+def test_scan_is_greedy_when_budget_slack():
+    greedy = _run("S-")
+    hg, _ = closing_speed(_fast(), greedy.v)
+    r, a, hs, _, nrej = _scan("S-", np.inf)
+    assert nrej == 0
+    assert a == 0 and hs == hg
+    np.testing.assert_array_equal(r.v, greedy.v)
+
+
+def test_scan_rejects_other_modes():
+    with pytest.raises(ValueError):
+        _scan("S0", 1.0)
+
+
+
+def test_scan_rejects_profiles_below_valid_speed():
+    # weak ICE at low speed: S- brakes the car to the integration floor from a slow
+    # exit; with v_valid = 5 m/s no returned profile may go below it
+    from stresstest.hazard.energy_state import scan_harvest_start
+    pice = np.interp(V_GRID, [5, 30, 110], [120e3, 375e3, 375e3])
+    kw = {**KW, "pice_grid": pice}
+    fast = window_pass(V0, KAPPA, THETA, H, mode="pinned",
+                       p_dc_pinned=np.full(N, 350.0), **kw).v
+    greedy = window_pass(V0, KAPPA, THETA, H, mode="S-", budget_mj=0.3, **kw)
+    assert greedy.v.min() < 5.0                       # the pathology exists
+    r, a, hs, k, nrej = scan_harvest_start(fast, V0, KAPPA, THETA, H, mode="S-",
+                                           budget_mj=0.3, v_valid=5.0, **kw)
+    assert nrej > 0
+    assert r is None or r.v.min() >= 5.0
+    if r is not None:
+        assert a > 0 and hs == pytest.approx(closing_speed(fast, r.v)[0])
+
+
+
+def test_scan_runs_when_greedy_invalid_even_if_unbudgeted():
+    from stresstest.hazard.energy_state import scan_harvest_start
+    pice = np.interp(V_GRID, [5, 30, 110], [120e3, 375e3, 375e3])
+    kw = {**KW, "pice_grid": pice}
+    fast = window_pass(V0, KAPPA, THETA, H, mode="pinned",
+                       p_dc_pinned=np.full(N, 350.0), **kw).v
+    g = window_pass(V0, KAPPA, THETA, H, mode="S-", **kw)
+    assert not g.budget_binds and g.v.min() < 5.0
+    r, a, hs, k, nrej = scan_harvest_start(fast, V0, KAPPA, THETA, H, mode="S-",
+                                           budget_mj=np.inf, v_valid=5.0, **kw)
+    assert r is not None and r.v.min() >= 5.0 and a > 0 and nrej > 0
+
+
+
+def test_sliding_mode_chatter_within_bound():
+    # an ICE step at a shift speed where the S- net drive changes sign: S- and S-+
+    # both slide on the shift speed and the discrete passes swap order inside the
+    # chatter band -- never by more than sliding_chatter_bound
+    from stresstest.hazard.energy_state import (sliding_chatter_bound,
+                                                table_power_jump_w)
+    vs = 27.6
+    vg = np.sort(np.r_[np.linspace(5, 110, 400), vs - 1e-6, vs + 1e-6])
+    pice = np.where(vg < vs, 380e3, 340e3)
+    tq = np.full_like(vg, 350.0)
+    kw = {**KW, "v_grid": vg, "pice_grid": pice, "tq_har_grid": tq, "q_l": 0.0}
+    n = 600
+    k, th = np.zeros(n), np.zeros(n)
+    sm = window_pass(35.0, k, th, 6.0, mode="S-", **kw)
+    sp = window_pass(35.0, k, th, 6.0, mode="S-+", **kw)
+    d = sm.v - sp.v
+    assert d.max() > 1e-3                      # the order really does swap
+    dp = table_power_jump_w(vg, pice, tq, EFF)
+    assert dp == pytest.approx(40e3)
+    bound = sliding_chatter_bound(np.minimum(sm.v, sp.v), 6.0, M, ETA, dp)
+    assert np.all(d <= bound)
+    assert abs(sm.v[n // 2:].mean() - vs) < 0.5   # both slide on the shift speed

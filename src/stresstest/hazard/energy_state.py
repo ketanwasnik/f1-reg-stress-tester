@@ -10,6 +10,13 @@ MGU-K pinned to a legal energy extreme while the ICE sits at its fuel-flow ceili
                                                      clipped at the C5.2.7 cap)
                      until the window harvest reaches B = min(R_cap, SoC window)
                      (C5.2.10 per lap, C5.2.9 store swing from empty), then 0.
+  S-+ max harvest with net crank power >= 0:
+                     P_dc = -min(tq_har(v), 0.97 P_ice,max(v)), i.e. the harvest
+                     absorbed at the crank (P_dc / 0.97) never exceeds the ICE power.
+                     Same budget B. Drag can still slow the car: this rules out
+                     negative net CRANK power, not deceleration. With the R26 ICE at
+                     ~375 kW against 350/0.97 = 361 kW of crank harvest it binds only
+                     where the ICE is below 361 kW (low rpm, C5.2.4).
 
 Both cars leave the entry apex at the same speed (grip-limited; energy state cannot
 raise it), and both meet the exit apex at the fast car's speed there. The profile
@@ -36,8 +43,10 @@ leg), harvest_inverse=True is the regulation form used for S-.
 Rate limits: C5.12.6 binds only while the ERS-K DC power is ABOVE 100 kW (harvest is
 negative) and C5.12.7 exempts car speeds below 210 kph (every corner exit), so the
 switch into harvest at corner exit is unconstrained. When B binds, harvesting from
-the window start is one legal placement, not the proven worst: the S- hazard is
-then a lower bound and is flagged.
+the window start (greedy) is one legal placement, not the worst: Suzuka W8 showed a
+gentler harvester (S-+, also a legal S- policy) crawling longer and giving a 73 km/h
+larger H1. scan_harvest_start therefore scans the start of the harvest interval;
+the result is still a lower bound on the legal worst (one contiguous interval).
 """
 from __future__ import annotations
 
@@ -73,19 +82,22 @@ def k_mech_w(p_dc_kw, eff_corr, harvest_inverse=True):
 def window_pass(v_entry, kappa, theta, h, *, m, mu, q_l, q_d, c_rr, g, eta_dt,
                 eff_corr, v_grid, pice_grid, mode, tq_har_grid=None,
                 budget_mj=np.inf, p_dc_pinned=None, harvest_inverse=True,
-                v_exit=np.inf, gamma=0.0):
+                v_exit=np.inf, harvest_start=0, gamma=0.0):
     """Slow-car speed over one window (nodes in travel order, uniform spacing h).
 
-    mode    "S0" (P_dc = 0), "S-" (max harvest within budget_mj), or "pinned"
-            (P_dc = p_dc_pinned per node; the validation leg / the fast car).
+    mode    "S0" (P_dc = 0), "S-" (max harvest within budget_mj), "S-+" (max
+            harvest with crank harvest <= ICE power, within budget_mj), or
+            "pinned" (P_dc = p_dc_pinned per node; the validation leg / fast car).
     v_entry speed at node 0 (the entry apex), m/s.
     v_exit  speed cap at the last node (the exit apex), m/s; pass the fast car's
             exit-node speed so both cars meet the same grip-limited apex speed.
+    harvest_start  S- / S-+ only: first node of the harvest interval; P_dc = 0
+            before it (start-delay family, see scan_harvest_start).
 
     Integration: Heun (trapezoidal predictor-corrector) on v^2, second order in h,
     forward and backward. The energy ledger is the node rectangle |P_dc| h / v.
     """
-    if mode not in ("S0", "S-", "pinned"):
+    if mode not in ("S0", "S-", "S-+", "pinned"):
         raise ValueError(f"unknown mode {mode!r}")
     kappa = np.asarray(kappa, float)
     theta = np.asarray(theta, float)
@@ -99,6 +111,9 @@ def window_pass(v_entry, kappa, theta, h, *, m, mu, q_l, q_d, c_rr, g, eta_dt,
             return 0.0
         if mode == "S-":
             return -float(np.interp(v, v_grid, tq_har_grid))
+        if mode == "S-+":
+            return -min(float(np.interp(v, v_grid, tq_har_grid)),
+                        eff_corr * float(np.interp(v, v_grid, pice_grid)) / 1.0e3)
         return float(pin[i])
 
     def acc(v, i, pk):                       # d(v^2)/ds, traction phase
@@ -123,9 +138,10 @@ def window_pass(v_entry, kappa, theta, h, *, m, mu, q_l, q_d, c_rr, g, eta_dt,
     binds = False
     for i in range(1, n):
         vp = v[i - 1]
-        pk0 = p_of(vp, i - 1)
+        harvesting = mode in ("S-", "S-+") and (i - 1) >= harvest_start
+        pk0 = p_of(vp, i - 1) if (mode in ("S0", "pinned") or harvesting) else 0.0
         frac = 1.0
-        if mode == "S-":
+        if mode in ("S-", "S-+"):
             de = -pk0 * (h / vp) / 1.0e3                       # kW * s -> MJ
             if e_used + de > budget_mj:
                 frac = max(budget_mj - e_used, 0.0) / de if de > 0 else 0.0
@@ -134,7 +150,7 @@ def window_pass(v_entry, kappa, theta, h, *, m, mu, q_l, q_d, c_rr, g, eta_dt,
         pk0 *= frac
         a0 = acc(vp, i - 1, pk0)
         vs = min(root(vp * vp + h * a0), v1[i])                # predictor
-        pk1 = p_of(vs, i) * frac
+        pk1 = (p_of(vs, i) if (mode in ("S0", "pinned") or harvesting) else 0.0) * frac
         a1 = acc(vs, i, pk1)
         v[i] = min(root(vp * vp + 0.5 * h * (a0 + a1)), v1[i])  # corrector
         p[i - 1] = pk0
@@ -155,6 +171,69 @@ def window_pass(v_entry, kappa, theta, h, *, m, mu, q_l, q_d, c_rr, g, eta_dt,
     harvest = float(np.sum(np.maximum(-p[:-1], 0.0) * h / vb[:-1]) / 1.0e3)
     return SlowCar(v=vb, v_fwd=v, p_dc=p, harvest_mj=harvest,
                    budget_mj=float(budget_mj), budget_binds=bool(binds))
+
+
+def scan_harvest_start(v_fast, v_entry, kappa, theta, h, *, mode, budget_mj,
+                       v_valid=0.0, **kw):
+    """Worst start of the harvest interval for S- / S-+ (start-delay family).
+
+    The slow car runs P_dc = 0 up to node a, then harvests at its mode's full rate
+    until budget_mj is spent. Returns (SlowCar, a*, H1 [m/s], node of H1) with a*
+    maximising H1 = max (v_fast - v_slow). a = 0 is the greedy policy, so the scan
+    is never below it. If the greedy pass does not reach the budget, delaying only
+    removes harvest and (comparison principle: less harvest -> larger drive force
+    -> v(s; a) >= v(s; 0) everywhere) a = 0 is optimal, so the scan is skipped.
+    Still a lower bound on the legal worst: one contiguous interval, fixed rate law.
+
+    v_valid [m/s]: a candidate whose slow-car speed drops below v_valid anywhere is
+    outside the model (cap/gear tables start at v_grid[0]; below it they are
+    extrapolated and the integrator floor takes over) and is rejected. Returns
+    (SlowCar | None, a*, H1, node, n_rejected); None / nan if no start is valid.
+    """
+    if mode not in ("S-", "S-+"):
+        raise ValueError("scan_harvest_start is for mode 'S-' or 'S-+'")
+    vf = np.asarray(v_fast, float)
+    best, a_best, h_best, k_best, n_rej = None, 0, float("nan"), 0, 0
+    greedy = window_pass(v_entry, kappa, theta, h, mode=mode, budget_mj=budget_mj,
+                         harvest_start=0, **kw)
+    # the a = 0 shortcut (comparison principle) only holds if greedy is also valid
+    full = greedy.budget_binds or greedy.v.min() < v_valid
+    starts = range(0, len(kappa) - 1) if full else range(0, 1)
+    for a in starts:
+        r = greedy if a == 0 else window_pass(
+            v_entry, kappa, theta, h, mode=mode, budget_mj=budget_mj,
+            harvest_start=a, **kw)
+        if r.v.min() < v_valid:
+            n_rej += 1
+            continue
+        hh, kk = closing_speed(vf, r.v)
+        if best is None or hh > h_best:
+            best, a_best, h_best, k_best = r, a, hh, kk
+    return best, a_best, h_best, k_best, n_rej
+
+
+def table_power_jump_w(v_grid, pice_grid, tq_har_grid, eff_corr):
+    """Largest step between adjacent table entries in the crank-power terms that
+    drive the pass [W]: max(|dP_ice|, |d tq_har| / eff_corr * 1e3)."""
+    dp_ice = np.max(np.abs(np.diff(np.asarray(pice_grid, float))))
+    dp_har = np.max(np.abs(np.diff(np.asarray(tq_har_grid, float)))) / eff_corr * 1e3
+    return float(max(dp_ice, dp_har))
+
+
+def sliding_chatter_bound(v, h, m, eta_dt, dp_jump_w):
+    """Bound on how far a Heun step can overshoot a switching speed [m/s].
+
+    Point-mass gear selection has no hysteresis, so the ICE power (and the harvest
+    torque cap) jump at every shift speed. If the net drive changes sign across a
+    jump, the exact solution slides along the shift speed (a Filippov sliding mode)
+    and the discrete pass chatters around it: one step changes v^2 by h a with
+    a = 2 eta P_net / (m v), |P_net| <= dp_jump on either side, so
+        delta_v = h a / (2 v) <= h eta dp_jump / (m v^2).
+    Two trajectories pinned to the same shift speed are ordered only to within this
+    band; it is the resolution of point-wise ordering checks.
+    """
+    v = np.asarray(v, float)
+    return h * eta_dt * dp_jump_w / (m * v * v)
 
 
 def closing_speed(v_fast, v_slow):
