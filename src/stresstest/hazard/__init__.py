@@ -1,0 +1,1 @@
+"""Hazard layer: windows and metrics the D-A closing-speed map is built on."""
