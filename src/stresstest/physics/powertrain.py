@@ -17,7 +17,13 @@ Physics the rulebook does not hold (added here):
 
 N = k_g * v  (k_g FITTED, gearing; v in m/s -> N in rpm). Force assembly
 (§4a/§4b derivation):
-  F_drive = eta_dt * (P_ICE + eff_corr * P_K_DC) / v .
+  F_drive = eta_dt * (P_ICE + P_K_mech) / v ,
+  P_K_mech = eff_corr * P_K_DC          deploy  (P_K_DC >= 0; DC -> mechanical)
+           = P_K_DC / eff_corr          harvest (P_K_DC <  0; mechanical -> DC)
+C5.2.21 applies 0.97 "or its inverse where appropriate": in harvest the DC power
+is the OUTPUT, so the crank gives up |P_K_DC|/0.97 to deliver |P_K_DC| at the bus
+(the same asymmetry as the C5.2.11 torque-cap tables). Equivalently
+  P_K_mech = eff_corr * P_K_DC - (1/eff_corr - eff_corr) * max(-P_K_DC, 0).
 
 Unit care: fuel curve input N is rpm; deploy curve input v is KPH (as stored);
 drive_force uses v in M/S. Each function names its unit.
@@ -81,13 +87,18 @@ def mguk_deploy_dc(v_kph, deploy_curve, abs_cap_kw):
 
 def drive_force(v_ms, p_ice_w, p_k_dc_kw, eta_dt=ETA_DT_DEFAULT,
                 eff_corr=EFF_CORR_C5_2_21):
-    """Wheel tractive force [N] = eta_dt*(P_ICE + eff_corr*P_K_DC)/v.
+    """Wheel tractive force [N] = eta_dt*(P_ICE + P_K_mech)/v.
 
-    v_ms in m/s; p_ice_w in W; p_k_dc_kw in kW. The MGU-K DC power is converted
-    to mechanical by eff_corr (C5.2.21) before summing at the crank.
+    v_ms in m/s; p_ice_w in W; p_k_dc_kw in kW (signed: + deploy, - harvest). The
+    MGU-K DC power is converted to crank power by C5.2.21 before summing: deploy
+    eff_corr*P_K_DC, harvest P_K_DC/eff_corr (module docstring). Exact (no
+    smoothing); for P_K_DC >= 0 the result is bit-identical to the deploy-only form.
     """
-    p_wheel = eta_dt * (p_ice_w + eff_corr * p_k_dc_kw * 1.0e3)
-    return p_wheel / v_ms
+    p_k = np.asarray(p_k_dc_kw, float)
+    p_mech = np.where(p_k >= 0.0, eff_corr * p_k, p_k / eff_corr) * 1.0e3
+    p_wheel = eta_dt * (p_ice_w + p_mech)
+    out = p_wheel / v_ms
+    return float(out) if np.ndim(out) == 0 else out
 
 
 def engine_speed(v_ms, k_g):

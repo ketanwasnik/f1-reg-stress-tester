@@ -36,9 +36,11 @@ scheme error cancels in the difference.
 
 C5.2.21 applies the 0.97 correction "or its inverse where appropriate": deploy (DC
 -> mechanical) P_K,mech = 0.97 P_dc; harvest (mechanical -> DC) P_K,mech = P_dc/0.97
-(the same asymmetry as the C4 torque derivation). powertrain.drive_force uses
-0.97 P_dc for both signs; harvest_inverse=False reproduces that exactly (validation
-leg), harvest_inverse=True is the regulation form used for S-.
+(the same asymmetry as the C4 torque derivation). powertrain.drive_force and the
+collocation use the same inverse (the collocation smoothed at P_dc = 0, <= 28 W),
+so harvest_inverse=True is the form for every car, the pinned fast car included;
+harvest_inverse=False (0.97 P_dc for both signs) reproduces laps solved before
+that fix and is kept only for them.
 
 Rate limits: C5.12.6 binds only while the ERS-K DC power is ABOVE 100 kW (harvest is
 negative) and C5.12.7 exempts car speeds below 210 kph (every corner exit), so the

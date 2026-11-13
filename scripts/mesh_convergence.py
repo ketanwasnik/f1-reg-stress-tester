@@ -23,7 +23,9 @@ T(h) = T* + C h^p; with h = 10, 6, 4: (T10-T6)/(T6-T4) = (10^p-6^p)/(6^p-4^p).
 Two modes, so the long fine-mesh solves can run in separate sittings:
 
   run    : solve every missing (ds, cap, start) and save one .npz each under
-           data/mesh_conv/ (gitignored). Existing results are skipped (resume).
+           data/mesh_conv/<VERSION>-<MODEL_FORM>/ (gitignored; results_dir). Existing
+           results are skipped (resume). Laps of an older force model live in a
+           different folder and are never reused.
   report : load all saved results, print the pre-registered judge lines, and write
            Figure A (validation: v(s) per ds vs measured, residual vs finest mesh) and
            Figure B (engineering: lap time and D-C sensitivity vs ds with noise bars)
@@ -57,13 +59,21 @@ MAX_ITER = 5000                  # as collocate_gate1.py
 EPS_COEF, POLISH_RATIO = 0.3, 10.0   # kernel defaults; nominal eps_final = 0.3*h/10
 
 # ---- a-priori (Rule 13/25), registered BEFORE the run ----
-REF_DS10 = {8.5: 93.194, 4.0: 94.886}   # R26 ONLY: last run (C4 on, clipped tables), s
-REPRO_TOL_S = 1e-3                      # P1: ds 10 base reproduces to < 1 ms
+REF_DS10 = {8.5: 93.194, 4.0: 94.886}   # R26 ONLY: ds-10 base laps of the SYMMETRIC
+                                        # C5.2.21 model (0.97 P_k both signs), s
+SIGMA_OLD_S = {8.5: 0.080, 4.0: 0.016}  # R26 noise floor of that model (5e), s
 TOTAL_BAND_S = (0.1, 0.6)               # P3: T85(4) - T85(10)
 NOISE_MAX_S = 0.1                       # P5: sigma per cap
 DC_DRIFT_MAX_S = 0.15                   # P6: |dT_DC(4) - dT_DC(10)|
 REL_TOL = 1e-3                          # verdict: 0.1 % of the lap
 DC_TOL_S = 0.05                         # verdict: D-C step tolerance floor
+
+
+def results_dir(version):
+    """Folder of one rule version's laps for the kernel's CURRENT force model
+    (collocation.MODEL_FORM). Shared by the H1 and hazard-window drivers."""
+    from stresstest.physics.collocation import MODEL_FORM
+    return OUT_ROOT / f"{version}-{MODEL_FORM}"
 
 
 def _fname(ds, rcap, start):
@@ -153,7 +163,12 @@ def solve_one(ctx, ds, rcap, start):
         return
     wall = time.perf_counter() - t0
     np.savez(_fname(ds, rcap, start), failed=False, wall_s=wall, h=h,
+             model_form=co.MODEL_FORM,
              s=r.s, v=r.v, E=r.E, p_k=r.p_k, lap=r.lap_time_s,
+             # full solution: lets a saved ds-6 lap serve as the envelope reference
+             # (warm needs p_km / f_xm; the budget needs j_reg) without a re-solve
+             f_x=r.f_x, p_km=r.p_km, f_xm=r.f_xm, p_ice=r.p_ice,
+             reg_penalty=r.reg_penalty, j_reg=r.j_reg,
              deploy=r.deploy_mj, harvest=r.harvest_mj,
              shadow=r.recharge_shadow_s_per_mj, eps_final=r.eps_final,
              iters=r.iters, success=r.success)
@@ -181,8 +196,10 @@ def _load(ds, rcap, start):
     d = dict(np.load(f, allow_pickle=False))
     d = {k: (v.item() if np.ndim(v) == 0 else v) for k, v in d.items()}
     if not d["failed"]:
+        from stresstest.physics.collocation import MODEL_FORM
         d["comparable"] = bool(np.isclose(d["eps_final"],
-                                          EPS_COEF * d["h"] / POLISH_RATIO))
+                                          EPS_COEF * d["h"] / POLISH_RATIO)
+                               and d.get("model_form") == MODEL_FORM)
     return d
 
 
@@ -218,13 +235,20 @@ def report(caps):
               f"{len(dev)} pairs  (a-priori <= {NOISE_MAX_S*1e3:.0f} ms)  "
               f"{'PASS' if dev and sigma[rc] <= NOISE_MAX_S else 'FAIL/NA'}")
 
-    # P1 reproducibility at ds 10
+    # P1 (re-registered with the C5.2.21 harvest fix). The old line checked that ds 10
+    # reproduced the symmetric model to 1 ms; under the fixed model it measures the
+    # fix. The new force ceiling is <= the old one everywhere (harvest P/0.97 <
+    # 0.97 P; deploy lower by <= 28 W), so the feasible set shrinks and the global
+    # optimum cannot get faster; a different local optimum can move by the start
+    # noise. Prediction: dT = T_new - T_old >= -sigma_old.
     for rc in caps:
         k = (10.0, rc, "base")
         if VERSION == "R26" and k in T and rc in REF_DS10:
             dd = T[k] - REF_DS10[rc]
-            print(f"P1 ds10 repro R={rc:g}: {T[k]:.3f} vs {REF_DS10[rc]:.3f} "
-                  f"({dd*1e3:+.1f} ms)  {'PASS' if abs(dd) < REPRO_TOL_S else 'FAIL'}")
+            print(f"P1 ds10 fix effect R={rc:g}: {T[k]:.3f} vs symmetric "
+                  f"{REF_DS10[rc]:.3f} ({dd*1e3:+.1f} ms; predicted >= "
+                  f"{-SIGMA_OLD_S[rc]*1e3:.0f} ms)  "
+                  f"{'PASS' if dd >= -SIGMA_OLD_S[rc] else 'PREDICTION MISSED'}")
 
     def tb(ds, rc):
         return T.get((ds, rc, "base"), np.nan)
@@ -381,7 +405,7 @@ def main():
     a = ap.parse_args()
     rules = energy_rules(load_rulebook(RULE_VERSION))
     VERSION = rules["version"]
-    OUT = OUT_ROOT / VERSION
+    OUT = results_dir(VERSION)
     caps = rules["recharge_caps"]
     print(f"[{VERSION}] results folder: {OUT}  caps {caps} MJ")
     if a.mode == "run":

@@ -45,6 +45,8 @@ R_BIND, R_SLACK = 0.5, 1.0            # MJ; binding / slack recharge caps on thi
 LAP_BIND_REF = 19.9616                # s; binding lap at commit time (regression)
 TOL_LAP = 1e-3                        # s; cross-platform IPOPT/MUMPS tolerance
 TOL_KW = 1e-3                         # kW; constraint satisfaction tolerance
+TOL_EQUIV_S = 1e-5                    # s; pinned-harvest vs crank-load equivalence, tail
+                                      # compensated (IPOPT tol 1e-7 on a ~20 s lap)
 
 # ---- synthetic world -------------------------------------------------------
 L = 800.0
@@ -115,10 +117,31 @@ def test_node_rhs_mirrors_eom(v, theta, fx, pk):
     assert rhs[2] == pytest.approx(1.0 / v, rel=1e-12)
 
 
-@pytest.mark.parametrize("v,p_ice,pk", [(30.0, 3e5, 350.0), (80.0, 3.7e5, -150.0)])
+@pytest.mark.parametrize("v,p_ice,pk", [(30.0, 3e5, 350.0), (80.0, 3.7e5, -150.0),
+                                         (50.0, 3e5, 20.0), (50.0, 3e5, -20.0)])
 def test_drive_force_mirrors_powertrain(v, p_ice, pk):
+    # |P_k| >= 20 kW: the softplus tail is exp(-30)-small -> exact to 1e-12 relative
     got = float(ca.DM(co._drive_force(v, p_ice, pk, 0.95, 0.97)))
     assert got == pytest.approx(drive_force(v, p_ice, pk, 0.95, 0.97), rel=1e-12)
+
+
+@pytest.mark.parametrize("v", [20.0, 80.0])
+def test_drive_force_smoothing_bound_at_zero(v):
+    # at P_k = 0 the smoothed form sits exactly (1/c - c) ln2/beta kW below the exact
+    # one (softplus(0) = ln2/beta): the derived worst case, 28 W of crank power
+    c, eta, beta = 0.97, 0.95, 1.5
+    gap = drive_force(v, 3e5, 0.0, eta, c) - float(ca.DM(co._drive_force(
+        v, 3e5, 0.0, eta, c)))
+    assert gap == pytest.approx(eta * (1.0 / c - c) * np.log(2.0) / beta * 1e3 / v,
+                                rel=1e-9)
+    assert eta * (1.0 / c - c) * np.log(2.0) / beta * 1e3 < 30.0   # W, the 28 W bound
+
+
+def test_harvest_crank_power_is_inverse():
+    # C5.2.21 inverse: harvesting 100 kW DC takes 100/0.97 kW off the crank
+    v, p_ice = 60.0, 3e5
+    f = float(ca.DM(co._drive_force(v, p_ice, -100.0, 0.95, 0.97)))
+    assert f * v == pytest.approx(0.95 * (p_ice - 100e3 / 0.97), rel=1e-12)
 
 
 @pytest.mark.parametrize("v,kappa,theta", [(25.0, 0.02, 0.0), (70.0, 0.004, 0.02)])
@@ -197,6 +220,25 @@ def test_fixed_deploy_leg_stays_pinned():
     assert np.isnan(r.recharge_shadow_s_per_mj)
 
 
+def test_pinned_harvest_equals_crank_load():
+    # Solver level: a car pinned to harvest P (P < 0, every node) has the same lap as a
+    # car pinned to P_k = 0 whose ICE table is lowered by the crank-equivalent |P|/0.97
+    # (C5.2.21 inverse). The P_k = 0 car also carries the softplus tail, exactly
+    # (1/c - c) ln2/beta kW of crank power (28 W; worth ~3.5e-4 s on this lap, so it
+    # is added back rather than tolerated); at P = -60 kW the tail is exp(-90)-small.
+    c, beta, p_h = 0.97, 1.5, -60.0
+    pin = np.full_like(S, p_h)
+    a = _solve(fixed_pk=pin)
+    tb = _tables(ERS_R26)
+    tb["pice_max_grid"] = PICE + p_h * 1e3 / c + (1.0 / c - c) * np.log(2.0) / beta * 1e3
+    b = co.solve_collocation(
+        S, KAPPA, THETA, M, MU, Q_L, v_warm=V_WARM, pk_warm=PK_WARM, q_d=Q_D,
+        recharge_cap_mj=R_BIND, ers_abs_cap_kw=ERS_R26, soc_window_mj=SOC,
+        fixed_pk=np.zeros_like(S), max_iter=3000, **tb)
+    assert a.success and b.success
+    assert a.lap_time_s == pytest.approx(b.lap_time_s, abs=TOL_EQUIV_S)
+
+
 # ---- 7. regression -------------------------------------------------------------------
 def test_binding_lap_regression(bind):
     assert bind.lap_time_s == pytest.approx(LAP_BIND_REF, abs=TOL_LAP)
@@ -207,6 +249,20 @@ W_ALL = np.arange(N_INT)              # whole loop = one straight, apex to apex,
 DT_A, DT_B = 0.10, 0.20               # s; two budgets for monotonicity + dual check
 BRACKET_MS = 0.5                      # m/s; min shift either side of the reference peak
 TOL_BUDGET = 1e-5                     # s; budget satisfaction at convergence
+DT_MID, DT_FD = 0.15, 0.01            # s; centred-difference point and half-step
+DUAL_FD_REL = 0.05                    # min-side dual vs centred FD; sandbox: 1.7 % on
+                                      # both force models (FD truncation + LSE bias)
+
+
+def _env_from(warm, sense, dT):
+    """Envelope solve warm-started from another envelope solution on the same mesh
+    (continuation in dT); the budget is still the reference's J*_reg + dT."""
+    kw = dict(v_warm=V_WARM, pk_warm=PK_WARM, q_d=Q_D, recharge_cap_mj=R_BIND,
+              ers_abs_cap_kw=ERS_R26, soc_window_mj=SOC, max_iter=3000,
+              **_tables(ERS_R26))
+    spec = co.EnvelopeSpec(W_ALL, sense, _REF_JREG[0] + dT, warm.eps_final)
+    return co.solve_collocation(S, KAPPA, THETA, M, MU, Q_L, warm=warm,
+                                envelope=spec, **kw)
 
 
 def _env(ref, sense, dT, eps=None, **over):
@@ -220,8 +276,12 @@ def _env(ref, sense, dT, eps=None, **over):
                                 envelope=spec, **kw)
 
 
+_REF_JREG = []                        # reference J*_reg, set by the env fixture
+
+
 @pytest.fixture(scope="module")
 def env(bind):
+    _REF_JREG[:] = [bind.j_reg]
     return {(sd, dT): _env(bind, sd, dT) for sd in ("max", "min")
             for dT in (DT_A, DT_B)}
 
@@ -257,6 +317,7 @@ def test_envelope_budget_binds_and_legal(bind, env, sense, dT):
     assert r.E.min() >= -1e-6 and r.E.max() <= SOC + 1e-6
     assert r.harvest_mj <= R_BIND + 0.05
     assert r.phi_exact_ms == pytest.approx(r.v[W_ALL].max(), abs=1e-12)
+    assert r.budget_dual > 0.0                    # a binding budget has a positive price
 
 
 def test_envelope_brackets_reference(bind, env):
@@ -270,12 +331,23 @@ def test_envelope_monotone_in_budget(env):
     assert env[("min", DT_B)].phi_exact_ms < env[("min", DT_A)].phi_exact_ms
 
 
-@pytest.mark.parametrize("sense", ["max", "min"])
-def test_budget_dual_matches_slope(env, sense):
-    a, b = env[(sense, DT_A)], env[(sense, DT_B)]
-    slope = abs(b.phi_exact_ms - a.phi_exact_ms) / (DT_B - DT_A)
-    lo, hi = sorted((a.budget_dual, b.budget_dual))
-    assert lo <= slope <= hi                    # envelope theorem, concave phi*(dT)
+def test_budget_dual_matches_local_slope(env):
+    # Envelope theorem (Bryson & Ho 1975 s1.3): the budget dual IS d phi*/d dT at the
+    # solution -- a LOCAL statement. Checked by a centred difference at DT_MID on the
+    # min side, by continuation (each solve warm-started from the previous one).
+    # The earlier check bracketed the chord slope between the duals at DT_A and
+    # DT_B, which assumes phi*(dT) is concave; the OCP is non-convex and the max side
+    # is rugged at the 0.01 s scale (switch-structure hops, both force models), so
+    # that premise was withdrawn. The max side is held to dual > 0 only (above).
+    w = env[("min", DT_A)]
+    out = {}
+    for dT in (DT_MID - DT_FD, DT_MID, DT_MID + DT_FD):
+        w = _env_from(w, "min", dT)
+        assert w.success
+        out[dT] = w
+    fd = abs(out[DT_MID + DT_FD].phi_exact_ms
+             - out[DT_MID - DT_FD].phi_exact_ms) / (2.0 * DT_FD)
+    assert fd == pytest.approx(out[DT_MID].budget_dual, rel=DUAL_FD_REL)
 
 
 def test_envelope_rejects_incomparable_eps(bind):

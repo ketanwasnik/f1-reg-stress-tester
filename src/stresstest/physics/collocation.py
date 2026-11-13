@@ -24,7 +24,10 @@ OCP (space domain, s in [0, L]; D5 formulation):
   path constraints
     C2  deploy cap      P_k <= deploy_cap(v)           C5.2.8 i (inactive quali)
     C2' abs DC cap      |P_k| <= ers_abs_cap_kw        C5.2.7  (caller, rulebook)
-    C3  powertrain      F_x <= eta_dt*(P_ice + eff_corr*P_k*1e3)/v   powertrain
+    C3  powertrain      F_x <= eta_dt*(P_ice + P_k,mech)/v           powertrain
+                        P_k,mech = 1e3*(c*P_k - (1/c - c)*softplus(-P_k)),
+                        c = eff_corr: deploy c*P_k, harvest P_k/c (C5.2.21,
+                        'or its inverse'), smoothed at P_k = 0 (see _drive_force).
     C4  torque cap      -tq_har(v) <= P_k <= tq_dep(v) C5.2.11 (500 Nm mech,
                         crank-referenced; DC form, asymmetric via C5.2.21).
                         Caller-supplied tables; None -> not enforced.
@@ -106,6 +109,11 @@ PK_REF_KW = 350.0             # kW; scale of the MGU-K power in the eps switchin
                               # regularisation and confound R26-vs-R27 comparisons.
 FX_REF = 1.0e4                # N; scale of the longitudinal-force decision variable
                               # (numerical conditioning only, not physics)
+MODEL_FORM = "c5221inv"       # tag of the force model a saved lap was solved with:
+                              # C5.2.21 inverse for harvest (P_k/0.97). Laps solved
+                              # before this fix (0.97 P_k for both signs) carry no
+                              # tag; drivers keep the two in separate folders and
+                              # refuse to mix them.
 
 
 @dataclass(frozen=True)
@@ -188,8 +196,23 @@ def _grip_sq_margin(m, v, kappa, theta, mu, q_l, g, f_x):
 
 
 def _drive_force(v, p_ice_w, p_k_kw, eta_dt, eff_corr):
-    """powertrain.drive_force mirror: eta_dt (P_ice + eff_corr P_k_dc*1e3) / v."""
-    return eta_dt * (p_ice_w + eff_corr * p_k_kw * 1.0e3) / v
+    """powertrain.drive_force mirror, smoothed at P_k = 0:
+
+        eta_dt (P_ice + 1e3 (c P_k - (1/c - c) softplus(-P_k))) / v,   c = eff_corr.
+
+    Exact form (powertrain.drive_force): crank power c*P_k when deploying, P_k/c
+    when harvesting (C5.2.21 inverse, mechanical -> DC), i.e.
+    c*P_k - (1/c - c)*max(-P_k, 0). The max() has a kink at P_k = 0 (the Debug #7
+    family for IPOPT), so it is replaced by the SAME softplus as the C5.2.10
+    recharge integrand (beta 1.5 kW^-1, disclosed knob, Rule 24). Since
+    0 <= softplus(x) - max(x,0) <= ln2/beta, the crank power is under-stated by at
+    most (1/c - c) ln2/beta = 0.0609 * 0.462 kW = 28 W, at P_k = 0 only, decaying
+    as exp(-beta |P_k|): conservative (a lower force ceiling) and below 1e-12
+    relative for |P_k| >= 20 kW. A split P_dep/P_har formulation (exact, linear)
+    was rejected: equal deploy and harvest leave E and net P_k unchanged, a flat
+    KKT direction wherever the force bound is slack (Debug #12 family)."""
+    p_mech = eff_corr * p_k_kw - (1.0 / eff_corr - eff_corr) * _softplus(-p_k_kw)
+    return eta_dt * (p_ice_w + p_mech * 1.0e3) / v
 
 
 def solve_collocation(
@@ -395,7 +418,8 @@ def solve_collocation(
     f_res = q_d * vw ** 2 + c_rr * n_load + m * g * np.sin(theta)
     fx0 = m_eff * vw * dvds + f_res
     p_ice0 = np.interp(vw, v_grid, pice_max_grid)
-    fx0 = np.minimum(fx0, eta_dt * (p_ice0 + eff_corr * pw * 1.0e3) / vw)
+    pw_mech = np.where(pw >= 0.0, eff_corr * pw, pw / eff_corr)   # C5.2.21 exact
+    fx0 = np.minimum(fx0, eta_dt * (p_ice0 + pw_mech * 1.0e3) / vw)
     fx_lim = np.sqrt(np.clip((mu * n_load) ** 2 - (m * vw ** 2 * kappa) ** 2,
                              0.0, None))
     fx0 = np.clip(fx0, -fx_lim, fx_lim)

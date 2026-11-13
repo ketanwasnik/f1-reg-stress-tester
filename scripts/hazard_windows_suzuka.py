@@ -4,7 +4,7 @@ Windows bounded by non-flat corners (hazard/windows.py: point-mass friction circ
 with the fitted mu, q_l^C vs the measured speed on each corner's own approach) on
 the ds-6 collocation mesh,
 judged against the step-5e best-of laps already on disk
-(data/mesh_conv/R26/ds6_*.npz, from mesh_convergence.py). No solve is run here.
+(data/mesh_conv/R26-<MODEL_FORM>/ds6_*.npz, from mesh_convergence.py). No solve is run here.
 
 Pre-registered (Rule 13; W1 re-registered for Option A, the first criterion missed):
   W1  number of windows                                   14..15
@@ -38,12 +38,13 @@ from stresstest.world.openf1 import load_car_data, load_fastest_lap_xy
 from stresstest.world.segment import segment_track
 
 from collocate_gate1 import collo_world
+from mesh_convergence import results_dir
 from plot_gate1_qss import (COUNTRY, MIN_STRAIGHT, R_CORNER, SESSION, YEAR,
                             build_world, fit_grip, held_value_mask)
 
 HERE = Path(__file__).resolve().parent
 VERSION = "R26"                                   # rule version of the laps (Rule 21)
-RES = HERE.parent / "data" / "mesh_conv" / VERSION
+RES = results_dir(VERSION)                        # laps of the current force model
 DS = 6.0                                          # sweep mesh (protocol: ds 6 x 2 starts)
 CAPS = (8.5, 4.0)                                 # C5.2.10 sweep values on disk, MJ
 N_WIN = (14, 15)                                  # W1 band (Option A, approach ceiling)

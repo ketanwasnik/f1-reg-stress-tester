@@ -107,6 +107,24 @@ def test_drive_force_peak_power_balance():
     assert p_wheel_expected / v**3 == pytest.approx(0.89, abs=0.03)
 
 
+def test_drive_force_harvest_uses_inverse():
+    # C5.2.21 "or its inverse": harvest is mechanical -> DC, so 150 kW at the DC bus
+    # costs 150/0.97 kW at the crank (not 0.97*150)
+    v, p_ice = 60.0, 300_000.0
+    F = pt.drive_force(v, p_ice, -150.0, eta_dt=0.95, eff_corr=0.97)
+    assert F * v == pytest.approx(0.95 * (p_ice - 150_000.0 / 0.97), rel=1e-12)
+
+
+def test_drive_force_deploy_bit_identical_and_vectorised():
+    # deploy side unchanged bit for bit; mixed-sign arrays take the right branch each
+    v = np.array([30.0, 60.0, 80.0])
+    pk = np.array([350.0, 0.0, -200.0])
+    F = pt.drive_force(v, 3e5, pk, eta_dt=0.95, eff_corr=0.97)
+    assert F[0] == 0.95 * (3e5 + 0.97 * 350.0 * 1.0e3) / 30.0
+    assert F[1] == 0.95 * 3e5 / 60.0
+    assert F[2] * 80.0 == pytest.approx(0.95 * (3e5 - 200e3 / 0.97), rel=1e-12)
+
+
 def test_engine_speed_from_kg():
     # N = k_g * v; a representative k_g ~ 123 rpm per (m/s) at 91 m/s ~ 11200 rpm
     assert pt.engine_speed(91.4, 123.0) == pytest.approx(123.0 * 91.4)

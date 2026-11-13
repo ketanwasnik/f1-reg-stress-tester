@@ -2,14 +2,14 @@
 
 On every hazard window (hazard/windows.py, the committed Group-3 criterion) the
 fast car is the step-5e best-of legal-optimal lap at ds 6 for each recharge cap
-(data/mesh_conv/<VERSION>/ds6_*.npz); the slow car is the same car with its MGU-K
+(data/mesh_conv/<VERSION>-<MODEL_FORM>/ds6_*.npz); the slow car is the same car with its MGU-K
 pinned to S0 (depleted, P_dc = 0) or S- (max harvest at the C5.2.11 table within
 B = min(C5.2.10 cap, C5.2.9 window)), hazard/energy_state.py. No IPOPT.
 
 Pre-registered (Rule 13):
-  E1  validation: pass pinned to the fast lap's own P_k (symmetric C5.2.21 as in
-      the collocation) reproduces its v(s) from entry apex to peak, max |dv| <= 3 km/h
-      in every window
+  E1  validation: pass pinned to the fast lap's own P_k (C5.2.21 inverse for
+      harvest, as in the collocation) reproduces its v(s) from entry apex to peak,
+      max |dv| <= 3 km/h in every window
   E2  ordering in every window: v_S- <= v_S0 <= v_pinned and H1(S-) >= H1(S0) >= 0
       (MISSED in the first run: the legal-optimal lap harvests in short windows,
       so S0 can beat it there; kept as registered, plus:)
@@ -72,6 +72,7 @@ from stresstest.hazard.energy_state import (closing_speed, scan_harvest_start,
                                              table_power_jump_w, window_pass)
 from stresstest.hazard.windows import hazard_windows
 from stresstest.physics import powertrain as pt
+from stresstest.physics.collocation import MODEL_FORM
 from stresstest.physics.eom import C_RR_DEFAULT
 from stresstest.physics.grip import G_STD
 from stresstest.physics.mass import min_mass
@@ -81,6 +82,7 @@ from stresstest.world.openf1 import load_car_data, load_fastest_lap_xy
 from stresstest.world.segment import segment_track
 
 from collocate_gate1 import build_cap_tables, collo_world, energy_rules
+from mesh_convergence import results_dir
 from plot_gate1_qss import (COUNTRY, MIN_STRAIGHT, Q_D_PROVISIONAL, R_CORNER,
                             RULE_VERSION, SESSION, YEAR, build_gears, build_world,
                             fit_grip, held_value_mask)
@@ -116,6 +118,10 @@ def load_fast(res_dir, cap):
         if f.exists():
             d = np.load(f)
             if not bool(d["failed"]):
+                form = str(d["model_form"]) if "model_form" in d.files else None
+                if form != MODEL_FORM:      # never pair laps of another force model
+                    raise ValueError(f"{f.name}: model_form {form!r}, kernel "
+                                     f"{MODEL_FORM!r} -- re-run mesh_convergence")
                 runs.append((float(d["lap"]), start, d["s"], d["v"], d["p_k"]))
     if not runs:
         raise FileNotFoundError(f"no ds{DS:g} results for {cap:g} MJ in {res_dir}")
@@ -145,8 +151,8 @@ def main():
     wins, _, _ = hazard_windows(segs, s_c, L, m=m, mu=grip.mu, q_l=grip.q_l,
                                 s_meas=aligned.s[~bad], v_meas=aligned.speed[~bad],
                                 g=G_STD, r_detect=R_CORNER, scale=world["scale"])
-    res_dir = HERE.parent / "data" / "mesh_conv" / version
-    out_dir = HERE.parent / "data" / "h1" / version
+    res_dir = results_dir(version)
+    out_dir = HERE.parent / "data" / "h1" / f"{version}-{MODEL_FORM}"
     out_dir.mkdir(parents=True, exist_ok=True)
     phys = dict(m=m, mu=grip.mu, q_l=grip.q_l, q_d=Q_D_PROVISIONAL, c_rr=C_RR_DEFAULT,
                 g=G_STD, eta_dt=pt.ETA_DT_DEFAULT, eff_corr=pt.EFF_CORR_C5_2_21,
@@ -170,7 +176,7 @@ def main():
             nd = w.nodes
             kap, th, vf, pkf = kappa_c[nd], theta_c[nd], v_l[nd], pk_l[nd]
             pin = window_pass(vf[0], kap, th, h, mode="pinned", p_dc_pinned=pkf,
-                              harvest_inverse=False, v_exit=vf[-1], **phys)
+                              harvest_inverse=True, v_exit=vf[-1], **phys)
             s0 = window_pass(vf[0], kap, th, h, mode="S0", v_exit=vf[-1], **phys)
             sm = window_pass(vf[0], kap, th, h, mode="S-", budget_mj=budget,
                              v_exit=vf[-1], **phys)
