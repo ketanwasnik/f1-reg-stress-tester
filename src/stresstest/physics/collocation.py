@@ -42,6 +42,29 @@ OCP (space domain, s in [0, L]; D5 formulation):
   the harvested energy against the available braking energy as a boolean (slack on
   a quali lap). T1 realistic would add that link.
 
+Envelope mode (D-A, Option B; epsilon-constraint method, Haimes, Lasdon & Wismer,
+IEEE Trans. SMC 1(3) 1971; Miettinen, Nonlinear Multiobjective Optimization 1999
+s3.2). With an EnvelopeSpec the objective is swapped for a hazard metric on a node
+window W while every constraint above is kept, and the regularised lap time is
+held as a budget:
+
+    T(L) + eps_f * R(P_k)  <=  J*_reg + delta_T        (eps_f = reference final eps)
+
+  max side  phi = m + (1/beta) ln sum_W exp(beta (v_i - m)),  m = max_W v_i
+            (shifted log-sum-exp: exponents <= 0, no overflow; max <= phi <=
+            max + ln(n)/beta, Boyd & Vandenberghe 2004 s3.1.5; beta = ln(n)/bias)
+  min side  minimise the same phi (LSE >= max, so the exact peak found is within
+            ln(n)/beta above the local min-max: one-sided, conservative)
+
+T(L) replaces the Simpson sum J because the HS defect on t integrates the same
+Simpson term, so T[N] == J at any converged point. The budget is on J_reg, not on
+T(L) alone: dropping the switching penalty from the budget would let the optimiser
+chatter energy into W (eps -> 0, Debug #4) and the envelope would no longer be
+comparable to the reference (Debug #8). Single stage at eps_f, warm-started from
+the reference's full solution. Each result is a LOCAL optimum, so the reported max
+is a lower bound on the true supremum (and the min an upper bound on the infimum).
+The budget dual is d(phi*)/d(delta_T) (envelope theorem; Bryson & Ho 1975 s1.3).
+
 Transcription: Hermite-Simpson separated (controls at nodes and interval
 midpoints), on a uniform periodic mesh. Singular arcs (P_k enters H linearly ->
 bang-bang-singular) are handled by the eps control-rate penalty with a two-stage
@@ -107,6 +130,35 @@ class CollocationResult:
                               # recharge allowance (>0 when the cap binds; ~0 when
                               # slack). The dominant component of lambda_E. NaN in
                               # the validation leg (energy constraints off).
+    # --- added for the D-A envelope (defaults keep older constructors valid) ---
+    p_km: np.ndarray | None = None    # midpoint MGU-K DC power, kW (N values)
+    f_xm: np.ndarray | None = None    # midpoint net longitudinal force, N
+    reg_penalty: float = float("nan")  # R = sum ((dP_k)/PK_REF_KW)^2 (unscaled)
+    j_reg: float = float("nan")       # T(L) + eps_final * R  (the budgeted quantity)
+    phi_exact_ms: float = float("nan")    # envelope only: exact max v over W, m/s
+    budget_dual: float = float("nan")     # envelope only: |d phi*/d delta_T|,
+                                          # (m/s)/s; NaN outside envelope mode
+    envelope_sense: str | None = None     # "max" / "min" / None (min-time)
+
+
+@dataclass(frozen=True)
+class EnvelopeSpec:
+    """Hazard-envelope solve (module docstring, Envelope mode).
+
+    nodes    unique node indices of the window W (0..N-1; the caller resolves a
+             window that wraps across s = 0).
+    sense    "max": raise the peak speed in W; "min": lower it (both via the
+             shifted LSE surrogate; the exact max over W is what is reported).
+    j_budget s; the ceiling on T(L) + eps * R, i.e. J*_reg + delta_T.
+    eps      the eps the budget is defined at -- MUST equal the reference's
+             eps_final, or the budget is not comparable (Debug #8).
+    lse_bias_ms  m/s; the LSE upper-bias bound ln(n)/beta sets beta (max side
+             and min side). Disclosed knob (Rule 24)."""
+    nodes: np.ndarray
+    sense: str
+    j_budget: float
+    eps: float
+    lse_bias_ms: float = 0.1
 
 
 def _interp(name, v_grid, y_grid, kind="bspline"):
@@ -149,6 +201,7 @@ def solve_collocation(
     eta_dt=0.95, eff_corr=0.97, c_rr=C_RR_DEFAULT, g=G_STD, gamma=0.0,
     v_floor=5.0, eps_coef=0.3, polish=True, polish_ratio=10.0,
     fixed_pk=None, max_iter=3000, tol=1e-7, verbose=False,
+    envelope=None, warm=None,
 ):
     """Solve the Gate-1 optimal-lap OCP. s, kappa, theta: node arrays (SI, theta
     rad), s[0]=0, uniform, NON-wrapped (node N at s=L). v_warm, pk_warm: three-pass
@@ -162,7 +215,26 @@ def solve_collocation(
     fixed_pk (optional): if given, P_k is pinned to this node array instead of
     being free -- the VALIDATION leg (reproduce the three-pass under its own fixed
     deploy). Returns CollocationResult. Raises RuntimeError on solver failure.
+
+    envelope (optional EnvelopeSpec): hazard-envelope solve (module docstring).
+    Requires warm (a CollocationResult of the reference lap on the SAME mesh, with
+    p_km/f_xm), the free-deploy leg, and envelope.eps == the reference eps_final.
+    Single stage, no polish. warm may also be passed without envelope to start a
+    min-time solve from a full previous solution.
     """
+    if envelope is not None:
+        if warm is None or warm.p_km is None:
+            raise ValueError("envelope mode needs warm=<reference CollocationResult "
+                             "with p_km/f_xm on the same mesh>")
+        if fixed_pk is not None:
+            raise ValueError("envelope mode is a free-deploy solve (fixed_pk=None)")
+        if envelope.sense not in ("max", "min"):
+            raise ValueError(f"envelope.sense must be 'max' or 'min', "
+                             f"got {envelope.sense!r}")
+        if not np.isclose(envelope.eps, warm.eps_final, rtol=1e-12, atol=0.0):
+            raise ValueError("envelope.eps must equal the reference eps_final "
+                             f"({envelope.eps!r} vs {warm.eps_final!r}): the budget "
+                             "would not be comparable (Debug #8)")
     s = np.asarray(s, float)
     kappa = np.asarray(kappa, float)
     theta = np.asarray(theta, float)
@@ -339,20 +411,59 @@ def solve_collocation(
     # t warm start: trapezoid of 1/v (consistent with dt/ds = 1/v)
     opti.set_initial(T, np.concatenate(
         [[0.0], np.cumsum(0.5 * (1.0 / vw[:-1] + 1.0 / vw[1:]) * h)]))
+    # full warm start from a previous solution on the same mesh (envelope mode, or
+    # an explicit restart): overrides the three-pass guesses above.
+    if warm is not None:
+        if len(warm.v) != N + 1 or warm.p_km is None or len(warm.p_km) != N:
+            raise ValueError("warm result is not on this mesh (or lacks p_km/f_xm)")
+        opti.set_initial(V, warm.v)
+        opti.set_initial(E, warm.E)
+        opti.set_initial(T, warm.t)
+        opti.set_initial(Pk, warm.p_k)
+        opti.set_initial(Pkm, warm.p_km)
+        opti.set_initial(FxS, warm.f_x / FX_REF)
+        opti.set_initial(FxmS, warm.f_xm / FX_REF)
 
-    def _run(eps):
-        Jtot = J
-        if eps > 0:
-            seq = []
-            for k in range(N):
-                seq.append(Pk[k]); seq.append(Pkm[k])
-            seq.append(Pk[N])
-            # normalise the jump by PK_REF_KW so the penalty is O(1) per switch
-            # (not O(350^2) in kW) -- otherwise it swamps the ~90 s lap objective on
-            # a many-corner circuit and destabilises IPOPT's restoration phase.
-            reg = sum(((seq[i + 1] - seq[i]) / PK_REF_KW) ** 2
-                      for i in range(len(seq) - 1))
-            Jtot = J + eps * reg
+    def _reg():
+        seq = []
+        for k in range(N):
+            seq.append(Pk[k]); seq.append(Pkm[k])
+        seq.append(Pk[N])
+        # normalise the jump by PK_REF_KW so the penalty is O(1) per switch
+        # (not O(350^2) in kW) -- otherwise it swamps the ~90 s lap objective on
+        # a many-corner circuit and destabilises IPOPT's restoration phase.
+        return sum(((seq[i + 1] - seq[i]) / PK_REF_KW) ** 2
+                   for i in range(len(seq) - 1))
+
+    # ---- envelope mode: hazard objective + J_reg budget (module docstring) ----
+    env_obj = None
+    budget_con = None
+    phi_expr = None
+    if envelope is not None:
+        w = np.unique(np.asarray(envelope.nodes, int))
+        if w.size < 2 or w.min() < 0 or w.max() > N - 1:
+            raise ValueError("envelope.nodes must be >= 2 unique indices in 0..N-1")
+        Vw = ca.vertcat(*[V[int(i)] for i in w])
+        beta = float(np.log(w.size) / envelope.lse_bias_ms)
+        mshift = ca.mmax(Vw)
+        phi_expr = mshift + ca.log(ca.sum1(ca.exp(beta * (Vw - mshift)))) / beta
+        # max side: maximise the LSE. min side: MINIMISE the same LSE -- since
+        # LSE >= max, the solution's exact peak is within ln(n)/beta ABOVE the local
+        # min-max (one-sided, conservative: it can only narrow the envelope). An
+        # epigraph (min z s.t. v_i <= z) was tried first and stalled IPOPT from the
+        # warm start: ~n near-zero slacks plus a free unit-gradient scalar wrecked
+        # the KKT conditioning (same family as Debug #7).
+        env_obj = -phi_expr if envelope.sense == "max" else phi_expr
+        budget_con = T[N] + envelope.eps * _reg() <= envelope.j_budget
+        opti.subject_to(budget_con)
+
+    def _run(eps, obj=None):
+        if obj is not None:
+            Jtot = obj
+        else:
+            Jtot = J
+            if eps > 0:
+                Jtot = J + eps * _reg()
         opti.minimize(Jtot)
         opti.solver("ipopt", {"print_time": False},
                     {"print_level": 5 if verbose else 0, "max_iter": max_iter,
@@ -382,6 +493,12 @@ def solve_collocation(
                 sh = float("nan")
         else:
             sh = float("nan")
+        bd = float("nan")
+        if budget_con is not None:
+            try:
+                bd = abs(float(sol.value(opti.dual(budget_con))))
+            except Exception:
+                pass
         st = sol.stats()
         return dict(
             v=np.atleast_1d(sol.value(V)).ravel(),
@@ -389,15 +506,23 @@ def solve_collocation(
             t=np.atleast_1d(sol.value(T)).ravel(),
             p_k=np.atleast_1d(sol.value(Pk)).ravel(),
             f_x=np.atleast_1d(sol.value(Fx)).ravel(),
-            eps_final=eps_f, shadow=sh,
+            p_km=np.atleast_1d(sol.value(Pkm)).ravel(),
+            f_xm=np.atleast_1d(sol.value(Fxm)).ravel(),
+            eps_final=eps_f, shadow=sh, budget_dual=bd,
             iters=int(st.get("iter_count", -1)),
             success=bool(st.get("success", False)))
 
-    # stage 1: regularised at eps = eps_coef * h (mesh-scaled -> chatter suppression
-    # that does not weaken as the mesh refines).
-    eps1 = eps_coef * h
-    sol = _run(eps1)
-    data = _extract(sol, eps1)
+    if envelope is not None:
+        # single stage at the reference's final eps, warm-started at the reference
+        sol = _run(envelope.eps, obj=env_obj)
+        data = _extract(sol, envelope.eps)
+        polish = False
+    else:
+        # stage 1: regularised at eps = eps_coef * h (mesh-scaled -> chatter
+        # suppression that does not weaken as the mesh refines).
+        eps1 = eps_coef * h
+        sol = _run(eps1)
+        data = _extract(sol, eps1)
     if polish:
         # stage 2: REDUCE eps (continuation), not to zero. At eps=0 the singular arc
         # is degenerate and IPOPT stalls on the real circuit; a smaller mesh-scaled
@@ -421,12 +546,27 @@ def solve_collocation(
                               + np.maximum(pkS[:-1], 0) * inv[:-1]) * h) / 1000.0)
     har = float(np.sum(0.5 * (np.maximum(-pkS[1:], 0) * inv[1:]
                               + np.maximum(-pkS[:-1], 0) * inv[:-1]) * h) / 1000.0)
+    # switching penalty R on the node/midpoint sequence (same order as _reg) and
+    # the regularised lap time it budgets
+    pkmS = data["p_km"]
+    seq = np.empty(2 * N + 1)
+    seq[0:2 * N:2] = pkS[:N]
+    seq[1:2 * N:2] = pkmS
+    seq[2 * N] = pkS[N]
+    reg_val = float(np.sum((np.diff(seq) / PK_REF_KW) ** 2))
+    phi_exact = float("nan")
+    if envelope is not None:
+        phi_exact = float(np.max(vS[np.unique(np.asarray(envelope.nodes, int))]))
     return CollocationResult(
         s=s, v=vS, E=ES, t=tS, p_k=pkS, p_ice=piceS, f_x=fxS,
         lap_time_s=float(tS[-1]), deploy_mj=dep, harvest_mj=har,
         e_drawdown_mj=float(ES[0] - ES.min()), recharge_cap_mj=float(recharge_cap_mj),
         eps_final=data["eps_final"], iters=data["iters"],
-        success=data["success"], recharge_shadow_s_per_mj=shadow)
+        success=data["success"], recharge_shadow_s_per_mj=shadow,
+        p_km=pkmS, f_xm=data["f_xm"], reg_penalty=reg_val,
+        j_reg=float(tS[-1]) + data["eps_final"] * reg_val,
+        phi_exact_ms=phi_exact, budget_dual=data["budget_dual"],
+        envelope_sense=None if envelope is None else envelope.sense)
 
 
 def _softplus(x, beta=1.5):

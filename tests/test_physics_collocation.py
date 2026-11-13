@@ -17,6 +17,10 @@ What is locked:
                   (missing -> TypeError) and an R27 cap actually reaches the solver.
   6. Validation leg -- a pinned deploy solves, stays pinned, shadow is NaN.
   7. Regression -- the binding lap is pinned to its value at commit time.
+  8. Envelope (D-A, Option B) -- the hazard-envelope mode holds the J_reg budget,
+                  brackets the reference peak on both sides, is monotone in delta_T,
+                  its budget dual matches the finite-difference slope (envelope
+                  theorem), stays legal, and refuses an incomparable eps.
 
 World constants are illustrative (tests, not results); SoC window and recharge
 caps are scaled to this short lap so that the cap can bind at all (the real
@@ -196,3 +200,100 @@ def test_fixed_deploy_leg_stays_pinned():
 # ---- 7. regression -------------------------------------------------------------------
 def test_binding_lap_regression(bind):
     assert bind.lap_time_s == pytest.approx(LAP_BIND_REF, abs=TOL_LAP)
+
+# ---- 8. envelope mode (D-A, Option B) ------------------------------------------------
+N_INT = len(S) - 1
+W_ALL = np.arange(N_INT)              # whole loop = one straight, apex to apex, here
+DT_A, DT_B = 0.10, 0.20               # s; two budgets for monotonicity + dual check
+BRACKET_MS = 0.5                      # m/s; min shift either side of the reference peak
+TOL_BUDGET = 1e-5                     # s; budget satisfaction at convergence
+
+
+def _env(ref, sense, dT, eps=None, **over):
+    kw = dict(v_warm=V_WARM, pk_warm=PK_WARM, q_d=Q_D, recharge_cap_mj=R_BIND,
+              ers_abs_cap_kw=ERS_R26, soc_window_mj=SOC, max_iter=3000,
+              **_tables(ERS_R26))
+    kw.update(over)
+    spec = co.EnvelopeSpec(W_ALL, sense, ref.j_reg + dT,
+                           ref.eps_final if eps is None else eps)
+    return co.solve_collocation(S, KAPPA, THETA, M, MU, Q_L, warm=ref,
+                                envelope=spec, **kw)
+
+
+@pytest.fixture(scope="module")
+def env(bind):
+    return {(sd, dT): _env(bind, sd, dT) for sd in ("max", "min")
+            for dT in (DT_A, DT_B)}
+
+
+def test_default_path_reports_new_fields(bind):
+    assert bind.p_km is not None and len(bind.p_km) == N_INT
+    assert bind.f_xm is not None and len(bind.f_xm) == N_INT
+    assert bind.envelope_sense is None
+    assert np.isnan(bind.budget_dual) and np.isnan(bind.phi_exact_ms)
+
+
+def test_jreg_ledger(bind):
+    seq = np.empty(2 * N_INT + 1)
+    seq[0:2 * N_INT:2] = bind.p_k[:N_INT]
+    seq[1:2 * N_INT:2] = bind.p_km
+    seq[-1] = bind.p_k[-1]
+    reg = np.sum((np.diff(seq) / co.PK_REF_KW) ** 2)
+    assert bind.reg_penalty == pytest.approx(reg, rel=1e-12)
+    assert bind.j_reg == pytest.approx(bind.lap_time_s
+                                       + bind.eps_final * bind.reg_penalty, rel=1e-12)
+
+
+@pytest.mark.parametrize("sense", ["max", "min"])
+@pytest.mark.parametrize("dT", [DT_A, DT_B])
+def test_envelope_budget_binds_and_legal(bind, env, sense, dT):
+    r = env[(sense, dT)]
+    assert r.success and r.envelope_sense == sense
+    assert r.eps_final == bind.eps_final
+    assert abs(r.j_reg - (bind.j_reg + dT)) < TOL_BUDGET          # binds, not slack
+    dep = np.interp(r.v, V_GRID, _deploy_cap(ERS_R26))
+    assert (r.p_k <= dep + TOL_KW).all()
+    assert (np.abs(r.p_k) <= ERS_R26 + TOL_KW).all()
+    assert r.E.min() >= -1e-6 and r.E.max() <= SOC + 1e-6
+    assert r.harvest_mj <= R_BIND + 0.05
+    assert r.phi_exact_ms == pytest.approx(r.v[W_ALL].max(), abs=1e-12)
+
+
+def test_envelope_brackets_reference(bind, env):
+    v_ref = bind.v[W_ALL].max()
+    assert env[("max", DT_A)].phi_exact_ms >= v_ref + BRACKET_MS
+    assert env[("min", DT_A)].phi_exact_ms <= v_ref - BRACKET_MS
+
+
+def test_envelope_monotone_in_budget(env):
+    assert env[("max", DT_B)].phi_exact_ms > env[("max", DT_A)].phi_exact_ms
+    assert env[("min", DT_B)].phi_exact_ms < env[("min", DT_A)].phi_exact_ms
+
+
+@pytest.mark.parametrize("sense", ["max", "min"])
+def test_budget_dual_matches_slope(env, sense):
+    a, b = env[(sense, DT_A)], env[(sense, DT_B)]
+    slope = abs(b.phi_exact_ms - a.phi_exact_ms) / (DT_B - DT_A)
+    lo, hi = sorted((a.budget_dual, b.budget_dual))
+    assert lo <= slope <= hi                    # envelope theorem, concave phi*(dT)
+
+
+def test_envelope_rejects_incomparable_eps(bind):
+    with pytest.raises(ValueError, match="eps"):
+        _env(bind, "max", DT_A, eps=bind.eps_final * 10.0)
+
+
+def test_envelope_guards():
+    spec = co.EnvelopeSpec(W_ALL, "max", 30.0, 0.024)
+    base = dict(v_warm=V_WARM, pk_warm=PK_WARM, q_d=Q_D, recharge_cap_mj=R_BIND,
+                ers_abs_cap_kw=ERS_R26, soc_window_mj=SOC, **_tables(ERS_R26))
+    with pytest.raises(ValueError, match="warm"):
+        co.solve_collocation(S, KAPPA, THETA, M, MU, Q_L, envelope=spec, **base)
+    with pytest.raises(ValueError):
+        co.solve_collocation(S, KAPPA, THETA, M, MU, Q_L, envelope=co.EnvelopeSpec(
+            W_ALL, "sideways", 30.0, 0.024), warm=_DummyWarm(), **base)
+
+
+class _DummyWarm:
+    p_km = np.zeros(N_INT)
+    eps_final = 0.024
