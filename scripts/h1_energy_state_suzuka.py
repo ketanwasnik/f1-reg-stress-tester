@@ -1,7 +1,7 @@
 """H1 closing speed, energy-state slow cars (D-A output B), T2, Suzuka Q.
 
 On every hazard window (hazard/windows.py, the committed Group-3 criterion) the
-fast car is the step-5e best-of legal-optimal lap at ds 6 for each recharge cap
+fast car is the best-of-K legal-optimal lap at ds 6 (every saved start) for each recharge cap
 (data/mesh_conv/<VERSION>-<MODEL_FORM>/ds6_*.npz); the slow car is the same car with its MGU-K
 pinned to S0 (depleted, P_dc = 0) or S- (max harvest at the C5.2.11 table within
 B = min(C5.2.10 cap, C5.2.9 window)), hazard/energy_state.py. No IPOPT.
@@ -82,7 +82,7 @@ from stresstest.world.openf1 import load_car_data, load_fastest_lap_xy
 from stresstest.world.segment import segment_track
 
 from collocate_gate1 import build_cap_tables, collo_world, energy_rules
-from mesh_convergence import results_dir
+from mesh_convergence import load_best, results_dir
 from plot_gate1_qss import (COUNTRY, MIN_STRAIGHT, Q_D_PROVISIONAL, R_CORNER,
                             RULE_VERSION, SESSION, YEAR, build_gears, build_world,
                             fit_grip, held_value_mask)
@@ -111,21 +111,10 @@ def pred(flag):
 
 
 def load_fast(res_dir, cap):
-    """Best-of-two-starts lap at ds 6 for one cap: (lap, start, s, v, p_k)."""
-    runs = []
-    for start in ("base", "pert"):
-        f = res_dir / f"ds{DS:g}_r{cap:g}_{start}.npz"
-        if f.exists():
-            d = np.load(f)
-            if not bool(d["failed"]):
-                form = str(d["model_form"]) if "model_form" in d.files else None
-                if form != MODEL_FORM:      # never pair laps of another force model
-                    raise ValueError(f"{f.name}: model_form {form!r}, kernel "
-                                     f"{MODEL_FORM!r} -- re-run mesh_convergence")
-                runs.append((float(d["lap"]), start, d["s"], d["v"], d["p_k"]))
-    if not runs:
-        raise FileNotFoundError(f"no ds{DS:g} results for {cap:g} MJ in {res_dir}")
-    return min(runs, key=lambda r: r[0])
+    """Best-of-K lap at ds 6 for one cap (every saved start; mesh_convergence.load_best):
+    (lap, start, s, v, p_k)."""
+    d, start = load_best(res_dir, DS, cap)
+    return float(d["lap"]), start, d["s"], d["v"], d["p_k"]
 
 
 def main():
@@ -312,7 +301,7 @@ def main():
                  harvest_mj=np.array([r["harvest"] for r in rows]),
                  budget_binds=np.array([r["binds"] for r in rows]),
                  budget_mj=budget, fast_lap_s=lap, version=version, tier="T2")
-    print(f"results: data/h1/{version}/h1_energy_state_t2_ds{DS:g}_r*.npz")
+    print(f"results: data/h1/{version}-{MODEL_FORM}/h1_energy_state_t2_ds{DS:g}_r*.npz")
     make_figures(R, L, version)
 
 

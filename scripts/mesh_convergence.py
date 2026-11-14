@@ -11,7 +11,9 @@ at every ds each recharge cap is solved twice:
   base : three-pass warm start (exactly as collocate_gate1.py)
   pert : warm-start v(s) * (1 + PERTURB_AMP * n(s)), n smooth periodic seeded noise
 
-|T_base - T_pert| is a direct sample of the local-optimum spread.
+|T_base - T_pert| is a direct sample of the local-optimum spread. Further seeded
+starts pertK (seed K, same amplitude and length) are solved by noise_floor.py; 5e
+itself uses base and pert only.
 
 Derivation (handover / chat record): Hermite-Simpson is 4th order for smooth solutions
 (Betts 2010 Ch.4; Hager, Numer. Math. 87, 2000) but bang-bang switches reduce the global
@@ -134,6 +136,44 @@ def setup():
                     torque_cap_dep_grid=tq_dep, torque_cap_har_grid=tq_har))
 
 
+def start_seed(start):
+    """Perturbation seed of a start name: 'pert' -> PERTURB_SEED, 'pertK' -> K,
+    'base' -> None (unperturbed)."""
+    if start == "base":
+        return None
+    if start == "pert":
+        return PERTURB_SEED
+    if start.startswith("pert") and start[4:].isdigit():
+        return int(start[4:])
+    raise ValueError(f"unknown start {start!r}")
+
+
+def load_best(res_dir, ds, cap):
+    """Best-of-K reference at one mesh: the fastest comparable lap over EVERY saved
+    start (base, pert, pertK) for one cap. Returns (dict of the .npz, start name).
+    Laps of another force model raise (never paired); failed / unsuccessful solves
+    and laps at a non-nominal eps are skipped. Shared by the H1 and window drivers."""
+    from stresstest.physics.collocation import MODEL_FORM
+    best = None
+    for f in sorted(res_dir.glob(f"ds{ds:g}_r{cap:g}_*.npz")):
+        d = dict(np.load(f, allow_pickle=False))
+        if bool(d["failed"]):
+            continue
+        form = str(d["model_form"]) if "model_form" in d else None
+        if form != MODEL_FORM:
+            raise ValueError(f"{f.name}: model_form {form!r}, kernel {MODEL_FORM!r} "
+                             f"-- re-run mesh_convergence")
+        if not (bool(d["success"]) and np.isclose(float(d["eps_final"]),
+                                                  EPS_COEF * float(d["h"]) / POLISH_RATIO)):
+            continue
+        start = f.stem.split("_", 2)[2]
+        if best is None or float(d["lap"]) < float(best[0]["lap"]):
+            best = (d, start)
+    if best is None:
+        raise FileNotFoundError(f"no ds{ds:g} results for {cap:g} MJ in {res_dir}")
+    return best
+
+
 def solve_one(ctx, ds, rcap, start):
     from stresstest.physics import collocation as co
     from collocate_gate1 import collo_world
@@ -143,8 +183,9 @@ def solve_one(ctx, ds, rcap, start):
     v_warm = np.interp(s_c, res.s, res.v, period=L)
     pk_warm = np.interp(s_c, res.s, res.deploy_kw, period=L)
     h = float(s_c[1] - s_c[0])
-    if start == "pert":
-        n = smooth_periodic_noise(len(s_c) - 1, h, PERTURB_LEN_M, PERTURB_SEED)
+    seed = start_seed(start)
+    if seed is not None:
+        n = smooth_periodic_noise(len(s_c) - 1, h, PERTURB_LEN_M, seed)
         v_warm = v_warm * (1.0 + PERTURB_AMP * np.append(n, n[0]))
     t0 = time.perf_counter()
     try:
@@ -270,13 +311,18 @@ def report(caps):
             ratio = d1 / d2
             ps = np.linspace(0.2, 4.0, 3801)
             f = (10 ** ps - 6 ** ps) / (6 ** ps - 4 ** ps)
-            p = ps[np.argmin(np.abs(f - ratio))]
-            print(f"   Richardson: ratio {ratio:.2f} -> observed order p = {p:.2f} "
-                  f"(1 = switch-limited O(h), 2 = geometry O(h^2))")
-            c_h = d2 / (6.0 ** p - 4.0 ** p)            # T = T* + C h^p
-            t_star = t4 - c_h * 4.0 ** p
-            print(f"   extrapolated T* = {t_star:.3f} s -> residual mesh error at "
-                  f"ds 4 = {(t4 - t_star)*1e3:+.0f} ms (report alongside T4)")
+            i = int(np.argmin(np.abs(f - ratio)))
+            p = ps[i]
+            if i in (0, len(ps) - 1):       # best match on the search bound: the
+                print(f"   Richardson: ratio {ratio:.2f} -> order at the search bound "
+                      f"(p {p:.2f}): not identified; no T* reported")
+            else:
+                print(f"   Richardson: ratio {ratio:.2f} -> observed order p = {p:.2f} "
+                      f"(1 = switch-limited O(h), 2 = geometry O(h^2))")
+                c_h = d2 / (6.0 ** p - 4.0 ** p)            # T = T* + C h^p
+                t_star = t4 - c_h * 4.0 ** p
+                print(f"   extrapolated T* = {t_star:.3f} s -> residual mesh error at "
+                      f"ds 4 = {(t4 - t_star)*1e3:+.0f} ms (report alongside T4)")
         else:
             print("   Richardson: a difference is within 2 sigma (or sign change) -- "
                   "order p not identifiable")

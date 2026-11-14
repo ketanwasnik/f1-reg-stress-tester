@@ -3,7 +3,7 @@
 Windows bounded by non-flat corners (hazard/windows.py: point-mass friction circle
 with the fitted mu, q_l^C vs the measured speed on each corner's own approach) on
 the ds-6 collocation mesh,
-judged against the step-5e best-of laps already on disk
+judged against the best-of-K laps already on disk (every saved start at ds 6)
 (data/mesh_conv/R26-<MODEL_FORM>/ds6_*.npz, from mesh_convergence.py). No solve is run here.
 
 Pre-registered (Rule 13; W1 re-registered for Option A, the first criterion missed):
@@ -38,7 +38,7 @@ from stresstest.world.openf1 import load_car_data, load_fastest_lap_xy
 from stresstest.world.segment import segment_track
 
 from collocate_gate1 import collo_world
-from mesh_convergence import results_dir
+from mesh_convergence import load_best, results_dir
 from plot_gate1_qss import (COUNTRY, MIN_STRAIGHT, R_CORNER, SESSION, YEAR,
                             build_world, fit_grip, held_value_mask)
 
@@ -55,19 +55,10 @@ PEAK_PROM_KMH = 10.0                              # W4 diagnostic knob only: wha
 
 
 def best_of(cap):
-    """Best-of-two-starts lap (min lap time) at ds 6 for one cap."""
-    runs = []
-    for start in ("base", "pert"):
-        f = RES / f"ds{DS:g}_r{cap:g}_{start}.npz"
-        if not f.exists():
-            continue
-        d = np.load(f)
-        if bool(d["failed"]):
-            continue
-        runs.append((float(d["lap"]), start, d["s"], d["v"]))
-    if not runs:
-        raise FileNotFoundError(f"no ds{DS:g} results for {cap:g} MJ in {RES}")
-    return min(runs, key=lambda r: r[0])
+    """Best-of-K lap (min lap time over every saved start) at ds 6 for one cap:
+    (lap, start, s, v). Shared loader: mesh_convergence.load_best."""
+    d, start = load_best(RES, DS, cap)
+    return float(d["lap"]), start, d["s"], d["v"]
 
 
 def ok(flag):
