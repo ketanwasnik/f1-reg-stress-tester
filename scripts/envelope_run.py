@@ -1,0 +1,454 @@
+"""D-A output A, T2: hazard-envelope solves per window, R26 Suzuka Q, ds 6 m.
+
+For a window W (hazard/windows.py, the committed Group-3 criterion, built by
+hazard_windows_suzuka.build_windows) and a recharge cap, the reference is the
+best-of-K legal-optimal lap at ds 6 (mesh_convergence.load_best). The envelope solve
+(collocation.py, envelope mode; Haimes, Lasdon & Wismer 1971; Miettinen 1999 s3.2)
+raises ("max") or lowers ("min") the peak speed over W subject to every legal
+constraint and
+
+    T(L) + eps_f R  <=  J*_reg + dT,          dT = n_sigma * sigma (D-A 2a),
+
+sigma the pre-registered noise floor of that cap at ds 6 (noise_floor.lap_sigma:
+sample sd, ddof 1, of the K = 8 starts). The exact max v over W is reported (phi).
+
+Local optima (D-A decision 5, option c). Every envelope result is a local optimum, so
+output A is an INNER bound (the true max-side peak is >= the one found; the true
+min-side peak <= it). Solve tags:
+
+    d1  dT = 1 sigma, warm-started from the reference          (also the 1-sigma
+                                                                sensitivity, D-A 2a)
+    d2  dT = 2 sigma, warm-started from the reference          ("direct")
+    c2  dT = 2 sigma, warm-started from d1                     ("continuation")
+
+The 2-sigma result is the more extreme of d2 and c2. Pre-registered decision rule:
+if |phi_d2 - phi_c2| <= 1 km/h for every (cap, side) of the PILOT window (W8), the
+full run uses d2 + d1 only; otherwise every window runs d1, d2 and c2.
+
+The reference .npz carries no elapsed-time array; its t(s) is rebuilt by the
+trapezoid of 1/v, rescaled so t(L) equals the saved lap time. It is only the initial
+guess for the T state; the budget uses the saved j_reg exactly.
+
+A-priori, PILOT (W8, both caps, both sides; registered before the run, Rule 13):
+  A1  the budget binds at every solve (J_reg >= budget - 1e-5 s)
+  A2  max-side lift phi(2 sigma) - phi_ref: 8.5 MJ in [5, 25] km/h, 4 MJ in [2, 15]
+      (the K = 8 laps already differ by ~20 km/h near 3440 m within ~86 ms)
+  A3  min-side drop >= max-side lift, each cap (synthetic hairpin: 3.45 vs 0.81 m/s)
+  A4  phi moves further from phi_ref at 2 sigma than at 1 sigma, each (cap, side)
+  A5  the decision rule trips: |phi_d2 - phi_c2| > 1 km/h in at least one (cap, side)
+Correctness (PASS/FAIL): C1 every solve succeeds; C2 every budget is satisfied
+(J_reg <= budget + 1e-5 s); C3 every solve is at least as extreme as the reference,
+to within the LSE bias (max: phi >= phi_ref - b; min: phi <= phi_ref + b).
+
+Two modes:
+  run    : solve every missing (window, cap, side, tag); resumable, one .npz each in
+           data/envelope/<VERSION>-<MODEL_FORM>/ (gitignored). A failed solve is
+           recorded, not retried. c2 needs its d1.
+  Diagnostics: --caps / --sides / --tags select solves; --verbose prints the IPOPT log;
+           --diag writes *_diag.npz (the original records and the report are untouched).
+  report : judge C1-C3 and A1-A5 (pilot window), print the table and the decision
+           rule, and write Figure A (validation: phi vs dT with the budget dual as
+           the local slope, envelope theorem) and Figure B (engineering: v(s) through
+           each window, reference vs 2-sigma max / min) into scripts/.
+
+Run (pilot):
+  .venv\\Scripts\\python -u scripts\\envelope_run.py run --windows 8 > data\\envelope_pilot_run.txt 2>&1
+  .venv\\Scripts\\python scripts\\envelope_run.py report --windows 8 > data\\envelope_pilot_report.txt 2>&1
+"""
+import argparse
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import mesh_convergence as mc  # noqa: E402
+import noise_floor as nf  # noqa: E402
+
+DS = 6.0                                    # m; envelope mesh (= noise-floor mesh)
+TAGS = {"d1": (1.0, None), "d2": (2.0, None), "c2": (2.0, "d1")}  # n_sigma, warm tag
+SIDES = ("max", "min")
+PILOT_WINDOW = 8                            # contains the 5e non-uniqueness site
+GAP_RULE_KMH = 1.0                          # decision rule (reference uniqueness
+                                            # within the main group of the K laps)
+TOL_BUDGET_S = 1e-5                         # s; budget satisfaction / binding
+LSE_BIAS_MS = 0.1                           # m/s; EnvelopeSpec default, disclosed
+LIFT_BAND_KMH = {8.5: (5.0, 25.0), 4.0: (2.0, 15.0)}   # A2
+MS_TO_KMH = 3.6
+OUT_ROOT = HERE.parent / "data" / "envelope"
+OUT = OUT_ROOT / "R26"                      # set in main() per version / force model
+
+
+def _fname(w, side, cap, tag, diag=False):
+    """One solve's result file; diag=True is a diagnostic re-solve, kept apart so the
+    original record stands (the report never reads _diag files)."""
+    return OUT / f"ds{DS:g}_W{w:02d}_{side}_r{cap:g}_{tag}{'_diag' if diag else ''}.npz"
+
+
+def pred(flag):
+    return "PASS" if flag else "PREDICTION MISSED (recorded)"
+
+
+def ok(flag):
+    return "PASS" if flag else "FAIL"
+
+
+def result_from_npz(d):
+    """CollocationResult from a saved lap (reference or envelope). A reference lap
+    has no t array: rebuilt by the trapezoid of 1/v, rescaled to the saved lap time
+    (initial guess only)."""
+    from stresstest.physics.collocation import CollocationResult
+    s, v = np.asarray(d["s"], float), np.asarray(d["v"], float)
+    if "t" in d:
+        t = np.asarray(d["t"], float)
+    else:
+        t = np.concatenate(([0.0], np.cumsum(0.5 * np.diff(s) * (1.0 / v[:-1]
+                                                                  + 1.0 / v[1:]))))
+        t *= float(d["lap"]) / t[-1]
+    E = np.asarray(d["E"], float)
+    return CollocationResult(
+        s=s, v=v, E=E, t=t, p_k=np.asarray(d["p_k"], float),
+        p_ice=np.asarray(d["p_ice"], float), f_x=np.asarray(d["f_x"], float),
+        lap_time_s=float(d["lap"]), deploy_mj=float(d["deploy"]),
+        harvest_mj=float(d["harvest"]), e_drawdown_mj=float(E[0] - E.min()),
+        recharge_cap_mj=float(d.get("recharge_cap", np.nan)),
+        eps_final=float(d["eps_final"]), iters=int(d["iters"]),
+        success=bool(d["success"]), recharge_shadow_s_per_mj=float(d["shadow"]),
+        p_km=np.asarray(d["p_km"], float), f_xm=np.asarray(d["f_xm"], float),
+        reg_penalty=float(d["reg_penalty"]), j_reg=float(d["j_reg"]))
+
+
+def reference(cap):
+    d, start = mc.load_best(mc.OUT, DS, cap)
+    return result_from_npz(d), start
+
+
+def _load(w, side, cap, tag):
+    f = _fname(w, side, cap, tag)
+    if not f.exists():
+        return None
+    d = dict(np.load(f, allow_pickle=False))
+    return {k: (v.item() if np.ndim(v) == 0 else v) for k, v in d.items()}
+
+
+def run(windows, caps, force, sides=SIDES, tags=tuple(TAGS), verbose=False,
+        diag=False):
+    from stresstest.physics import collocation as co
+    from collocate_gate1 import collo_world
+    from hazard_windows_suzuka import build_windows
+
+    b = build_windows()
+    wins = {w.index: w for w in b["wins"]}
+    bad = [w for w in windows if w not in wins]
+    if bad:
+        raise ValueError(f"no window(s) {bad}; windows are 0..{len(wins) - 1}")
+    ctx = mc.setup()
+    s_c, kappa_c, theta_c, _ = collo_world(ctx["world"], DS)
+    if not np.allclose(s_c, b["s_c"]):
+        raise ValueError("window mesh and solve mesh differ")
+    OUT.mkdir(parents=True, exist_ok=True)
+    for cap in caps:
+        ref, start = reference(cap)
+        if not np.allclose(ref.s, s_c):
+            raise ValueError(f"{cap:g} MJ reference is not on the ds-{DS:g} mesh")
+        sig, laps = nf.lap_sigma(cap)
+        print(f"--- {cap:g} MJ: reference {ref.lap_time_s:.3f} s ({start}), "
+              f"J*_reg {ref.j_reg:.6f} s, sigma {sig*1e3:.1f} ms over {len(laps)} laps",
+              flush=True)
+        for wi in windows:
+            win = wins[wi]
+            for side in sides:
+                for tag in tags:
+                    n_sig, warm_tag = TAGS[tag]
+                    f = _fname(wi, side, cap, tag, diag)
+                    if f.exists() and not (force or diag):
+                        continue
+                    if verbose:
+                        print(f"\n##### W{wi} {side} {cap:g} MJ {tag} -- IPOPT log #####",
+                              flush=True)
+                    if warm_tag is None:
+                        warm = ref
+                    else:
+                        dw = _load(wi, side, cap, warm_tag)
+                        if dw is None or dw["failed"] or not dw["success"]:
+                            print(f"   W{wi} {side} {cap:g} MJ {tag}: skipped "
+                                  f"({warm_tag} missing or failed)", flush=True)
+                            continue
+                        warm = result_from_npz(dw)
+                    d_t = n_sig * sig
+                    spec = co.EnvelopeSpec(nodes=np.asarray(win.nodes, int), sense=side,
+                                           j_budget=ref.j_reg + d_t, eps=ref.eps_final)
+                    meta = dict(window=wi, sense=side, recharge_cap=cap, tag=tag,
+                                n_sigma=n_sig, sigma=sig, delta_t=d_t,
+                                budget=spec.j_budget, ref_start=start,
+                                ref_lap=ref.lap_time_s, ref_jreg=ref.j_reg,
+                                warm_tag=warm_tag or "ref",
+                                nodes=np.asarray(win.nodes, int),
+                                model_form=co.MODEL_FORM)
+                    t0 = time.perf_counter()
+                    try:
+                        r = co.solve_collocation(
+                            s_c, kappa_c, theta_c, ctx["m"], ctx["grip"].mu,
+                            ctx["grip"].q_l, recharge_cap_mj=cap, v_warm=ref.v,
+                            pk_warm=ref.p_k, soc_window_mj=ctx["soc"],
+                            ers_abs_cap_kw=ctx["ers"], q_d=ctx["q_d"], polish=True,
+                            max_iter=mc.MAX_ITER, verbose=verbose, envelope=spec,
+                            warm=warm, **ctx["tables"])
+                    except RuntimeError as e:      # recorded, not retried
+                        wall = time.perf_counter() - t0
+                        np.savez(f, failed=True, wall_s=wall, msg=str(e)[:500], **meta)
+                        msg = str(e)
+                        status = (msg.split("return_status is ")[-1].strip()
+                                  if "return_status is " in msg else msg[-120:])
+                        print(f"   W{wi} {side} {cap:g} MJ {tag}: FAILED after "
+                              f"{wall/60:.1f} min ({status})", flush=True)
+                        continue
+                    wall = time.perf_counter() - t0
+                    np.savez(f, failed=False, wall_s=wall, s=r.s, v=r.v, E=r.E, t=r.t,
+                             p_k=r.p_k, p_ice=r.p_ice, f_x=r.f_x, p_km=r.p_km,
+                             f_xm=r.f_xm, lap=r.lap_time_s, j_reg=r.j_reg,
+                             reg_penalty=r.reg_penalty, eps_final=r.eps_final,
+                             iters=r.iters, success=r.success, phi=r.phi_exact_ms,
+                             dual=r.budget_dual, deploy=r.deploy_mj,
+                             harvest=r.harvest_mj, shadow=r.recharge_shadow_s_per_mj,
+                             **meta)
+                    phi_ref = float(np.max(ref.v[win.nodes]))
+                    print(f"   W{wi} {side} {cap:g} MJ {tag} (dT {d_t*1e3:.1f} ms, warm "
+                          f"{warm_tag or 'ref'}): phi {r.phi_exact_ms*MS_TO_KMH:.1f} "
+                          f"km/h (ref {phi_ref*MS_TO_KMH:.1f}), slack "
+                          f"{spec.j_budget - r.j_reg:+.1e} s, dual {r.budget_dual:.2f}, "
+                          f"iters {r.iters}, {'ok' if r.success else 'NOT CONVERGED'} "
+                          f"({wall/60:.1f} min)", flush=True)
+
+
+def report(windows, caps):
+    print(f"=== envelope ({mc.VERSION}, ds {DS:g} m, windows {windows}) ===")
+    res, refs = {}, {}
+    c1 = c2 = c3 = True
+    a1 = True
+    for cap in caps:
+        ref, start = reference(cap)
+        refs[cap] = (ref, start)
+        sig = nf.lap_sigma(cap)[0]
+        for wi in windows:
+            for side in SIDES:
+                for tag in TAGS:
+                    d = _load(wi, side, cap, tag)
+                    res[(wi, cap, side, tag)] = d
+        print(f"--- {cap:g} MJ: reference {ref.lap_time_s:.3f} s ({start}); sigma "
+              f"{sig*1e3:.1f} ms -> dT 1 sigma {sig*1e3:.1f}, 2 sigma {2*sig*1e3:.1f} ms")
+        print(f"   {'W':>3} {'side':>4} {'tag':>3} {'phi km/h':>9} {'d ref':>7} "
+              f"{'slack s':>9} {'dual':>7} {'iters':>6} {'min':>5}  status")
+        for wi in windows:
+            for side in SIDES:
+                d0 = next((res[(wi, cap, side, t)] for t in TAGS
+                           if res[(wi, cap, side, t)] is not None), None)
+                if d0 is None:
+                    print(f"   W{wi:>2} {side:>4}  -- not run --")
+                    c1 = False
+                    continue
+                nodes = np.asarray(d0["nodes"], int)
+                phi_ref = float(np.max(ref.v[nodes]))
+                print(f"   W{wi:>2} {side:>4} ref {phi_ref*MS_TO_KMH:9.1f}")
+                for tag in TAGS:
+                    d = res[(wi, cap, side, tag)]
+                    if d is None:
+                        print(f"   W{wi:>2} {side:>4} {tag:>3}  -- not run --")
+                        c1 = False
+                        continue
+                    if d["failed"]:
+                        print(f"   W{wi:>2} {side:>4} {tag:>3}  FAILED "
+                              f"({d['wall_s']/60:.1f} min)")
+                        c1 = False
+                        continue
+                    slack = float(d["budget"]) - float(d["j_reg"])
+                    dphi = (float(d["phi"]) - phi_ref) * MS_TO_KMH
+                    c1 &= bool(d["success"])
+                    c2 &= slack >= -TOL_BUDGET_S
+                    a1 &= slack <= TOL_BUDGET_S
+                    if side == "max":
+                        c3 &= float(d["phi"]) >= phi_ref - LSE_BIAS_MS
+                    else:
+                        c3 &= float(d["phi"]) <= phi_ref + LSE_BIAS_MS
+                    print(f"   W{wi:>2} {side:>4} {tag:>3} {float(d['phi'])*MS_TO_KMH:9.1f} "
+                          f"{dphi:+7.1f} {slack:+9.1e} {float(d['dual']):7.2f} "
+                          f"{int(d['iters']):6d} {d['wall_s']/60:5.1f}  "
+                          f"{'ok' if d['success'] else 'NOT CONVERGED'}")
+    print(f"C1 every solve run and converged: {ok(c1)}")
+    print(f"C2 every budget satisfied (J_reg <= budget + {TOL_BUDGET_S:g} s): {ok(c2)}")
+    print(f"C3 every solve at least as extreme as the reference (LSE bias "
+          f"{LSE_BIAS_MS*MS_TO_KMH:.2f} km/h): {ok(c3)}")
+
+    def phi(wi, cap, side, tag):
+        d = res.get((wi, cap, side, tag))
+        if d is None or d["failed"] or not d["success"]:
+            return np.nan
+        return float(d["phi"]) * MS_TO_KMH
+
+    if PILOT_WINDOW in windows:
+        wi = PILOT_WINDOW
+        print(f"--- pilot W{wi}: predictions and the decision rule ---")
+        print(f"A1 budget binds at every solve (slack <= {TOL_BUDGET_S:g} s): {pred(a1)}")
+        gaps = []
+        for cap in caps:
+            ref = refs[cap][0]
+            d0 = res.get((wi, cap, "max", "d1")) or res.get((wi, cap, "max", "d2"))
+            if d0 is None:
+                continue
+            phi_ref = float(np.max(ref.v[np.asarray(d0["nodes"], int)])) * MS_TO_KMH
+            ext = {}
+            for side in SIDES:
+                p1, pd, pc = (phi(wi, cap, side, t) for t in ("d1", "d2", "c2"))
+                pick = np.nanmax if side == "max" else np.nanmin
+                p2 = pick([pd, pc]) if np.isfinite([pd, pc]).any() else np.nan
+                ext[side] = (p1, p2)
+                gap = abs(pd - pc)
+                gaps.append(gap)
+                print(f"   {cap:g} MJ {side}: 1 sigma {p1:.1f}, 2 sigma direct {pd:.1f} / "
+                      f"continuation {pc:.1f} km/h -> |gap| {gap:.2f} km/h")
+            lift = ext["max"][1] - phi_ref
+            drop = phi_ref - ext["min"][1]
+            lo, hi = LIFT_BAND_KMH[cap]
+            print(f"A2 [{cap:g}] max-side lift {lift:+.1f} km/h in [{lo:g}, {hi:g}]: "
+                  f"{pred(lo <= lift <= hi)}")
+            print(f"A3 [{cap:g}] min-side drop {drop:.1f} >= max-side lift {lift:.1f} "
+                  f"km/h: {pred(drop >= lift)}")
+            a4 = (ext["max"][1] >= ext["max"][0]) and (ext["min"][1] <= ext["min"][0])
+            print(f"A4 [{cap:g}] further from the reference at 2 sigma than at 1 sigma, "
+                  f"both sides: {pred(a4)}")
+        if gaps and np.isfinite(gaps).all():
+            trips = max(gaps) > GAP_RULE_KMH
+            print(f"A5 decision rule trips (some |gap| > {GAP_RULE_KMH:g} km/h; max "
+                  f"{max(gaps):.2f}): {pred(trips)}")
+            print("DECISION RULE -> full run: "
+                  + ("d1, d2 and c2 in every window (option b)" if trips
+                     else "d1 and d2 only (option a + 1 sigma)"))
+        else:
+            print("DECISION RULE: incomplete pilot (a solve missing or failed) -- "
+                  "not applied")
+    make_figures(windows, caps, refs, res)
+
+
+def make_figures(windows, caps, refs, res):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    colours = {"max": "tab:red", "min": "tab:blue"}
+    for wi in windows:
+        figA, axA = plt.subplots(1, len(caps), figsize=(5.8 * len(caps), 4.4),
+                                 squeeze=False)
+        figB, axB = plt.subplots(1, len(caps), figsize=(5.8 * len(caps), 4.4),
+                                 squeeze=False)
+        drawn = False
+        for ax, bx, cap in zip(axA[0], axB[0], caps):
+            ref, start = refs[cap]
+            d_any = next((res.get((wi, cap, sd, t)) for sd in SIDES for t in TAGS
+                          if res.get((wi, cap, sd, t)) is not None), None)
+            if d_any is None:
+                continue
+            drawn = True
+            nodes = np.asarray(d_any["nodes"], int)
+            sig = float(d_any["sigma"])
+            phi_ref = float(np.max(ref.v[nodes])) * MS_TO_KMH
+            ax.plot([0.0], [phi_ref], "ko", label=f"reference ({start})")
+            s_w = ref.s[nodes].copy()
+            if np.any(np.diff(s_w) < 0):                      # window wraps s = 0
+                k = int(np.argmax(np.diff(s_w) < 0)) + 1
+                s_w[k:] += ref.s[-1]
+            bx.plot(s_w, ref.v[nodes] * MS_TO_KMH, "k-", lw=1.2, label="reference")
+            for side in SIDES:
+                c = colours[side]
+                pts = []
+                for tag, (n_sig, _) in TAGS.items():
+                    d = res.get((wi, cap, side, tag))
+                    if d is None or d["failed"] or not d["success"]:
+                        continue
+                    x, y = n_sig * sig * 1e3, float(d["phi"]) * MS_TO_KMH
+                    mk = "s" if tag == "c2" else "o"
+                    ax.plot(x, y, mk, color=c, mfc="none" if tag == "c2" else c,
+                            label=f"{side} {tag}")
+                    slope = float(d["dual"]) * MS_TO_KMH / 1e3 * (1 if side == "max"
+                                                                 else -1)
+                    dx = 0.25 * sig * 1e3
+                    ax.plot([x - dx, x + dx], [y - slope * dx, y + slope * dx], "-",
+                            color=c, lw=0.8, alpha=0.7)
+                    pts.append((x, y, tag))
+                    if tag != "d1":
+                        bx.plot(s_w, np.asarray(d["v"])[nodes] * MS_TO_KMH,
+                                "-" if tag == "d2" else "--", color=c, lw=1.0,
+                                label=f"{side} 2$\\sigma$ {tag}")
+                xs = [0.0] + [p[0] for p in pts if p[2] in ("d1", "d2")]
+                ys = [phi_ref] + [p[1] for p in pts if p[2] in ("d1", "d2")]
+                ax.plot(xs, ys, ":", color=c, lw=0.8)
+            ax.set_xlabel("lap-time budget $\\delta T$ [ms]")
+            ax.set_ylabel("peak speed over the window $\\varphi$ [km/h]")
+            ax.set_title(f"W{wi}, {cap:g} MJ: $\\sigma$ = {sig*1e3:.1f} ms")
+            ax.grid(alpha=0.3)
+            ax.legend(fontsize=7, loc="best")
+            bx.set_xlabel("lap distance s [m]")
+            bx.set_ylabel("speed [km/h]")
+            bx.set_title(f"W{wi}, {cap:g} MJ: v(s) at $\\delta T$ = 2$\\sigma$")
+            bx.grid(alpha=0.3)
+            bx.legend(fontsize=7, loc="best")
+        if not drawn:
+            plt.close(figA)
+            plt.close(figB)
+            continue
+        figA.suptitle(f"Envelope (validation): peak vs budget; short lines = budget "
+                      f"dual (local slope, envelope theorem) -- {mc.VERSION}")
+        figB.suptitle(f"Envelope (engineering): legal near-optimal speed through "
+                      f"W{wi} -- {mc.VERSION} T2")
+        for fig in (figA, figB):
+            fig.tight_layout()
+        fa = HERE / f"envelope_W{wi:02d}_validation.png"
+        fb = HERE / f"envelope_W{wi:02d}_engineering.png"
+        figA.savefig(fa, dpi=130)
+        figB.savefig(fb, dpi=130)
+        plt.close(figA)
+        plt.close(figB)
+        print(f"figures: {fa.name}, {fb.name} in scripts/")
+
+
+def main():
+    global OUT
+    from stresstest.physics.collocation import MODEL_FORM
+    from stresstest.rulebook.loader import load_rulebook
+    from plot_gate1_qss import RULE_VERSION
+    from collocate_gate1 import energy_rules
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("mode", choices=("run", "report"))
+    ap.add_argument("--windows", type=int, nargs="+", default=[PILOT_WINDOW],
+                    help="window indices (default: the pilot window)")
+    ap.add_argument("--force", action="store_true", help="redo existing results")
+    ap.add_argument("--caps", type=float, nargs="+", help="subset of the caps")
+    ap.add_argument("--sides", nargs="+", choices=SIDES, default=list(SIDES))
+    ap.add_argument("--tags", nargs="+", choices=tuple(TAGS), default=list(TAGS))
+    ap.add_argument("--verbose", action="store_true", help="full IPOPT log")
+    ap.add_argument("--diag", action="store_true",
+                    help="diagnostic re-solve into *_diag.npz (originals untouched)")
+    a = ap.parse_args()
+    rules = energy_rules(load_rulebook(RULE_VERSION))
+    mc.VERSION = rules["version"]
+    mc.OUT = mc.results_dir(mc.VERSION)
+    OUT = OUT_ROOT / f"{mc.VERSION}-{MODEL_FORM}"
+    caps = rules["recharge_caps"]
+    for rc in caps:
+        if rc not in LIFT_BAND_KMH:
+            ap.error(f"no pre-registered A2 band for cap {rc:g} MJ")
+    print(f"[{mc.VERSION}] laps: {mc.OUT}\n        envelope: {OUT}  caps {caps} MJ")
+    if a.caps:
+        bad = [c for c in a.caps if c not in caps]
+        if bad:
+            ap.error(f"caps {bad} not in the rulebook sweep {caps}")
+        caps = tuple(a.caps)
+    if a.mode == "run":
+        run(a.windows, caps, a.force, a.sides, a.tags, a.verbose, a.diag)
+    else:
+        report(a.windows, caps)
+
+
+if __name__ == "__main__":
+    main()

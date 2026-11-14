@@ -62,6 +62,21 @@ def pred(flag):
     return "PASS" if flag else "PREDICTION MISSED (recorded)"
 
 
+def lap_sigma(cap):
+    """sigma (sample sd, ddof 1) of the comparable ds-6 lap times over STARTS for one
+    cap, and the laps it was computed from -- the pre-registered statistic (module
+    docstring). Shared with envelope_run.py, which sets dT = 2 sigma from it.
+    Needs mc.OUT set to the results folder."""
+    laps = {}
+    for st in STARTS:
+        d = mc._load(DS, cap, st)
+        if mc._ok(d):
+            laps[st] = float(d["lap"])
+    if len(laps) < 3:
+        raise ValueError(f"{cap:g} MJ: {len(laps)} comparable laps -- sigma needs >= 3")
+    return float(np.std(np.array(list(laps.values())), ddof=1)), laps
+
+
 def run(caps, force):
     todo = [(rc, st) for rc in caps for st in STARTS[2:]
             if force or not mc._fname(DS, rc, st).exists()]
@@ -107,7 +122,7 @@ def report(caps):
             continue
         names = sorted(T, key=T.get)
         t = np.array([T[n] for n in names])
-        sig = float(np.std(t, ddof=1))
+        sig = lap_sigma(rc)[0]
         best2 = min(T[n] for n in ("base", "pert") if n in T)
         print(f"--- {rc:g} MJ: {len(t)} laps ---")
         for n in names:

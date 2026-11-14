@@ -65,7 +65,10 @@ def ok(flag):
     return "PASS" if flag else "FAIL"
 
 
-def main():
+def build_windows():
+    """The committed Group-3 windows on the ds-6 collocation mesh, with the inputs
+    they were built from. Shared by this script and envelope_run.py, so the envelope
+    solves use exactly the windows judged here (W1-W6)."""
     trace = load_fastest_lap_xy(YEAR, COUNTRY, SESSION)
     car = load_car_data(YEAR, COUNTRY, SESSION)
     m = min_mass("qualifying")
@@ -81,6 +84,18 @@ def main():
     wins, dropped, unmeasured = hazard_windows(segs, s_c, L, m=m, mu=grip.mu, q_l=grip.q_l,
                                    s_meas=s_meas, v_meas=v_meas, g=G_STD,
                                    r_detect=R_CORNER, scale=world["scale"])
+    return dict(m=m, world=world, grip=grip, s_meas=s_meas, v_meas=v_meas, geo=geo,
+                segs=segs, s_c=s_c, L=L, wins=wins, dropped=dropped,
+                unmeasured=unmeasured)
+
+
+def main():
+    b = build_windows()
+    m, world, grip, s_meas, v_meas, geo, segs = (b["m"], b["world"], b["grip"],
+                                                 b["s_meas"], b["v_meas"], b["geo"],
+                                                 b["segs"])
+    s_c, L, wins, dropped, unmeasured = (b["s_c"], b["L"], b["wins"], b["dropped"],
+                                         b["unmeasured"])
     n_uniq = len(s_c) - 1
 
     print(f"=== hazard windows: Suzuka, ds {DS:g} m ({n_uniq} unique nodes) ===")
