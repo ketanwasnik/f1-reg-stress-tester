@@ -94,6 +94,14 @@ ACCEPTABLE = dict(                          # D-A decision 7, pre-registered:
     acceptable_iter=15)                     #   all held for 15 consecutive iters
 STATUS_SHORT = {"Solve_Succeeded": "ok", "Solved_To_Acceptable_Level": "acc"}
 LIFT_BAND_KMH = {8.5: (5.0, 25.0), 4.0: (2.0, 15.0)}   # A2
+# Full run (D-A decision 5 applied: d1 + d2 in every window), registered before it:
+#   F1 every solve converges (ok or acc); F2 C2 and C3 hold in every window
+#   F3 at each cap the largest 2-sigma spread (phi_max - phi_min) is in W8, W10 or W14
+#   F4 every short window (W0, W4, W6, W9, W12, W13; <= 135 m) has spread < 5 km/h
+#   F5 4 MJ spread >= 8.5 MJ spread in >= 3 of W5, W7, W10, W14
+N_WINDOWS = 15
+F3_LONG, F4_SHORT, F5_SET = (8, 10, 14), (0, 4, 6, 9, 12, 13), (5, 7, 10, 14)
+F4_MAX_KMH, F5_MIN_COUNT = 5.0, 3
 MS_TO_KMH = 3.6
 OUT_ROOT = HERE.parent / "data" / "envelope"
 OUT = OUT_ROOT / "R26"                      # set in main() per version / force model
@@ -168,16 +176,22 @@ def run(windows, caps, force, sides=SIDES, tags=tuple(TAGS), verbose=False,
     if not np.allclose(s_c, b["s_c"]):
         raise ValueError("window mesh and solve mesh differ")
     OUT.mkdir(parents=True, exist_ok=True)
+    refs = {}
     for cap in caps:
         ref, start = reference(cap)
         if not np.allclose(ref.s, s_c):
             raise ValueError(f"{cap:g} MJ reference is not on the ds-{DS:g} mesh")
         sig, laps = nf.lap_sigma(cap)
+        refs[cap] = (ref, start, sig)
         print(f"--- {cap:g} MJ: reference {ref.lap_time_s:.3f} s ({start}), "
               f"J*_reg {ref.j_reg:.6f} s, sigma {sig*1e3:.1f} ms over {len(laps)} laps",
               flush=True)
-        for wi in windows:
-            win = wins[wi]
+    # windows outermost, in the order given (longest first for the full run), so an
+    # interrupted run leaves whole windows done at every cap
+    for wi in windows:
+        win = wins[wi]
+        for cap in caps:
+            ref, start, sig = refs[cap]
             for side in sides:
                 for tag in tags:
                     n_sig, warm_tag = TAGS[tag]
@@ -242,6 +256,12 @@ def run(windows, caps, force, sides=SIDES, tags=tuple(TAGS), verbose=False,
                           f"({wall/60:.1f} min)", flush=True)
 
 
+def required_tags(wi):
+    """Solves the protocol requires in a window: all tags in the pilot window; d1 and
+    d2 elsewhere (D-A decision 5: the pilot rule did not trip)."""
+    return tuple(TAGS) if wi == PILOT_WINDOW else ("d1", "d2")
+
+
 def report(windows, caps):
     print(f"=== envelope ({mc.VERSION}, ds {DS:g} m, windows {windows}) ===")
     res, refs = {}, {}
@@ -275,8 +295,9 @@ def report(windows, caps):
                 for tag in TAGS:
                     d = res[(wi, cap, side, tag)]
                     if d is None:
-                        print(f"   W{wi:>2} {side:>4} {tag:>3}  -- not run --")
-                        c1 = False
+                        if tag in required_tags(wi):
+                            print(f"   W{wi:>2} {side:>4} {tag:>3}  -- not run --")
+                            c1 = False
                         continue
                     if d["failed"]:
                         print(f"   W{wi:>2} {side:>4} {tag:>3}  FAILED "
@@ -348,7 +369,62 @@ def report(windows, caps):
         else:
             print("DECISION RULE: incomplete pilot (a solve missing or failed) -- "
                   "not applied")
+    if sorted(windows) == list(range(N_WINDOWS)):
+        print("--- full run: 2-sigma spread phi_max - phi_min per window [km/h] ---")
+        spread = {}
+        for cap in caps:
+            for wi in windows:
+                mx = np.nanmax([phi(wi, cap, "max", t) for t in ("d2", "c2")])
+                mn = np.nanmin([phi(wi, cap, "min", t) for t in ("d2", "c2")])
+                spread[(wi, cap)] = mx - mn
+        print("   W  " + "  ".join(f"{c:>7g} MJ" for c in caps))
+        for wi in windows:
+            print(f"  {wi:2d}  " + "  ".join(f"{spread[(wi, c)]:10.1f}" for c in caps))
+        print(f"F1 every solve converged (ok or acc): {pred(c1)}")
+        print(f"F2 C2 and C3 in every window: {pred(c2 and c3)}")
+        for cap in caps:
+            top = max(windows, key=lambda w: np.nan_to_num(spread[(w, cap)], nan=-1.0))
+            print(f"F3 [{cap:g}] largest spread in W{top} ({spread[(top, cap)]:.1f} km/h; "
+                  f"expected one of {list(F3_LONG)}): {pred(top in F3_LONG)}")
+            big = [w for w in F4_SHORT if not spread[(w, cap)] < F4_MAX_KMH]
+            print(f"F4 [{cap:g}] short windows with spread >= {F4_MAX_KMH:g} km/h: {big}: "
+                  f"{pred(not big)}")
+        if 8.5 in caps and 4.0 in caps:
+            n5 = sum(spread[(w, 4.0)] >= spread[(w, 8.5)] for w in F5_SET)
+            print(f"F5 4 MJ spread >= 8.5 MJ spread in {n5} of {list(F5_SET)} (need >= "
+                  f"{F5_MIN_COUNT}): {pred(n5 >= F5_MIN_COUNT)}")
+        make_summary_figure(windows, caps, spread)
     make_figures(windows, caps, refs, res)
+
+
+def make_summary_figure(windows, caps, spread):
+    """Engineering headline of output A: per window, how far apart the peaks of two
+    legal laps within 2 sigma of optimal can be, at each recharge cap."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(11, 4.4))
+    wdt = 0.8 / len(caps)
+    x = np.arange(len(windows))
+    for k, cap in enumerate(caps):
+        ax.bar(x + (k - (len(caps) - 1) / 2) * wdt, [spread[(w, cap)] for w in windows],
+               wdt, label=f"{cap:g} MJ")
+    ax.axhline(F4_MAX_KMH, color="k", ls=":", lw=0.8, label=f"F4 short-window bound "
+                                                         f"{F4_MAX_KMH:g} km/h")
+    ax.set_xticks(x)
+    ax.set_xticklabels([f"W{w}" for w in windows])
+    ax.set_xlabel("hazard window")
+    ax.set_ylabel(r"$\varphi_{max} - \varphi_{min}$ at $\delta T$ = 2$\sigma$ [km/h]")
+    ax.set_title(f"Output A ({mc.VERSION}, T2, Suzuka Q): peak-speed spread between two "
+                 f"legal near-optimal laps, per window")
+    ax.grid(alpha=0.3, axis="y")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    f = HERE / "envelope_summary_engineering.png"
+    fig.savefig(f, dpi=130)
+    plt.close(fig)
+    print(f"figure: {f.name} in scripts/")
 
 
 def make_figures(windows, caps, refs, res):
