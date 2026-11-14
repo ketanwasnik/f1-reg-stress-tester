@@ -25,6 +25,16 @@ The 2-sigma result is the more extreme of d2 and c2. Pre-registered decision rul
 if |phi_d2 - phi_c2| <= 1 km/h for every (cap, side) of the PILOT window (W8), the
 full run uses d2 + d1 only; otherwise every window runs d1, d2 and c2.
 
+Termination (D-A decision 7). At 4 MJ the envelope solves reach a feasible point
+(constraint violation 1e-14) with a flat objective, but the dual infeasibility crawls
+(~one decade per 3000 iterations at the barrier floor, full Newton steps) -- the
+signature of degenerate active constraints (budget, recharge cap, SoC window). They
+therefore stop at IPOPT's 'acceptable' level under criteria pre-registered here
+(ACCEPTABLE); the strict tol stays in force and a solve that meets it reports
+Solve_Succeeded. Every result records its return_status. Validation (registered before
+use): on the two logged 4 MJ max-side runs the acceptable stop must land within 0.1 km/h
+of the 5000-iteration objective. Reference and mesh solves are untouched (strict).
+
 The reference .npz carries no elapsed-time array; its t(s) is rebuilt by the
 trapezoid of 1/v, rescaled so t(L) equals the saved lap time. It is only the initial
 guess for the T state; the budget uses the saved j_reg exactly.
@@ -75,6 +85,14 @@ GAP_RULE_KMH = 1.0                          # decision rule (reference uniquenes
                                             # within the main group of the K laps)
 TOL_BUDGET_S = 1e-5                         # s; budget satisfaction / binding
 LSE_BIAS_MS = 0.1                           # m/s; EnvelopeSpec default, disclosed
+ACCEPTABLE = dict(                          # D-A decision 7, pre-registered:
+    acceptable_tol=1e-4,                    #   overall scaled NLP error
+    acceptable_dual_inf_tol=1e-4,           #   dual infeasibility (the crawl)
+    acceptable_constr_viol_tol=1e-8,        #   feasibility -- the legality claim
+    acceptable_compl_inf_tol=1e-6,          #   complementarity
+    acceptable_obj_change_tol=1e-7,         #   relative objective change / iter
+    acceptable_iter=15)                     #   all held for 15 consecutive iters
+STATUS_SHORT = {"Solve_Succeeded": "ok", "Solved_To_Acceptable_Level": "acc"}
 LIFT_BAND_KMH = {8.5: (5.0, 25.0), 4.0: (2.0, 15.0)}   # A2
 MS_TO_KMH = 3.6
 OUT_ROOT = HERE.parent / "data" / "envelope"
@@ -117,7 +135,8 @@ def result_from_npz(d):
         eps_final=float(d["eps_final"]), iters=int(d["iters"]),
         success=bool(d["success"]), recharge_shadow_s_per_mj=float(d["shadow"]),
         p_km=np.asarray(d["p_km"], float), f_xm=np.asarray(d["f_xm"], float),
-        reg_penalty=float(d["reg_penalty"]), j_reg=float(d["j_reg"]))
+        reg_penalty=float(d["reg_penalty"]), j_reg=float(d["j_reg"]),
+        return_status=str(d.get("status", "")))
 
 
 def reference(cap):
@@ -195,7 +214,7 @@ def run(windows, caps, force, sides=SIDES, tags=tuple(TAGS), verbose=False,
                             pk_warm=ref.p_k, soc_window_mj=ctx["soc"],
                             ers_abs_cap_kw=ctx["ers"], q_d=ctx["q_d"], polish=True,
                             max_iter=mc.MAX_ITER, verbose=verbose, envelope=spec,
-                            warm=warm, **ctx["tables"])
+                            warm=warm, ipopt_options=ACCEPTABLE, **ctx["tables"])
                     except RuntimeError as e:      # recorded, not retried
                         wall = time.perf_counter() - t0
                         np.savez(f, failed=True, wall_s=wall, msg=str(e)[:500], **meta)
@@ -213,13 +232,13 @@ def run(windows, caps, force, sides=SIDES, tags=tuple(TAGS), verbose=False,
                              iters=r.iters, success=r.success, phi=r.phi_exact_ms,
                              dual=r.budget_dual, deploy=r.deploy_mj,
                              harvest=r.harvest_mj, shadow=r.recharge_shadow_s_per_mj,
-                             **meta)
+                             status=r.return_status, **meta)
                     phi_ref = float(np.max(ref.v[win.nodes]))
                     print(f"   W{wi} {side} {cap:g} MJ {tag} (dT {d_t*1e3:.1f} ms, warm "
                           f"{warm_tag or 'ref'}): phi {r.phi_exact_ms*MS_TO_KMH:.1f} "
                           f"km/h (ref {phi_ref*MS_TO_KMH:.1f}), slack "
                           f"{spec.j_budget - r.j_reg:+.1e} s, dual {r.budget_dual:.2f}, "
-                          f"iters {r.iters}, {'ok' if r.success else 'NOT CONVERGED'} "
+                          f"iters {r.iters}, {r.return_status} "
                           f"({wall/60:.1f} min)", flush=True)
 
 
@@ -240,7 +259,8 @@ def report(windows, caps):
         print(f"--- {cap:g} MJ: reference {ref.lap_time_s:.3f} s ({start}); sigma "
               f"{sig*1e3:.1f} ms -> dT 1 sigma {sig*1e3:.1f}, 2 sigma {2*sig*1e3:.1f} ms")
         print(f"   {'W':>3} {'side':>4} {'tag':>3} {'phi km/h':>9} {'d ref':>7} "
-              f"{'slack s':>9} {'dual':>7} {'iters':>6} {'min':>5}  status")
+              f"{'slack s':>9} {'dual':>7} {'iters':>6} {'min':>5}  status "
+              f"(ok = strict tol, acc = pre-registered acceptable)")
         for wi in windows:
             for side in SIDES:
                 d0 = next((res[(wi, cap, side, t)] for t in TAGS
@@ -275,7 +295,7 @@ def report(windows, caps):
                     print(f"   W{wi:>2} {side:>4} {tag:>3} {float(d['phi'])*MS_TO_KMH:9.1f} "
                           f"{dphi:+7.1f} {slack:+9.1e} {float(d['dual']):7.2f} "
                           f"{int(d['iters']):6d} {d['wall_s']/60:5.1f}  "
-                          f"{'ok' if d['success'] else 'NOT CONVERGED'}")
+                          f"{STATUS_SHORT.get(str(d.get('status', '')), 'ok' if d['success'] else 'NOT CONVERGED') if d['success'] else 'NOT CONVERGED'}")
     print(f"C1 every solve run and converged: {ok(c1)}")
     print(f"C2 every budget satisfied (J_reg <= budget + {TOL_BUDGET_S:g} s): {ok(c2)}")
     print(f"C3 every solve at least as extreme as the reference (LSE bias "

@@ -249,6 +249,7 @@ W_ALL = np.arange(N_INT)              # whole loop = one straight, apex to apex,
 DT_A, DT_B = 0.10, 0.20               # s; two budgets for monotonicity + dual check
 BRACKET_MS = 0.5                      # m/s; min shift either side of the reference peak
 TOL_BUDGET = 1e-5                     # s; budget satisfaction at convergence
+TOL_ACC_PHI = 0.03                    # m/s (~0.1 km/h); acceptable vs strict peak
 DT_MID, DT_FD = 0.15, 0.01            # s; centred-difference point and half-step
 DUAL_FD_REL = 0.05                    # min-side dual vs centred FD; sandbox: 1.7 % on
                                       # both force models (FD truncation + LSE bias)
@@ -329,6 +330,25 @@ def test_envelope_brackets_reference(bind, env):
 def test_envelope_monotone_in_budget(env):
     assert env[("max", DT_B)].phi_exact_ms > env[("max", DT_A)].phi_exact_ms
     assert env[("min", DT_B)].phi_exact_ms < env[("min", DT_A)].phi_exact_ms
+
+
+def test_return_status_recorded(bind):
+    assert bind.return_status == "Solve_Succeeded"
+
+
+def test_ipopt_options_acceptable_termination(bind, env):
+    # ipopt_options reaches IPOPT: with an unreachable strict tol, the pre-registered
+    # style of acceptable criteria must stop the envelope solve at
+    # Solved_To_Acceptable_Level -- feasible, within budget, and on the strict solve's
+    # peak (the criteria only end a converged crawl, they do not move the answer).
+    acc = dict(tol=1e-30, acceptable_tol=1e-4, acceptable_dual_inf_tol=1e-4,
+               acceptable_constr_viol_tol=1e-8, acceptable_compl_inf_tol=1e-6,
+               acceptable_obj_change_tol=1e-7, acceptable_iter=15)
+    r = _env(bind, "max", DT_A, ipopt_options=acc)
+    assert r.success and r.return_status == "Solved_To_Acceptable_Level"
+    assert r.j_reg <= bind.j_reg + DT_A + TOL_BUDGET
+    assert r.phi_exact_ms == pytest.approx(env[("max", DT_A)].phi_exact_ms,
+                                           abs=TOL_ACC_PHI)
 
 
 def test_budget_dual_matches_local_slope(env):

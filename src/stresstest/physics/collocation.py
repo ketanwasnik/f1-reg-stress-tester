@@ -147,6 +147,10 @@ class CollocationResult:
     budget_dual: float = float("nan")     # envelope only: |d phi*/d delta_T|,
                                           # (m/s)/s; NaN outside envelope mode
     envelope_sense: str | None = None     # "max" / "min" / None (min-time)
+    return_status: str = ""               # IPOPT return_status of the final stage
+                                          # ("Solve_Succeeded", or
+                                          # "Solved_To_Acceptable_Level" when the
+                                          # caller passes acceptable criteria)
 
 
 @dataclass(frozen=True)
@@ -224,7 +228,7 @@ def solve_collocation(
     eta_dt=0.95, eff_corr=0.97, c_rr=C_RR_DEFAULT, g=G_STD, gamma=0.0,
     v_floor=5.0, eps_coef=0.3, polish=True, polish_ratio=10.0,
     fixed_pk=None, max_iter=3000, tol=1e-7, verbose=False,
-    envelope=None, warm=None,
+    envelope=None, warm=None, ipopt_options=None,
 ):
     """Solve the Gate-1 optimal-lap OCP. s, kappa, theta: node arrays (SI, theta
     rad), s[0]=0, uniform, NON-wrapped (node N at s=L). v_warm, pk_warm: three-pass
@@ -242,7 +246,10 @@ def solve_collocation(
     envelope (optional EnvelopeSpec): hazard-envelope solve (module docstring).
     Requires warm (a CollocationResult of the reference lap on the SAME mesh, with
     p_km/f_xm), the free-deploy leg, and envelope.eps == the reference eps_final.
-    Single stage, no polish. warm may also be passed without envelope to start a
+    Single stage, no polish. ipopt_options (dict, default None) is merged into the
+    IPOPT options of every stage -- e.g. the envelope driver's pre-registered
+    'acceptable' termination criteria; None leaves the solve bit-identical.
+    warm may also be passed without envelope to start a
     min-time solve from a full previous solution.
     """
     if envelope is not None:
@@ -489,10 +496,11 @@ def solve_collocation(
             if eps > 0:
                 Jtot = J + eps * _reg()
         opti.minimize(Jtot)
-        opti.solver("ipopt", {"print_time": False},
-                    {"print_level": 5 if verbose else 0, "max_iter": max_iter,
-                     "tol": tol, "mu_strategy": "adaptive",
-                     "mumps_mem_percent": 200})
+        ip = {"print_level": 5 if verbose else 0, "max_iter": max_iter,
+              "tol": tol, "mu_strategy": "adaptive", "mumps_mem_percent": 200}
+        if ipopt_options:
+            ip.update(ipopt_options)
+        opti.solver("ipopt", {"print_time": False}, ip)
         try:
             return opti.solve()
         except RuntimeError:
@@ -534,7 +542,8 @@ def solve_collocation(
             f_xm=np.atleast_1d(sol.value(Fxm)).ravel(),
             eps_final=eps_f, shadow=sh, budget_dual=bd,
             iters=int(st.get("iter_count", -1)),
-            success=bool(st.get("success", False)))
+            success=bool(st.get("success", False)),
+            return_status=str(st.get("return_status", "")))
 
     if envelope is not None:
         # single stage at the reference's final eps, warm-started at the reference
@@ -590,7 +599,8 @@ def solve_collocation(
         p_km=pkmS, f_xm=data["f_xm"], reg_penalty=reg_val,
         j_reg=float(tS[-1]) + data["eps_final"] * reg_val,
         phi_exact_ms=phi_exact, budget_dual=data["budget_dual"],
-        envelope_sense=None if envelope is None else envelope.sense)
+        envelope_sense=None if envelope is None else envelope.sense,
+        return_status=data["return_status"])
 
 
 def _softplus(x, beta=1.5):
