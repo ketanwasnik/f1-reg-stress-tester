@@ -78,7 +78,12 @@ import mesh_convergence as mc  # noqa: E402
 import noise_floor as nf  # noqa: E402
 
 DS = 6.0                                    # m; envelope mesh (= noise-floor mesh)
-TAGS = {"d1": (1.0, None), "d2": (2.0, None), "c2": (2.0, "d1")}  # n_sigma, warm tag
+# tag: (n_sigma, warm tag, sigma basis). "own" = this cap's sigma; "common" = the
+# smallest sigma over the caps, the same dT for every cap (D-A decision 9: like-for-
+# like cap comparison). d4 = the 4-sigma sensitivity (D-A 2a; decision 8b).
+TAGS = {"d1": (1.0, None, "own"), "d2": (2.0, None, "own"), "c2": (2.0, "d1", "own"),
+        "x2": (2.0, None, "common"), "d4": (4.0, None, "own")}
+DEFAULT_TAGS = ("d1", "d2", "c2")
 SIDES = ("max", "min")
 PILOT_WINDOW = 8                            # contains the 5e non-uniqueness site
 GAP_RULE_KMH = 1.0                          # decision rule (reference uniqueness
@@ -94,6 +99,13 @@ ACCEPTABLE = dict(                          # D-A decision 7, pre-registered:
     acceptable_iter=15)                     #   all held for 15 consecutive iters
 STATUS_SHORT = {"Solve_Succeeded": "ok", "Solved_To_Acceptable_Level": "acc"}
 LIFT_BAND_KMH = {8.5: (5.0, 25.0), 4.0: (2.0, 15.0)}   # A2
+# Common-dT pass (D-A decision 9), registered before it:
+#   X1 every x2 solve converges; C2 and C3 hold
+#   X2 the windows where the 4 MJ spread >= the 8.5 MJ spread at the common dT are
+#      exactly {W8, W10, W14} (W13 may join: power-law estimate 9.8 vs 9.5 km/h)
+#   X3 each 8.5 MJ x2 spread is within +-25 % of the power law through its d1 and d2
+#      spreads, s(dT) = s1 (dT / dT1)^p, p = ln(s2/s1)/ln(2)
+X2_SET, X2_MAYBE, X3_REL = (8, 10, 14), (13,), 0.25
 # Full run (D-A decision 5 applied: d1 + d2 in every window), registered before it:
 #   F1 every solve converges (ok or acc); F2 C2 and C3 hold in every window
 #   F3 at each cap the largest 2-sigma spread (phi_max - phi_min) is in W8, W10 or W14
@@ -177,6 +189,7 @@ def run(windows, caps, force, sides=SIDES, tags=tuple(TAGS), verbose=False,
         raise ValueError("window mesh and solve mesh differ")
     OUT.mkdir(parents=True, exist_ok=True)
     refs = {}
+    sig_common = min(nf.lap_sigma(c)[0] for c in caps)
     for cap in caps:
         ref, start = reference(cap)
         if not np.allclose(ref.s, s_c):
@@ -194,7 +207,11 @@ def run(windows, caps, force, sides=SIDES, tags=tuple(TAGS), verbose=False,
             ref, start, sig = refs[cap]
             for side in sides:
                 for tag in tags:
-                    n_sig, warm_tag = TAGS[tag]
+                    n_sig, warm_tag, basis = TAGS[tag]
+                    if basis == "common" and np.isclose(sig, sig_common):
+                        print(f"   W{wi} {side} {cap:g} MJ {tag}: same dT as d2 for this "
+                              f"cap -- d2 is used", flush=True)
+                        continue
                     f = _fname(wi, side, cap, tag, diag)
                     if f.exists() and not (force or diag):
                         continue
@@ -210,11 +227,12 @@ def run(windows, caps, force, sides=SIDES, tags=tuple(TAGS), verbose=False,
                                   f"({warm_tag} missing or failed)", flush=True)
                             continue
                         warm = result_from_npz(dw)
-                    d_t = n_sig * sig
+                    d_t = n_sig * (sig if basis == "own" else sig_common)
                     spec = co.EnvelopeSpec(nodes=np.asarray(win.nodes, int), sense=side,
                                            j_budget=ref.j_reg + d_t, eps=ref.eps_final)
                     meta = dict(window=wi, sense=side, recharge_cap=cap, tag=tag,
-                                n_sigma=n_sig, sigma=sig, delta_t=d_t,
+                                n_sigma=n_sig, sigma=sig, delta_t=d_t, basis=basis,
+                                sigma_common=sig_common,
                                 budget=spec.j_budget, ref_start=start,
                                 ref_lap=ref.lap_time_s, ref_jreg=ref.j_reg,
                                 warm_tag=warm_tag or "ref",
@@ -308,7 +326,8 @@ def report(windows, caps):
                     dphi = (float(d["phi"]) - phi_ref) * MS_TO_KMH
                     c1 &= bool(d["success"])
                     c2 &= slack >= -TOL_BUDGET_S
-                    a1 &= slack <= TOL_BUDGET_S
+                    if wi == PILOT_WINDOW:
+                        a1 &= slack <= TOL_BUDGET_S
                     if side == "max":
                         c3 &= float(d["phi"]) >= phi_ref - LSE_BIAS_MS
                     else:
@@ -394,7 +413,74 @@ def report(windows, caps):
             print(f"F5 4 MJ spread >= 8.5 MJ spread in {n5} of {list(F5_SET)} (need >= "
                   f"{F5_MIN_COUNT}): {pred(n5 >= F5_MIN_COUNT)}")
         make_summary_figure(windows, caps, spread)
+    if any(res.get((w, c, sd, "x2")) is not None for w in windows for c in caps
+           for sd in SIDES):
+        common_dt_section(windows, caps, res, phi)
     make_figures(windows, caps, refs, res)
+
+
+def common_dt_section(windows, caps, res, phi):
+    """D-A decision 9: both caps at the same dT (2 sigma of the smallest-sigma cap).
+    For that cap x2 IS d2 (not re-solved)."""
+    sig = {c: nf.lap_sigma(c)[0] for c in caps}
+    s_min = min(sig.values())
+    tag_of = {c: ("d2" if np.isclose(sig[c], s_min) else "x2") for c in caps}
+    print(f"--- common dT = {2*s_min*1e3:.1f} ms for every cap: spread phi_max - phi_min "
+          f"[km/h] (tags {tag_of}) ---")
+    sp, est = {}, {}
+    for wi in windows:
+        for c in caps:
+            t = tag_of[c]
+            sp[(wi, c)] = phi(wi, c, "max", t) - phi(wi, c, "min", t)
+            s1 = phi(wi, c, "max", "d1") - phi(wi, c, "min", "d1")
+            s2 = phi(wi, c, "max", "d2") - phi(wi, c, "min", "d2")
+            pw = np.log(s2 / s1) / np.log(2.0)
+            est[(wi, c)] = s1 * (2 * s_min / sig[c]) ** pw
+    print("   W  " + "  ".join(f"{c:>7g} MJ" for c in caps) + "   8.5 MJ power-law est.")
+    for wi in windows:
+        print(f"  {wi:2d}  " + "  ".join(f"{sp[(wi, c)]:10.1f}" for c in caps)
+              + (f"   {est[(wi, 8.5)]:10.1f}" if 8.5 in caps else ""))
+    xs = [d for d in (res.get((w, c, sd, "x2")) for w in windows for c in caps
+                      for sd in SIDES) if d is not None]
+    x1 = all((not d["failed"]) and d["success"] and
+             float(d["budget"]) - float(d["j_reg"]) >= -TOL_BUDGET_S for d in xs)
+    print(f"X1 {len(xs)} x2 solves converged and within budget: {pred(x1)}")
+    if 8.5 in caps and 4.0 in caps:
+        got = sorted(w for w in windows if sp[(w, 4.0)] >= sp[(w, 8.5)])
+        core = sorted(set(got) - set(X2_MAYBE))
+        print(f"X2 windows with 4 MJ >= 8.5 MJ: {got} (registered {list(X2_SET)}, "
+              f"{list(X2_MAYBE)} optional): {pred(core == sorted(X2_SET))}")
+        off = [w for w in windows
+               if abs(sp[(w, 8.5)] / est[(w, 8.5)] - 1.0) > X3_REL]
+        print(f"X3 8.5 MJ spread within +-{X3_REL:.0%} of the power-law estimate; "
+              f"outside: {off}: {pred(not off)}")
+    make_common_figure(windows, caps, sp, 2 * s_min)
+
+
+def make_common_figure(windows, caps, sp, d_t):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(11, 4.4))
+    wdt = 0.8 / len(caps)
+    x = np.arange(len(windows))
+    for k, cap in enumerate(caps):
+        ax.bar(x + (k - (len(caps) - 1) / 2) * wdt, [sp[(w, cap)] for w in windows],
+               wdt, label=f"{cap:g} MJ")
+    ax.set_xticks(x)
+    ax.set_xticklabels([f"W{w}" for w in windows])
+    ax.set_xlabel("hazard window")
+    ax.set_ylabel(r"$\varphi_{max} - \varphi_{min}$ [km/h]")
+    ax.set_title(f"Output A ({mc.VERSION}, T2, Suzuka Q) at a COMMON budget "
+                 f"$\\delta T$ = {d_t*1e3:.1f} ms: recharge-cap comparison")
+    ax.grid(alpha=0.3, axis="y")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    f = HERE / "envelope_common_dt_engineering.png"
+    fig.savefig(f, dpi=130)
+    plt.close(fig)
+    print(f"figure: {f.name} in scripts/")
 
 
 def make_summary_figure(windows, caps, spread):
@@ -458,11 +544,11 @@ def make_figures(windows, caps, refs, res):
             for side in SIDES:
                 c = colours[side]
                 pts = []
-                for tag, (n_sig, _) in TAGS.items():
+                for tag in TAGS:
                     d = res.get((wi, cap, side, tag))
                     if d is None or d["failed"] or not d["success"]:
                         continue
-                    x, y = n_sig * sig * 1e3, float(d["phi"]) * MS_TO_KMH
+                    x, y = float(d["delta_t"]) * 1e3, float(d["phi"]) * MS_TO_KMH
                     mk = "s" if tag == "c2" else "o"
                     ax.plot(x, y, mk, color=c, mfc="none" if tag == "c2" else c,
                             label=f"{side} {tag}")
@@ -472,7 +558,7 @@ def make_figures(windows, caps, refs, res):
                     ax.plot([x - dx, x + dx], [y - slope * dx, y + slope * dx], "-",
                             color=c, lw=0.8, alpha=0.7)
                     pts.append((x, y, tag))
-                    if tag != "d1":
+                    if tag in ("d2", "c2"):
                         bx.plot(s_w, np.asarray(d["v"])[nodes] * MS_TO_KMH,
                                 "-" if tag == "d2" else "--", color=c, lw=1.0,
                                 label=f"{side} 2$\\sigma$ {tag}")
@@ -521,7 +607,7 @@ def main():
     ap.add_argument("--force", action="store_true", help="redo existing results")
     ap.add_argument("--caps", type=float, nargs="+", help="subset of the caps")
     ap.add_argument("--sides", nargs="+", choices=SIDES, default=list(SIDES))
-    ap.add_argument("--tags", nargs="+", choices=tuple(TAGS), default=list(TAGS))
+    ap.add_argument("--tags", nargs="+", choices=tuple(TAGS), default=list(DEFAULT_TAGS))
     ap.add_argument("--verbose", action="store_true", help="full IPOPT log")
     ap.add_argument("--diag", action="store_true",
                     help="diagnostic re-solve into *_diag.npz (originals untouched)")
