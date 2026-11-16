@@ -172,8 +172,10 @@ def _load(w, side, cap, tag):
     return {k: (v.item() if np.ndim(v) == 0 else v) for k, v in d.items()}
 
 
-def run(windows, caps, force, sides=SIDES, tags=tuple(TAGS), verbose=False,
-        diag=False):
+def run(windows, caps, force, sides=SIDES, tags=DEFAULT_TAGS, verbose=False,
+        diag=False, sweep_caps=None):
+    """sweep_caps: every cap of the rulebook sweep. The common-dT basis is the
+    smallest sigma over THESE, not over the caps selected for this run (--caps)."""
     from stresstest.physics import collocation as co
     from collocate_gate1 import collo_world
     from hazard_windows_suzuka import build_windows
@@ -189,7 +191,7 @@ def run(windows, caps, force, sides=SIDES, tags=tuple(TAGS), verbose=False,
         raise ValueError("window mesh and solve mesh differ")
     OUT.mkdir(parents=True, exist_ok=True)
     refs = {}
-    sig_common = min(nf.lap_sigma(c)[0] for c in caps)
+    sig_common = min(nf.lap_sigma(c)[0] for c in (sweep_caps or caps))
     for cap in caps:
         ref, start = reference(cap)
         if not np.allclose(ref.s, s_c):
@@ -275,9 +277,9 @@ def run(windows, caps, force, sides=SIDES, tags=tuple(TAGS), verbose=False,
 
 
 def required_tags(wi):
-    """Solves the protocol requires in a window: all tags in the pilot window; d1 and
+    """Solves the protocol requires in a window: d1, d2, c2 in the pilot window; d1 and
     d2 elsewhere (D-A decision 5: the pilot rule did not trip)."""
-    return tuple(TAGS) if wi == PILOT_WINDOW else ("d1", "d2")
+    return DEFAULT_TAGS if wi == PILOT_WINDOW else ("d1", "d2")
 
 
 def report(windows, caps):
@@ -621,13 +623,14 @@ def main():
         if rc not in LIFT_BAND_KMH:
             ap.error(f"no pre-registered A2 band for cap {rc:g} MJ")
     print(f"[{mc.VERSION}] laps: {mc.OUT}\n        envelope: {OUT}  caps {caps} MJ")
+    sweep_caps = tuple(caps)
     if a.caps:
         bad = [c for c in a.caps if c not in caps]
         if bad:
             ap.error(f"caps {bad} not in the rulebook sweep {caps}")
         caps = tuple(a.caps)
     if a.mode == "run":
-        run(a.windows, caps, a.force, a.sides, a.tags, a.verbose, a.diag)
+        run(a.windows, caps, a.force, a.sides, a.tags, a.verbose, a.diag, sweep_caps)
     else:
         report(a.windows, caps)
 
