@@ -61,9 +61,27 @@ Two modes:
            the local slope, envelope theorem) and Figure B (engineering: v(s) through
            each window, reference vs 2-sigma max / min) into scripts/.
 
+4-sigma sensitivity (D-A 2a, decision 8b; tag d4, dT = 4 sigma of the cap's own noise
+floor, warm-started from the reference like d1 / d2). The d2 lap satisfies the 4-sigma
+budget, so it is a legal inner bound at 4 sigma: the reported 4-sigma value is the more
+extreme of d4 and the 2-sigma result (option b). A d4 less extreme than d2 by more than
+G2_TOL_KMH is a local optimum, recorded. Registered before the run:
+  G1  (correctness) every d4 solve run and converged (ok or acc), within budget, at
+      least as extreme as the reference (C1-C3 restricted to d4)
+  G2  d4 at least as extreme as d2 - 0.1 km/h in >= 58 of the 60 solves
+  G3  each 4-sigma spread within +-25 % of s2^2 / s1 (the power law through the
+      window's own 1- and 2-sigma spreads, extrapolated to 4 sigma)
+  G4  8.5 MJ, W8 / W10 / W14: max-side lift over the reference < 10 km/h
+  G5  W13 both caps, and W12 at 8.5 MJ: max-side budget not binding at 4 sigma, and
+      the W13 max-side peak equal to its 2-sigma value (157.9 km/h) within 0.1 km/h
+  G6  8.5 MJ, W8 / W10 / W14: min-side drop >= max-side lift
+
 Run (pilot):
   .venv\\Scripts\\python -u scripts\\envelope_run.py run --windows 8 > data\\envelope_pilot_run.txt 2>&1
   .venv\\Scripts\\python scripts\\envelope_run.py report --windows 8 > data\\envelope_pilot_report.txt 2>&1
+Run (4 sigma, longest window first):
+  .venv\\Scripts\\python -u scripts\\envelope_run.py run --windows 10 14 8 5 7 11 1 3 2 9 0 4 6 13 12 --tags d4 > data\\envelope_d4_run.txt 2>&1
+  .venv\\Scripts\\python scripts\\envelope_run.py report --windows 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 > data\\envelope_d4_report.txt 2>&1
 """
 import argparse
 import sys
@@ -114,6 +132,14 @@ X2_SET, X2_MAYBE, X3_REL = (8, 10, 14), (13,), 0.25
 N_WINDOWS = 15
 F3_LONG, F4_SHORT, F5_SET = (8, 10, 14), (0, 4, 6, 9, 12, 13), (5, 7, 10, 14)
 F4_MAX_KMH, F5_MIN_COUNT = 5.0, 3
+# 4-sigma pass (see the module docstring, G1-G6), registered before it
+G2_TOL_KMH, G2_MIN_COUNT = 0.1, 58
+G3_REL = 0.25
+G4_SET, G4_MAX_LIFT_KMH = (8, 10, 14), 10.0
+G5_SLACK = ((13, 4.0), (13, 8.5), (12, 8.5))   # (window, cap): max side non-binding
+G5_PEAK_W, G5_PEAK_KMH, G5_PEAK_TOL_KMH = 13, 157.9, 0.1
+G6_SET = (8, 10, 14)
+BASE_TAGS = ("d1", "d2", "c2")              # the tags F1 / F2 were registered on
 MS_TO_KMH = 3.6
 OUT_ROOT = HERE.parent / "data" / "envelope"
 OUT = OUT_ROOT / "R26"                      # set in main() per version / force model
@@ -286,6 +312,7 @@ def report(windows, caps):
     print(f"=== envelope ({mc.VERSION}, ds {DS:g} m, windows {windows}) ===")
     res, refs = {}, {}
     c1 = c2 = c3 = True
+    b1 = b2 = b3 = True                     # C1-C3 over BASE_TAGS only (F1 / F2 scope)
     a1 = True
     for cap in caps:
         ref, start = reference(cap)
@@ -307,33 +334,38 @@ def report(windows, caps):
                            if res[(wi, cap, side, t)] is not None), None)
                 if d0 is None:
                     print(f"   W{wi:>2} {side:>4}  -- not run --")
-                    c1 = False
+                    c1 = b1 = False
                     continue
                 nodes = np.asarray(d0["nodes"], int)
                 phi_ref = float(np.max(ref.v[nodes]))
                 print(f"   W{wi:>2} {side:>4} ref {phi_ref*MS_TO_KMH:9.1f}")
                 for tag in TAGS:
                     d = res[(wi, cap, side, tag)]
+                    base = tag in BASE_TAGS
                     if d is None:
                         if tag in required_tags(wi):
                             print(f"   W{wi:>2} {side:>4} {tag:>3}  -- not run --")
-                            c1 = False
+                            c1 = b1 = False
                         continue
                     if d["failed"]:
                         print(f"   W{wi:>2} {side:>4} {tag:>3}  FAILED "
                               f"({d['wall_s']/60:.1f} min)")
                         c1 = False
+                        b1 = b1 and not base
                         continue
                     slack = float(d["budget"]) - float(d["j_reg"])
                     dphi = (float(d["phi"]) - phi_ref) * MS_TO_KMH
-                    c1 &= bool(d["success"])
-                    c2 &= slack >= -TOL_BUDGET_S
-                    if wi == PILOT_WINDOW:
-                        a1 &= slack <= TOL_BUDGET_S
+                    k1 = bool(d["success"])
+                    k2 = slack >= -TOL_BUDGET_S
                     if side == "max":
-                        c3 &= float(d["phi"]) >= phi_ref - LSE_BIAS_MS
+                        k3 = float(d["phi"]) >= phi_ref - LSE_BIAS_MS
                     else:
-                        c3 &= float(d["phi"]) <= phi_ref + LSE_BIAS_MS
+                        k3 = float(d["phi"]) <= phi_ref + LSE_BIAS_MS
+                    c1, c2, c3 = c1 and k1, c2 and k2, c3 and k3
+                    if base:
+                        b1, b2, b3 = b1 and k1, b2 and k2, b3 and k3
+                    if wi == PILOT_WINDOW and tag in DEFAULT_TAGS:
+                        a1 &= slack <= TOL_BUDGET_S
                     print(f"   W{wi:>2} {side:>4} {tag:>3} {float(d['phi'])*MS_TO_KMH:9.1f} "
                           f"{dphi:+7.1f} {slack:+9.1e} {float(d['dual']):7.2f} "
                           f"{int(d['iters']):6d} {d['wall_s']/60:5.1f}  "
@@ -401,8 +433,8 @@ def report(windows, caps):
         print("   W  " + "  ".join(f"{c:>7g} MJ" for c in caps))
         for wi in windows:
             print(f"  {wi:2d}  " + "  ".join(f"{spread[(wi, c)]:10.1f}" for c in caps))
-        print(f"F1 every solve converged (ok or acc): {pred(c1)}")
-        print(f"F2 C2 and C3 in every window: {pred(c2 and c3)}")
+        print(f"F1 every solve converged (ok or acc; tags {list(BASE_TAGS)}): {pred(b1)}")
+        print(f"F2 C2 and C3 in every window (tags {list(BASE_TAGS)}): {pred(b2 and b3)}")
         for cap in caps:
             top = max(windows, key=lambda w: np.nan_to_num(spread[(w, cap)], nan=-1.0))
             print(f"F3 [{cap:g}] largest spread in W{top} ({spread[(top, cap)]:.1f} km/h; "
@@ -418,7 +450,135 @@ def report(windows, caps):
     if any(res.get((w, c, sd, "x2")) is not None for w in windows for c in caps
            for sd in SIDES):
         common_dt_section(windows, caps, res, phi)
+    if any(res.get((w, c, sd, "d4")) is not None for w in windows for c in caps
+           for sd in SIDES):
+        sigma4_section(windows, caps, refs, res, phi)
     make_figures(windows, caps, refs, res)
+
+
+def sigma4_section(windows, caps, refs, res, phi):
+    """D-A 2a / decision 8b: the 4-sigma sensitivity, option (b): the 4-sigma value is
+    the more extreme of d4 and the 2-sigma result (d2, or c2 where it exists), since
+    the 2-sigma lap is feasible under the larger budget."""
+    print("--- 4 sigma (tag d4, own sigma; option b: 4-sigma value = more extreme of d4 "
+          "and the 2-sigma result) ---")
+    g1, n_req, n_nest, local = True, 0, 0, []
+    ext, sp, est, lift, drop, slack_d4 = {}, {}, {}, {}, {}, {}
+    for cap in caps:
+        ref = refs[cap][0]
+        for wi in windows:
+            for side in SIDES:
+                n_req += 1
+                d = res.get((wi, cap, side, "d4"))
+                if d is None or d["failed"] or not d["success"]:
+                    g1 = False
+                    print(f"   W{wi:>2} {cap:g} MJ {side}: d4 "
+                          f"{'not run' if d is None else 'FAILED / not converged'}")
+                    ext[(wi, cap, side)] = np.nan
+                    continue
+                sl = float(d["budget"]) - float(d["j_reg"])
+                slack_d4[(wi, cap, side)] = sl
+                phi_ref = float(np.max(ref.v[np.asarray(d["nodes"], int)]))
+                p4 = float(d["phi"])
+                g1 &= sl >= -TOL_BUDGET_S
+                g1 &= (p4 >= phi_ref - LSE_BIAS_MS) if side == "max" else \
+                      (p4 <= phi_ref + LSE_BIAS_MS)
+                p4 *= MS_TO_KMH
+                pick = np.nanmax if side == "max" else np.nanmin
+                two = [phi(wi, cap, side, t) for t in ("d2", "c2")]
+                p2 = pick(two) if np.isfinite(two).any() else np.nan
+                sgn = 1.0 if side == "max" else -1.0
+                if np.isfinite(p2) and sgn * (p4 - p2) >= -G2_TOL_KMH:
+                    n_nest += 1
+                elif np.isfinite(p2):
+                    local.append((wi, cap, side, round(float(p4 - p2), 2)))
+                ext[(wi, cap, side)] = pick([p4, p2])
+        for wi in windows:
+            d0 = res.get((wi, cap, "max", "d4")) or res.get((wi, cap, "max", "d2"))
+            phi_ref = (float(np.max(ref.v[np.asarray(d0["nodes"], int)])) * MS_TO_KMH
+                       if d0 is not None else np.nan)
+            mx, mn = ext[(wi, cap, "max")], ext[(wi, cap, "min")]
+            sp[(wi, cap)] = mx - mn
+            lift[(wi, cap)], drop[(wi, cap)] = mx - phi_ref, phi_ref - mn
+            s1 = phi(wi, cap, "max", "d1") - phi(wi, cap, "min", "d1")
+            s2 = (np.nanmax([phi(wi, cap, "max", t) for t in ("d2", "c2")])
+                  - np.nanmin([phi(wi, cap, "min", t) for t in ("d2", "c2")]))
+            est[(wi, cap)] = (s2 * s2 / s1, s1, s2)
+    print("   W  " + "  ".join(f"{c:g} MJ: 1s / 2s / 4s  est  lift  drop"
+                               for c in caps))
+    for wi in windows:
+        row = []
+        for c in caps:
+            e, s1, s2 = est[(wi, c)]
+            row.append(f"{s1:5.1f} {s2:5.1f} {sp[(wi, c)]:5.1f} {e:5.1f} "
+                       f"{lift[(wi, c)]:+5.1f} {drop[(wi, c)]:5.1f}")
+        print(f"  {wi:2d}  " + "     ".join(row))
+    print(f"G1 every d4 solve run, converged, within budget, at least as extreme as the "
+          f"reference ({n_req} required): {ok(g1)}")
+    print(f"G2 d4 at least as extreme as the 2-sigma result - {G2_TOL_KMH:g} km/h in "
+          f"{n_nest} of {n_req} (need >= {G2_MIN_COUNT}); local optima {local}: "
+          f"{pred(n_nest >= G2_MIN_COUNT)}")
+    off = [(w, c, round(float(sp[(w, c)] / est[(w, c)][0] - 1.0), 2)) for c in caps
+           for w in windows
+           if not abs(sp[(w, c)] / est[(w, c)][0] - 1.0) <= G3_REL]
+    print(f"G3 4-sigma spread within +-{G3_REL:.0%} of s2^2/s1; outside (W, cap, rel): "
+          f"{off}: {pred(not off)}")
+    if 8.5 in caps:
+        g4 = [(w, round(float(lift[(w, 8.5)]), 1)) for w in G4_SET if w in windows]
+        print(f"G4 [8.5] max-side lift < {G4_MAX_LIFT_KMH:g} km/h on {list(G4_SET)}: "
+              f"{g4}: {pred(all(v < G4_MAX_LIFT_KMH for _, v in g4))}")
+        g6 = [(w, round(float(drop[(w, 8.5)]), 1), round(float(lift[(w, 8.5)]), 1)) for w in G6_SET
+              if w in windows]
+        print(f"G6 [8.5] min-side drop >= max-side lift on {list(G6_SET)} (W, drop, "
+              f"lift): {g6}: {pred(all(a >= b for _, a, b in g6))}")
+    g5s = [(w, c, slack_d4.get((w, c, "max"), np.nan)) for w, c in G5_SLACK
+           if w in windows and c in caps]
+    g5a = all(np.isfinite(s) and s > TOL_BUDGET_S for _, _, s in g5s)
+    pk = [(c, round(float(ext[(G5_PEAK_W, c, "max")]), 2)) for c in caps
+          if G5_PEAK_W in windows]
+    g5b = all(abs(v - G5_PEAK_KMH) <= G5_PEAK_TOL_KMH for _, v in pk)
+    print(f"G5 max side non-binding at 4 sigma (W, cap, slack s): "
+          f"{[(w, c, f'{s:.1e}') for w, c, s in g5s]}; W{G5_PEAK_W} peak "
+          f"{G5_PEAK_KMH:g} +- {G5_PEAK_TOL_KMH:g} km/h: {pk}: {pred(g5a and g5b)}")
+    make_sigma4_figure(windows, caps, sp, est)
+
+
+def make_sigma4_figure(windows, caps, sp, est):
+    """Validation + engineering of the 4-sigma pass: per window, the spread at 1, 2
+    and 4 sigma, and the registered power-law estimate with its G3 band."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, axs = plt.subplots(len(caps), 1, figsize=(11, 3.6 * len(caps)), squeeze=False)
+    x = np.arange(len(windows))
+    wdt = 0.27
+    for ax, cap in zip(axs[:, 0], caps):
+        s1 = [est[(w, cap)][1] for w in windows]
+        s2 = [est[(w, cap)][2] for w in windows]
+        s4 = [sp[(w, cap)] for w in windows]
+        e = np.array([est[(w, cap)][0] for w in windows])
+        ax.bar(x - wdt, s1, wdt, color="0.75", label=r"1$\sigma$")
+        ax.bar(x, s2, wdt, color="0.5", label=r"2$\sigma$")
+        ax.bar(x + wdt, s4, wdt, color="tab:red", label=r"4$\sigma$ (option b)")
+        ax.errorbar(x + wdt, e, yerr=G3_REL * e, fmt="k_", ms=10, capsize=3, lw=0.8,
+                    label=rf"G3: $s_2^2/s_1$ $\pm${G3_REL:.0%}")
+        top = np.nanmax(np.concatenate((e * (1 + G3_REL), s4)))
+        if np.isfinite(top):
+            ax.set_ylim(0.0, 1.22 * top)             # headroom for the legend
+        ax.set_xticks(x)
+        ax.set_xticklabels([f"W{w}" for w in windows])
+        ax.set_ylabel(r"$\varphi_{max} - \varphi_{min}$ [km/h]")
+        ax.set_title(f"{cap:g} MJ: peak-speed spread vs lap-time budget (own $\\sigma$)")
+        ax.grid(alpha=0.3, axis="y")
+        ax.legend(fontsize=7, ncol=4)
+    axs[-1, 0].set_xlabel("hazard window")
+    fig.suptitle(f"Output A ({mc.VERSION}, T2, Suzuka Q): 4-sigma sensitivity")
+    fig.tight_layout()
+    f = HERE / "envelope_4sigma_engineering.png"
+    fig.savefig(f, dpi=130)
+    plt.close(fig)
+    print(f"figure: {f.name} in scripts/")
 
 
 def common_dt_section(windows, caps, res, phi):
@@ -564,8 +724,8 @@ def make_figures(windows, caps, refs, res):
                         bx.plot(s_w, np.asarray(d["v"])[nodes] * MS_TO_KMH,
                                 "-" if tag == "d2" else "--", color=c, lw=1.0,
                                 label=f"{side} 2$\\sigma$ {tag}")
-                xs = [0.0] + [p[0] for p in pts if p[2] in ("d1", "d2")]
-                ys = [phi_ref] + [p[1] for p in pts if p[2] in ("d1", "d2")]
+                xs = [0.0] + [p[0] for p in pts if p[2] in ("d1", "d2", "d4")]
+                ys = [phi_ref] + [p[1] for p in pts if p[2] in ("d1", "d2", "d4")]
                 ax.plot(xs, ys, ":", color=c, lw=0.8)
             ax.set_xlabel("lap-time budget $\\delta T$ [ms]")
             ax.set_ylabel("peak speed over the window $\\varphi$ [km/h]")
