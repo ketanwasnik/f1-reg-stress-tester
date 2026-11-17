@@ -57,6 +57,26 @@ A-priori (registered before the cont run, Rule 13):
   Q4 D-C converged: |D-C_best(4) - D-C_best(6)| <= 74 ms, with D-C_best(4) in
      [1.85, 1.95] s
   If Q4 fails, the step is real mesh error -> ds 3 by continuation from ds 4 (next).
+Outcome (recorded): Q1 PASS; Q2, Q3, Q4 MISSED -- the cont laps reproduce base / pert at
+ds 4 to <= 1 ms, so the 93 ms step is discretisation error, not a worse optimum.
+
+ds 3 + three-mesh Richardson on D-C (locked as option b). The ds 6 / 4 / 3 laps share
+one structure (continuation chain), so D-C(h) = D-C* + C h^p is fitted to the step
+ratio (D-C6 - D-C4) / (D-C4 - D-C3) = (6^p - 4^p) / (4^p - 3^p), p searched in
+[0.2, 4]; a match on the search bound -> not identified. Identification also needs
+both steps > RICH_NOISE_S with one sign. RICH_NOISE_S = 5 ms is >= 5x the measured
+cont-vs-base agreement at ds 4 (0.7 / 0.9 ms); the K = 8 sigma is NOT the noise here
+(it measures random starts that hop between optima, which the chain excludes) and
+stays only in the tolerance. Verdict: converged iff the estimated residual at ds 3,
+|D-C3 - D-C*| = |C 3^p|, <= 2 hypot(sigma) = 74 ms. Not identified -> D-C3 reported
+with the p = 1 and p = 2 extrapolations of the last step as a band.
+A-priori (registered before the ds-3 run; from the +93 ms ds 6 -> 4 step and the
+switch-limited O(h) derivation above):
+  R1 (correctness) both ds-3 cont solves converge, comparable
+  R2 mesh shift T_cont(3) - T_best(4): 8.5 MJ in [-20, -5] ms, 4 MJ in [+15, +40] ms
+  R3 D-C step ds 4 -> 3 in [+25, +55] ms
+  R4 observed order p in [0.7, 1.4]  (p = 1.5 would already give |C 3^p| 72 ms < 74)
+  R5 NOT CONVERGED at ds 3 (|C 3^p| > 74 ms), D-C* in [2.05, 2.25] s
 
 Run:
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py run --ds 10 > data\\mesh_ds10.txt 2>&1
@@ -64,6 +84,7 @@ Run:
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py run --ds 4  > data\\mesh_ds4.txt 2>&1
   .venv\\Scripts\\python scripts\\mesh_convergence.py report
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py run --ds 4 --starts cont > data\\mesh_ds4_cont.txt 2>&1
+  .venv\\Scripts\\python -u scripts\\mesh_convergence.py run --ds 3 --starts cont > data\\mesh_ds3_cont.txt 2>&1
 """
 import argparse
 import time
@@ -96,10 +117,17 @@ DC_DRIFT_MAX_S = 0.15                   # P6: |dT_DC(4) - dT_DC(10)|
 REL_TOL = 1e-3                          # verdict: 0.1 % of the lap
 DC_TOL_S = 0.05                         # verdict: D-C step tolerance floor
 # D-C continuation (module docstring), registered before the cont run
-CONT_FROM = {4.0: 6.0}                  # cont at ds -> warm from best-of-K at this ds
+CONT_FROM = {4.0: 6.0, 3.0: 4.0}        # cont at ds -> warm from best-of-K at this ds
 Q2_SHIFT_MAX_S = 0.040                  # Q2 |T_cont(4) - T_best(6)| per cap
 Q3_BASIN_MIN_S = 0.030                  # Q3 4 MJ: min(base, pert)(4) - T_cont(4)
 Q4_DC_BAND_S = (1.85, 1.95)             # Q4 D-C_best(4)
+RICH_H = (6.0, 4.0, 3.0)                # Richardson meshes (one structure)
+RICH_NOISE_S = 0.005                    # identification: |step| > this, one sign
+P_SEARCH = (0.2, 4.0)
+R2_SHIFT_S = {8.5: (-0.020, -0.005), 4.0: (0.015, 0.040)}
+R3_STEP_S = (0.025, 0.055)
+R4_P = (0.7, 1.4)
+R5_DCSTAR_S = (2.05, 2.25)
 
 
 def results_dir(version):
@@ -425,53 +453,91 @@ def report(caps):
     make_figures(R, caps, sigma)
 
 
+def _cont_row(ds_f, rc):
+    """(cont lap dict, coarse best dict, coarse start, base/pert best lap) or None."""
+    d = _load(ds_f, rc, "cont")
+    if not _ok(d):
+        print(f"   ds {ds_f:g} {rc:g} MJ cont: "
+              f"{'not run' if d is None else 'FAILED / not comparable'}")
+        return None
+    bc, stc = load_best(OUT, CONT_FROM[ds_f], rc)
+    bp = [_load(ds_f, rc, st) for st in STARTS]
+    tbp = min((x["lap"] for x in bp if _ok(x)), default=np.nan)
+    vc = np.interp(d["s"], np.asarray(bc["s"]), np.asarray(bc["v"]))
+    dv = (np.asarray(d["v"]) - vc) * 3.6
+    shift = d["lap"] - float(bc["lap"])
+    print(f"   ds {ds_f:g} {rc:g} MJ: cont {d['lap']:.3f} s ({d['iters']} iters, "
+          f"{d.get('status', '')}) from ds {CONT_FROM[ds_f]:g} {stc} "
+          f"{float(bc['lap']):.3f} s -> mesh shift {shift*1e3:+.1f} ms; base/pert best "
+          f"{tbp:.3f} s (cont {(d['lap'] - tbp)*1e3:+.1f} ms); |v_cont - "
+          f"v_ds{CONT_FROM[ds_f]:g}| rms {np.sqrt(np.mean(dv**2)):.2f}, max "
+          f"{np.max(np.abs(dv)):.1f} km/h")
+    return d, bc, stc, tbp, shift
+
+
+def _dc_best(ds, rcA, rcB, show=True):
+    (a, sa), (b, sb) = load_best(OUT, ds, rcA), load_best(OUT, ds, rcB)
+    dc = float(b["lap"]) - float(a["lap"])
+    if show:
+        print(f"   D-C_best at ds {ds:g}: {dc:+.3f} s ({rcB:g} MJ {sb} "
+              f"{float(b['lap']):.3f} - {rcA:g} MJ {sa} {float(a['lap']):.3f})")
+    return dc
+
+
+def richardson3(dc, hs=RICH_H, noise=RICH_NOISE_S, p_range=P_SEARCH):
+    """Three-mesh Richardson for D-C(h) = D-C* + C h^p (h1 > h2 > h3). Returns a dict:
+    identified (bool), why, p, c, dc_star, resid (= D-C(h3) - D-C*)."""
+    h1, h2, h3 = hs
+    d1, d2 = dc[h2] - dc[h1], dc[h3] - dc[h2]
+    out = dict(identified=False, why="", p=np.nan, c=np.nan, dc_star=np.nan,
+               resid=np.nan, d1=d1, d2=d2)
+    if not (abs(d1) > noise and abs(d2) > noise):
+        out["why"] = f"a step is within the {noise*1e3:g} ms identification noise"
+        return out
+    if d1 * d2 <= 0:
+        out["why"] = "the steps change sign (not monotone)"
+        return out
+    ps = np.linspace(p_range[0], p_range[1], 3801)
+    f = (h1 ** ps - h2 ** ps) / (h2 ** ps - h3 ** ps)
+    i = int(np.argmin(np.abs(f - d1 / d2)))
+    if i in (0, len(ps) - 1):
+        out["why"] = f"step ratio {d1/d2:.2f} -> order on the search bound"
+        return out
+    p = float(ps[i])
+    c = d2 / (h3 ** p - h2 ** p)
+    out.update(identified=True, p=p, c=c, dc_star=dc[h3] - c * h3 ** p,
+               resid=c * h3 ** p)
+    return out
+
+
 def cont_section(caps):
-    """D-C continuation verdict and Q1-Q4 (module docstring)."""
+    """D-C continuation: ds-4 verdict and Q1-Q4; ds-3 Richardson and R1-R5 (module
+    docstring). Each check is scoped to the run it was registered on."""
     import noise_floor as nf
     nf.mc.OUT, nf.mc.VERSION = OUT, VERSION   # nf imports this file as a separate
     #                                           module object: point it at our folder
     rcA, rcB = caps[0], caps[1]
-    print("--- D-C continuation (structure held, mesh changed; D-C = best-of-all-starts) ---")
     sig = {rc: nf.lap_sigma(rc)[0] for rc in (rcA, rcB)}
     tol = 2.0 * np.hypot(sig[rcA], sig[rcB])
-    q1, q2, rows = True, True, {}
-    for ds_f, ds_c in CONT_FROM.items():
-        for rc in (rcA, rcB):
-            d = _load(ds_f, rc, "cont")
-            if not _ok(d):
-                q1 = False
-                print(f"   ds {ds_f:g} {rc:g} MJ cont: "
-                      f"{'not run' if d is None else 'FAILED / not comparable'}")
-                continue
-            bc, stc = load_best(OUT, ds_c, rc)
-            shift = d["lap"] - float(bc["lap"])
-            q2 &= abs(shift) <= Q2_SHIFT_MAX_S
-            bp = [_load(ds_f, rc, st) for st in STARTS]
-            tbp = min((x["lap"] for x in bp if _ok(x)), default=np.nan)
-            vc = np.interp(d["s"], np.asarray(bc["s"]), np.asarray(bc["v"]))
-            dv = (np.asarray(d["v"]) - vc) * 3.6
-            rows[(ds_f, rc)] = (d, tbp)
-            print(f"   ds {ds_f:g} {rc:g} MJ: cont {d['lap']:.3f} s ({d['iters']} iters, "
-                  f"{d.get('status', '')}) from ds {ds_c:g} {stc} {float(bc['lap']):.3f} s"
-                  f" -> mesh shift {shift*1e3:+.1f} ms; base/pert best {tbp:.3f} s "
-                  f"(cont {(d['lap'] - tbp)*1e3:+.1f} ms); |v_cont - v_ds{ds_c:g}| rms "
-                  f"{np.sqrt(np.mean(dv**2)):.2f}, max {np.max(np.abs(dv)):.1f} km/h")
+    print("--- D-C continuation, ds 6 -> 4 (structure held; D-C = best-of-all-starts) ---")
+    rows = {}
+    for rc in (rcA, rcB):
+        r = _cont_row(4.0, rc)
+        if r is not None:
+            rows[(4.0, rc)] = r
+    q1 = all((4.0, rc) in rows for rc in (rcA, rcB))
     print(f"Q1 both cont solves converged and comparable: {'PASS' if q1 else 'FAIL'}")
     if not q1:
         return
+    q2 = all(abs(rows[(4.0, rc)][4]) <= Q2_SHIFT_MAX_S for rc in (rcA, rcB))
     print(f"Q2 mesh shift |T_cont - T_best(coarse)| <= {Q2_SHIFT_MAX_S*1e3:.0f} ms "
           f"per cap: {'PASS' if q2 else 'PREDICTION MISSED (recorded)'}")
-    d4, t4bp = rows[(4.0, rcB)]
+    d4, _, _, t4bp, _ = rows[(4.0, rcB)]
     gap = t4bp - d4["lap"]
     print(f"Q3 {rcB:g} MJ cont beats base/pert at ds 4 by {gap*1e3:+.1f} ms (>= "
           f"{Q3_BASIN_MIN_S*1e3:.0f}): "
           f"{'PASS' if gap >= Q3_BASIN_MIN_S else 'PREDICTION MISSED (recorded)'}")
-    dc = {}
-    for ds in sorted({*CONT_FROM, *CONT_FROM.values()}, reverse=True):
-        (a, sa), (b, sb) = load_best(OUT, ds, rcA), load_best(OUT, ds, rcB)
-        dc[ds] = float(b["lap"]) - float(a["lap"])
-        print(f"   D-C_best at ds {ds:g}: {dc[ds]:+.3f} s ({rcB:g} MJ {sb} "
-              f"{float(b['lap']):.3f} - {rcA:g} MJ {sa} {float(a['lap']):.3f})")
+    dc = {ds: _dc_best(ds, rcA, rcB) for ds in (6.0, 4.0)}
     step = dc[4.0] - dc[6.0]
     conv = abs(step) <= tol
     lo, hi = Q4_DC_BAND_S
@@ -480,29 +546,74 @@ def cont_section(caps):
           f"{'CONVERGED at ds 4' if conv else 'NOT CONVERGED -> ds 3 by continuation'}")
     print(f"Q4 converged with D-C_best(4) {dc[4.0]:.3f} s in [{lo}, {hi}]: "
           f"{'PASS' if conv and lo <= dc[4.0] <= hi else 'PREDICTION MISSED (recorded)'}")
-    make_cont_figure(caps, rows, dc, tol)
+    rich = None
+    if any(_fname(3.0, rc, "cont").exists() for rc in (rcA, rcB)):
+        print("--- D-C continuation, ds 4 -> 3 + three-mesh Richardson (ds 6 / 4 / 3) ---")
+        for rc in (rcA, rcB):
+            r = _cont_row(3.0, rc)
+            if r is not None:
+                rows[(3.0, rc)] = r
+        r1 = all((3.0, rc) in rows for rc in (rcA, rcB))
+        print(f"R1 both ds-3 cont solves converged and comparable: "
+              f"{'PASS' if r1 else 'FAIL'}")
+        if r1:
+            sh = {rc: rows[(3.0, rc)][4] for rc in (rcA, rcB)}
+            r2 = all(R2_SHIFT_S[rc][0] <= sh[rc] <= R2_SHIFT_S[rc][1] for rc in sh)
+            print("R2 mesh shift ds 4 -> 3 in band: " + ", ".join(
+                f"{rc:g} MJ {sh[rc]*1e3:+.1f} ms in [{R2_SHIFT_S[rc][0]*1e3:+.0f}, "
+                f"{R2_SHIFT_S[rc][1]*1e3:+.0f}]" for rc in sh)
+                + f": {'PASS' if r2 else 'PREDICTION MISSED (recorded)'}")
+            dc[3.0] = _dc_best(3.0, rcA, rcB)
+            st3 = dc[3.0] - dc[4.0]
+            print(f"R3 D-C step ds 4 -> 3 {st3*1e3:+.1f} ms in [{R3_STEP_S[0]*1e3:+.0f}, "
+                  f"{R3_STEP_S[1]*1e3:+.0f}]: "
+                  f"{'PASS' if R3_STEP_S[0] <= st3 <= R3_STEP_S[1] else 'PREDICTION MISSED (recorded)'}")
+            rich = richardson3(dc)
+            if rich["identified"]:
+                p_ok = R4_P[0] <= rich["p"] <= R4_P[1]
+                print(f"   Richardson: steps {rich['d1']*1e3:+.1f} / {rich['d2']*1e3:+.1f} ms"
+                      f" -> p = {rich['p']:.2f}, D-C* = {rich['dc_star']:.3f} s, residual"
+                      f" at ds 3 = {rich['resid']*1e3:+.0f} ms")
+                print(f"R4 observed order p {rich['p']:.2f} in [{R4_P[0]}, {R4_P[1]}]: "
+                      f"{'PASS' if p_ok else 'PREDICTION MISSED (recorded)'}")
+                conv3 = abs(rich["resid"]) <= tol
+                print(f"VERDICT D-C (Richardson) |D-C3 - D-C*| {abs(rich['resid'])*1e3:.0f} ms"
+                      f" <= {tol*1e3:.0f} ms: "
+                      f"{'CONVERGED at ds 3' if conv3 else 'NOT CONVERGED at ds 3'}; report "
+                      f"D-C* = {rich['dc_star']:.3f} s (D-C3 = {dc[3.0]:.3f} s)")
+                r5 = (not conv3) and R5_DCSTAR_S[0] <= rich["dc_star"] <= R5_DCSTAR_S[1]
+                print(f"R5 NOT CONVERGED at ds 3 and D-C* in [{R5_DCSTAR_S[0]}, "
+                      f"{R5_DCSTAR_S[1]}] s: {'PASS' if r5 else 'PREDICTION MISSED (recorded)'}")
+            else:
+                d2 = rich["d2"]
+                band = [dc[3.0] - d2 * 3.0 ** q / (3.0 ** q - 4.0 ** q) for q in (1, 2)]
+                print(f"   Richardson NOT IDENTIFIED ({rich['why']}); D-C3 = "
+                      f"{dc[3.0]:.3f} s, last-step extrapolation p = 1 -> {band[0]:.3f} s,"
+                      f" p = 2 -> {band[1]:.3f} s")
+                print("R4 order identified: PREDICTION MISSED (recorded)")
+                print("VERDICT D-C (Richardson): NOT IDENTIFIED -- no residual estimate")
+                print("R5: PREDICTION MISSED (recorded) (needs an identified order)")
+    make_cont_figure(caps, rows, dc, tol, rich)
 
 
-def make_cont_figure(caps, rows, dc, tol):
-    """Validation: v_cont(ds 4) - v_best(ds 6) per cap (structure held?). Engineering:
-    D-C vs mesh, base-start series (5e) vs best-of-all-starts with the tolerance."""
+def make_cont_figure(caps, rows, dc, tol, rich=None):
+    """Validation: v_cont(ds) - v_best(coarser ds) per cap and mesh step (structure
+    held?). Engineering: D-C vs mesh, base-start series (5e), best-of-all-starts with
+    the tolerance, and the Richardson fit D-C* + C h^p when identified."""
     fig, (axv, axd) = plt.subplots(1, 2, figsize=(14, 4.6),
                                    gridspec_kw={"width_ratios": [2, 1]})
-    for rc in caps[:2]:
-        if (4.0, rc) not in rows:
-            continue
-        d = rows[(4.0, rc)][0]
-        bc, stc = load_best(OUT, CONT_FROM[4.0], rc)
+    for (ds_f, rc), (d, bc, stc, _, _) in sorted(rows.items(), reverse=True):
         vc = np.interp(d["s"], np.asarray(bc["s"]), np.asarray(bc["v"]))
         axv.plot(np.asarray(d["s"]) / 1e3, (np.asarray(d["v"]) - vc) * 3.6, lw=0.8,
-                 label=f"{rc:g} MJ: cont ds 4 - best ds 6 ({stc})")
+                 ls="-" if ds_f == 4.0 else "--",
+                 label=f"{rc:g} MJ: cont ds {ds_f:g} - best ds {CONT_FROM[ds_f]:g} ({stc})")
     axv.axhline(0.0, color="0.5", lw=0.8)
     axv.set_xlabel("arc length s [km]")
     axv.set_ylabel("dv [km/h]")
-    axv.set_title("Continuation (validation): speed change from ds 6 to ds 4, "
+    axv.set_title("Continuation (validation): speed change per mesh step, "
                   "structure held")
     axv.grid(alpha=0.3)
-    axv.legend(fontsize=8)
+    axv.legend(fontsize=7)
     rcA, rcB = caps[0], caps[1]
     xb, yb = [], []
     for ds in DS_LIST:
@@ -514,12 +625,19 @@ def make_cont_figure(caps, rows, dc, tol):
     xs = sorted(dc, reverse=True)
     axd.errorbar(xs, [dc[x] for x in xs], yerr=tol, fmt="s-", color="tab:purple",
                  capsize=4, label=f"best of all starts (+-{tol*1e3:.0f} ms tol)")
+    if rich is not None and rich["identified"]:
+        hh = np.linspace(0.0, 10.0, 200)
+        axd.plot(hh, rich["dc_star"] + rich["c"] * hh ** rich["p"], ":",
+                 color="tab:red", lw=1.0,
+                 label=f"Richardson p = {rich['p']:.2f}")
+        axd.plot([0.0], [rich["dc_star"]], "r*", ms=10,
+                 label=f"D-C* = {rich['dc_star']:.3f} s")
     axd.invert_xaxis()
     axd.set_xlabel("mesh spacing ds [m] (finer ->)")
     axd.set_ylabel(f"D-C: T({rcB:g} MJ) - T({rcA:g} MJ) [s]")
     axd.set_title("D-C vs mesh (engineering)")
     axd.grid(alpha=0.3)
-    axd.legend(fontsize=8)
+    axd.legend(fontsize=7)
     fig.suptitle(f"D-C mesh convergence by continuation ({VERSION}, T2, Suzuka Q)")
     fig.tight_layout()
     f = HERE / "mesh_dc_continuation.png"
@@ -631,9 +749,11 @@ def main():
     caps = rules["recharge_caps"]
     print(f"[{VERSION}] results folder: {OUT}  caps {caps} MJ")
     if a.mode == "run":
-        bad = [d for d in a.ds if d not in DS_LIST]
+        bad = [d for d in a.ds if d not in DS_LIST
+               and not (d in CONT_FROM and set(a.starts) == {"cont"})]
         if bad:
-            ap.error(f"--ds must be in {DS_LIST}, got {bad}")
+            ap.error(f"--ds must be in {DS_LIST} (or a cont-only mesh in "
+                     f"{tuple(CONT_FROM)} with --starts cont), got {bad}")
         bad = [d for d in a.ds if "cont" in a.starts and d not in CONT_FROM]
         if bad:
             ap.error(f"cont needs a continuation source; ds {bad} not in {CONT_FROM}")
