@@ -78,6 +78,32 @@ switch-limited O(h) derivation above):
   R4 observed order p in [0.7, 1.4]  (p = 1.5 would already give |C 3^p| 72 ms < 74)
   R5 NOT CONVERGED at ds 3 (|C 3^p| > 74 ms), D-C* in [2.05, 2.25] s
 
+Outcome of the ds-3 run (recorded): R1 PASS, R2 MISSED, R3 PASS, R4 MISSED (p 0.65),
+R5 MISSED; verdict NOT CONVERGED. The D-C* = 2.277 s fit is NOT trusted: each cap's
+own lap sequence is irregular (8.5 MJ steps -29.1 then -56.7 ms, i.e. growing per
+metre of refinement; 4 MJ +63.4 then -3.9 ms, a sign change), so the two laps are not
+in the asymptotic range and their monotone difference is a coincidence of two
+irregular sequences. Rule added (Debug #30): D-C* is reported only if EACH cap's lap
+sequence is itself identified by richardson3 (same noise, same search range).
+
+Strict re-polish of the D-C chain (mode 'strict', locked as option a). Every lap of
+the chain stopped at IPOPT's DEFAULT acceptable level (acceptable_iter 15; constr.
+violation allowed up to 1e-2). Hypothesis under test: the irregularity comes from
+those stops. Each chain lap (best ds 6, ds-4 base and cont, ds-3 cont; both caps) is
+re-solved on its own mesh, warm-started from itself (cont_warm onto the same mesh is
+exact), ONE stage at the nominal eps, ipopt_options STRICT_OPTS = acceptable_iter 0
+(acceptable heuristic off: strict tol only). Saved under OUT/strict/ so load_best's
+non-recursive glob can never mix a strict lap into a D-A reference. Recorded per
+solve: return_status, constr_viol (max violation from g and its bounds, unscaled),
+inf_du. A-priori (registered before the strict run):
+  S1 (correctness) all 8 strict solves end Solve_Succeeded
+  S2 strict constr_viol <= 1e-4 (bound_relax_factor 1e-8 x the largest bounds ~1e4)
+  S3 |T_strict - T_acceptable| <= 2 ms for every lap (the acceptable stops did NOT
+     move the laps: IPOPT's default acceptable level still needs overall error 1e-6)
+  S4 the strict chain keeps the pattern: neither cap's lap sequence is identified,
+     and D-C_strict is within 5 ms of D-C_acceptable at every mesh -> hypothesis
+     rejected; the eps schedule (eps = 0.03 h, a different NLP per mesh) is next.
+
 Run:
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py run --ds 10 > data\\mesh_ds10.txt 2>&1
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py run --ds 6  > data\\mesh_ds6.txt 2>&1
@@ -85,6 +111,7 @@ Run:
   .venv\\Scripts\\python scripts\\mesh_convergence.py report
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py run --ds 4 --starts cont > data\\mesh_ds4_cont.txt 2>&1
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py run --ds 3 --starts cont > data\\mesh_ds3_cont.txt 2>&1
+  .venv\\Scripts\\python -u scripts\\mesh_convergence.py strict > data\\mesh_strict.txt 2>&1
 """
 import argparse
 import time
@@ -128,6 +155,11 @@ R2_SHIFT_S = {8.5: (-0.020, -0.005), 4.0: (0.015, 0.040)}
 R3_STEP_S = (0.025, 0.055)
 R4_P = (0.7, 1.4)
 R5_DCSTAR_S = (2.05, 2.25)
+# strict re-polish (module docstring), registered before the strict run
+STRICT_OPTS = {"acceptable_iter": 0}    # IPOPT acceptable heuristic off
+S2_CV_MAX = 1e-4
+S3_DLAP_MAX_S = 0.002
+S4_DDC_MAX_S = 0.005
 
 
 def results_dir(version):
@@ -137,8 +169,14 @@ def results_dir(version):
     return OUT_ROOT / f"{version}-{MODEL_FORM}"
 
 
-def _fname(ds, rcap, start):
-    return OUT / f"ds{ds:g}_r{rcap:g}_{start}.npz"
+def _fname(ds, rcap, start, strict=False):
+    return (OUT / "strict" if strict else OUT) / f"ds{ds:g}_r{rcap:g}_{start}.npz"
+
+
+def strict_chain(rcap):
+    """The laps that make up the D-C chain for one cap: (ds, start) pairs."""
+    _, st6 = load_best(OUT, 6.0, rcap)
+    return [(6.0, st6), (4.0, "base"), (4.0, "cont"), (3.0, "cont")]
 
 
 def smooth_periodic_noise(n_nodes, h, length_m, seed):
@@ -259,7 +297,10 @@ def load_best(res_dir, ds, cap):
     return best
 
 
-def solve_one(ctx, ds, rcap, start):
+def solve_one(ctx, ds, rcap, start, strict=False):
+    """One lap. strict=True: re-solve the SAVED lap (ds, rcap, start) on its own mesh,
+    warm-started from itself, one stage at the nominal eps, acceptable heuristic off
+    (STRICT_OPTS); saved under OUT/strict/ (module docstring)."""
     from stresstest.physics import collocation as co
     from collocate_gate1 import collo_world
 
@@ -270,7 +311,17 @@ def solve_one(ctx, ds, rcap, start):
     h = float(s_c[1] - s_c[0])
     extra = dict(polish=True)
     cont_meta = {}
-    if start == "cont":
+    if strict:
+        src = _load(ds, rcap, start)
+        if not _ok(src):
+            raise ValueError(f"strict: no comparable source lap ds{ds:g} {rcap:g} {start}")
+        if not np.allclose(np.asarray(src["s"]), s_c, rtol=0.0, atol=1e-9):
+            raise ValueError("strict: the source lap is not on this mesh")
+        extra = dict(polish=False, eps_coef=EPS_COEF / POLISH_RATIO,
+                     warm=cont_warm(src, s_c), ipopt_options=STRICT_OPTS)
+        cont_meta = dict(src_lap=float(src["lap"]),
+                         src_status=str(src["status"]) if "status" in src else "")
+    elif start == "cont":
         # structure held, mesh changed: full warm from the best-of-K lap of the
         # coarser mesh, ONE stage at the nominal final eps (module docstring)
         if ds not in CONT_FROM:
@@ -294,13 +345,13 @@ def solve_one(ctx, ds, rcap, start):
             max_iter=MAX_ITER, verbose=False, **extra, **ctx["tables"])
     except RuntimeError as e:          # recorded, NOT retried at another eps
         wall = time.perf_counter() - t0
-        np.savez(_fname(ds, rcap, start), failed=True, wall_s=wall, h=h,
+        np.savez(_fname(ds, rcap, start, strict), failed=True, wall_s=wall, h=h,
                  msg=str(e)[:500])
         print(f"   ds={ds:g} R={rcap:g} {start}: FAILED after {wall/60:.1f} min",
               flush=True)
         return
     wall = time.perf_counter() - t0
-    np.savez(_fname(ds, rcap, start), failed=False, wall_s=wall, h=h,
+    np.savez(_fname(ds, rcap, start, strict), failed=False, wall_s=wall, h=h,
              model_form=co.MODEL_FORM,
              s=r.s, v=r.v, E=r.E, p_k=r.p_k, lap=r.lap_time_s,
              # full solution: lets a saved ds-6 lap serve as the envelope reference
@@ -309,9 +360,12 @@ def solve_one(ctx, ds, rcap, start):
              reg_penalty=r.reg_penalty, j_reg=r.j_reg,
              deploy=r.deploy_mj, harvest=r.harvest_mj,
              shadow=r.recharge_shadow_s_per_mj, eps_final=r.eps_final,
-             iters=r.iters, success=r.success, status=r.return_status, **cont_meta)
-    print(f"   ds={ds:g} R={rcap:g} {start}: lap {r.lap_time_s:.3f} s  "
-          f"iters {r.iters}  eps {r.eps_final:.3g}  harvest {r.harvest_mj:.2f}  "
+             iters=r.iters, success=r.success, status=r.return_status,
+             constr_viol=r.constr_viol, inf_du=r.inf_du, **cont_meta)
+    tag = f"{start} strict" if strict else start
+    print(f"   ds={ds:g} R={rcap:g} {tag}: lap {r.lap_time_s:.3f} s  "
+          f"iters {r.iters}  {r.return_status}  cv {r.constr_viol:.1e}  "
+          f"eps {r.eps_final:.3g}  harvest {r.harvest_mj:.2f}  "
           f"shadow {r.recharge_shadow_s_per_mj:.3f}  ({wall/60:.1f} min)", flush=True)
 
 
@@ -327,8 +381,21 @@ def run(ds_list, caps, force, starts=STARTS):
 
 
 # ------------------------------------------------------------------ report ----
-def _load(ds, rcap, start):
-    f = _fname(ds, rcap, start)
+def run_strict(caps, force):
+    """Strict re-polish of every D-C chain lap (resumable)."""
+    (OUT / "strict").mkdir(parents=True, exist_ok=True)
+    todo = [(ds, rc, st) for rc in caps for ds, st in strict_chain(rc)
+            if force or not _fname(ds, rc, st, True).exists()]
+    print(f"strict re-polish: {len(todo)} solves to run", flush=True)
+    if not todo:
+        return
+    ctx = setup()
+    for ds, rc, st in todo:
+        solve_one(ctx, ds, rc, st, strict=True)
+
+
+def _load(ds, rcap, start, strict=False):
+    f = _fname(ds, rcap, start, strict)
     if not f.exists():
         return None
     d = dict(np.load(f, allow_pickle=False))
@@ -450,6 +517,8 @@ def report(caps):
 
     if any(_fname(ds, rc, "cont").exists() for ds in CONT_FROM for rc in caps):
         cont_section(caps)
+    if (OUT / "strict").is_dir() and any((OUT / "strict").glob("*.npz")):
+        strict_section(caps)
     make_figures(R, caps, sigma)
 
 
@@ -508,6 +577,118 @@ def richardson3(dc, hs=RICH_H, noise=RICH_NOISE_S, p_range=P_SEARCH):
     out.update(identified=True, p=p, c=c, dc_star=dc[h3] - c * h3 ** p,
                resid=c * h3 ** p)
     return out
+
+
+def _print_cap_seq(rc, seq):
+    """One cap's three-mesh lap sequence, its per-metre steps and richardson3."""
+    h1, h2, h3 = RICH_H
+    r = richardson3(seq)
+    st = (seq[h2] - seq[h1], seq[h3] - seq[h2])
+    pm = (st[0] / (h1 - h2), st[1] / (h2 - h3))
+    print(f"     {rc:g} MJ: T " + " / ".join(f"{seq[h]:.3f}" for h in RICH_H)
+          + f" s; steps {st[0]*1e3:+.1f} / {st[1]*1e3:+.1f} ms ({pm[0]*1e3:+.1f} / "
+          f"{pm[1]*1e3:+.1f} ms per m); "
+          + (f"identified, p = {r['p']:.2f}" if r["identified"]
+             else f"NOT identified ({r['why']})"))
+    return r
+
+
+def strict_section(caps):
+    """Strict re-polish of the D-C chain: S1-S4 (module docstring)."""
+    rcA, rcB = caps[0], caps[1]
+    print("--- strict re-polish of the D-C chain (acceptable heuristic off) ---")
+    print("     ds  R   start   acceptable [s] (status)            strict [s]   "
+          "d [ms]  iters  status            constr_viol  inf_du")
+    s1, s2, s3, rows = True, True, True, {}
+    for rc in (rcA, rcB):
+        for ds, st in strict_chain(rc):
+            a, z = _load(ds, rc, st), _load(ds, rc, st, strict=True)
+            if z is None or z["failed"]:
+                s1 = False
+                print(f"   {ds:4g} {rc:3g} {st:>6}  strict "
+                      f"{'not run' if z is None else 'FAILED: ' + str(z['msg'])[:60]}")
+                continue
+            rows[(ds, rc, st)] = (a, z)
+            d = (z["lap"] - a["lap"]) * 1e3
+            s1 &= z["status"] == "Solve_Succeeded" and bool(z["comparable"])
+            s2 &= z["constr_viol"] <= S2_CV_MAX
+            s3 &= abs(d) <= S3_DLAP_MAX_S * 1e3
+            print(f"   {ds:4g} {rc:3g} {st:>6}  {a['lap']:.4f} ({a.get('status', '?')[:12]})"
+                  f"   {z['lap']:.4f}  {d:+7.2f}  {z['iters']:5d}  {z['status'][:16]:16s}"
+                  f"  {z['constr_viol']:.1e}   {z['inf_du']:.1e}")
+    print(f"S1 every strict solve ended Solve_Succeeded (comparable): "
+          f"{'PASS' if s1 else 'FAIL'}")
+    if not s1:
+        return
+    print(f"S2 strict constr_viol <= {S2_CV_MAX:g}: "
+          f"{'PASS' if s2 else 'PREDICTION MISSED (recorded)'}")
+    print(f"S3 |T_strict - T_acceptable| <= {S3_DLAP_MAX_S*1e3:g} ms for every lap: "
+          f"{'PASS' if s3 else 'PREDICTION MISSED (recorded)'}")
+
+    def best(ds, rc, strict):
+        laps = [(z if strict else a)["lap"] for (d_, r_, _), (a, z) in rows.items()
+                if d_ == ds and r_ == rc]
+        return min(laps)
+    dcs = {h: best(h, rcB, True) - best(h, rcA, True) for h in RICH_H}
+    dca = {h: best(h, rcB, False) - best(h, rcA, False) for h in RICH_H}
+    for h in RICH_H:
+        print(f"   D-C at ds {h:g}: acceptable {dca[h]:.4f} s, strict {dcs[h]:.4f} s "
+              f"({(dcs[h] - dca[h])*1e3:+.2f} ms)")
+    print("   per-cap strict lap sequences:")
+    ident = [_print_cap_seq(rc, {h: best(h, rc, True) for h in RICH_H})["identified"]
+             for rc in (rcA, rcB)]
+    rich = richardson3(dcs)
+    if rich["identified"]:
+        print(f"   D-C_strict Richardson: p = {rich['p']:.2f}, D-C* = "
+              f"{rich['dc_star']:.3f} s, residual at ds 3 {rich['resid']*1e3:+.0f} ms"
+              + ("" if all(ident) else "  -- NOT trusted: a cap's lap sequence is not "
+                 "identified (Debug #30 rule)"))
+    else:
+        print(f"   D-C_strict Richardson NOT IDENTIFIED ({rich['why']})")
+    same = all(abs(dcs[h] - dca[h]) <= S4_DDC_MAX_S for h in RICH_H)
+    print(f"S4 neither cap's strict sequence identified, and D-C_strict within "
+          f"{S4_DDC_MAX_S*1e3:g} ms of D-C_acceptable at every mesh: "
+          f"{'PASS' if (not any(ident)) and same else 'PREDICTION MISSED (recorded)'}"
+          f"  -> acceptable-stop hypothesis "
+          f"{'REJECTED' if same else 'SUPPORTED (the stops moved D-C)'}")
+    make_strict_figure(caps, rows, dca, dcs)
+
+
+def make_strict_figure(caps, rows, dca, dcs):
+    """Validation: T_strict - T_acceptable per chain lap, with the strict constraint
+    violation. Engineering: each cap's lap sequence and D-C vs mesh, acceptable vs
+    strict."""
+    fig, (axl, axs) = plt.subplots(1, 2, figsize=(14, 4.6))
+    keys = list(rows)
+    d = [(rows[k][1]["lap"] - rows[k][0]["lap"]) * 1e3 for k in keys]
+    x = np.arange(len(keys))
+    axl.bar(x, d, color=["tab:blue" if k[1] == caps[0] else "tab:orange" for k in keys])
+    axl.axhspan(-S3_DLAP_MAX_S * 1e3, S3_DLAP_MAX_S * 1e3, color="0.85", zorder=0,
+                label=f"S3 band +-{S3_DLAP_MAX_S*1e3:g} ms")
+    for i, k in enumerate(keys):
+        axl.annotate(f"cv {rows[k][1]['constr_viol']:.0e}", (i, d[i]), fontsize=6,
+                     ha="center", va="bottom" if d[i] >= 0 else "top")
+    axl.set_xticks(x)
+    axl.set_xticklabels([f"ds{k[0]:g}\n{k[1]:g} MJ\n{k[2]}" for k in keys], fontsize=7)
+    axl.set_ylabel("T_strict - T_acceptable [ms]")
+    axl.set_title("Strict re-polish (validation): lap change per chain lap")
+    axl.grid(alpha=0.3, axis="y")
+    axl.legend(fontsize=7)
+    hs = list(RICH_H)
+    for (lab, dc), mk in ((("acceptable", dca), "o--"), (("strict", dcs), "s-")):
+        axs.plot(hs, [dc[h] for h in hs], mk, label=f"D-C, {lab}")
+    axs.invert_xaxis()
+    axs.set_xlabel("mesh spacing ds [m] (finer ->)")
+    axs.set_ylabel(f"D-C: T({caps[1]:g} MJ) - T({caps[0]:g} MJ) [s]")
+    axs.set_title("D-C vs mesh, acceptable vs strict (engineering)")
+    axs.grid(alpha=0.3)
+    axs.legend(fontsize=7)
+    fig.suptitle(f"Strict re-polish of the D-C chain ({VERSION}, T2, Suzuka Q)")
+    fig.tight_layout()
+    f = HERE / "mesh_strict_repolish.png"
+    fig.savefig(f, dpi=130)
+    plt.close(fig)
+    print(f"wrote {f.name} into scripts/")
 
 
 def cont_section(caps):
@@ -569,6 +750,11 @@ def cont_section(caps):
                   f"{R3_STEP_S[1]*1e3:+.0f}]: "
                   f"{'PASS' if R3_STEP_S[0] <= st3 <= R3_STEP_S[1] else 'PREDICTION MISSED (recorded)'}")
             rich = richardson3(dc)
+            print("   per-cap lap sequences (added after the ds-3 run, Debug #30; "
+                  "diagnostic, not a registered verdict):")
+            for rc in (rcA, rcB):
+                seq = {h: float(load_best(OUT, h, rc)[0]["lap"]) for h in RICH_H}
+                _print_cap_seq(rc, seq)
             if rich["identified"]:
                 p_ok = R4_P[0] <= rich["p"] <= R4_P[1]
                 print(f"   Richardson: steps {rich['d1']*1e3:+.1f} / {rich['d2']*1e3:+.1f} ms"
@@ -736,7 +922,7 @@ def main():
     from plot_gate1_qss import RULE_VERSION
     from collocate_gate1 import energy_rules
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("mode", choices=("run", "report"))
+    ap.add_argument("mode", choices=("run", "report", "strict"))
     ap.add_argument("--ds", type=float, nargs="+", default=list(DS_LIST),
                     help="mesh spacings to run (subset of DS_LIST)")
     ap.add_argument("--force", action="store_true", help="redo existing results")
@@ -758,6 +944,8 @@ def main():
         if bad:
             ap.error(f"cont needs a continuation source; ds {bad} not in {CONT_FROM}")
         run(a.ds, caps, a.force, tuple(a.starts))
+    elif a.mode == "strict":
+        run_strict(caps, a.force)
     else:
         report(caps)
 

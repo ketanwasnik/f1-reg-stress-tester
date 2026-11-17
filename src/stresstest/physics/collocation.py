@@ -149,8 +149,17 @@ class CollocationResult:
     envelope_sense: str | None = None     # "max" / "min" / None (min-time)
     return_status: str = ""               # IPOPT return_status of the final stage
                                           # ("Solve_Succeeded", or
-                                          # "Solved_To_Acceptable_Level" when the
-                                          # caller passes acceptable criteria)
+                                          # "Solved_To_Acceptable_Level": IPOPT's
+                                          # acceptable heuristic is ON by default
+                                          # (acceptable_iter 15, acceptable_tol
+                                          # 1e-6); ipopt_options={"acceptable_iter":
+                                          # 0} turns it off)
+    # --- final-stage termination quality (read after the solve; values only) ---
+    constr_viol: float = float("nan")     # max violation of ANY constraint at the
+                                          # returned point, unscaled, from g and its
+                                          # bounds directly (IPOPT's bound_relax_factor
+                                          # 1e-8 allows ~1e-8 x |bound| at actives)
+    inf_du: float = float("nan")          # IPOPT dual infeasibility, last iteration
 
 
 @dataclass(frozen=True)
@@ -532,7 +541,16 @@ def solve_collocation(
             except Exception:
                 pass
         st = sol.stats()
+        try:
+            g, lbg, ubg = (np.atleast_1d(np.asarray(sol.value(e), float)).ravel()
+                           for e in (opti.g, opti.lbg, opti.ubg))
+            cv = max_violation(g, lbg, ubg)
+        except Exception:
+            cv = float("nan")
+        its = st.get("iterations", {}) or {}
+        idu = list(its.get("inf_du", []))
         return dict(
+            constr_viol=cv, inf_du=float(idu[-1]) if idu else float("nan"),
             v=np.atleast_1d(sol.value(V)).ravel(),
             E=np.atleast_1d(sol.value(E)).ravel(),
             t=np.atleast_1d(sol.value(T)).ravel(),
@@ -600,7 +618,15 @@ def solve_collocation(
         j_reg=float(tS[-1]) + data["eps_final"] * reg_val,
         phi_exact_ms=phi_exact, budget_dual=data["budget_dual"],
         envelope_sense=None if envelope is None else envelope.sense,
-        return_status=data["return_status"])
+        return_status=data["return_status"], constr_viol=data["constr_viol"],
+        inf_du=data["inf_du"])
+
+
+def max_violation(g, lbg, ubg):
+    """Largest violation of lbg <= g <= ubg over all constraints (0 when feasible),
+    unscaled; infinite bounds never count. Used for CollocationResult.constr_viol."""
+    g, lbg, ubg = (np.asarray(x, float).ravel() for x in (g, lbg, ubg))
+    return float(np.max(np.concatenate((g - ubg, lbg - g, [0.0]))))
 
 
 def _softplus(x, beta=1.5):

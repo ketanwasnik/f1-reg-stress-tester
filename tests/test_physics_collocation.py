@@ -336,6 +336,50 @@ def test_return_status_recorded(bind):
     assert bind.return_status == "Solve_Succeeded"
 
 
+def test_termination_quality_recorded(bind):
+    # constr_viol: max violation of any constraint, from g and its bounds directly
+    # (a converged solve sits at IPOPT's bound_relax_factor ~1e-8); inf_du: last-
+    # iteration dual infeasibility (measured 1.0e-8 and 1.3e-11 on this lap).
+    assert 0.0 <= bind.constr_viol <= 1e-6
+    assert 0.0 <= bind.inf_du <= 1e-6
+
+
+def test_max_violation_both_sides():
+    inf = np.inf
+    lb, ub = np.array([0.0, -inf, 1.0]), np.array([1.0, 2.0, 1.0])   # box, upper, eq
+    assert co.max_violation([0.5, 1.0, 1.0], lb, ub) == 0.0
+    assert co.max_violation([-0.3, 1.0, 1.0], lb, ub) == pytest.approx(0.3)   # lower
+    assert co.max_violation([0.5, 2.7, 1.0], lb, ub) == pytest.approx(0.7)    # upper
+    assert co.max_violation([0.5, 1.0, 0.9], lb, ub) == pytest.approx(0.1)    # eq
+    assert co.max_violation([0.5, -1e9, 1.0], lb, ub) == 0.0                  # -inf
+
+
+# every acceptable criterion loosened: each iterate counts as acceptable
+_LOOSE_ACC = dict(acceptable_tol=1e10, acceptable_dual_inf_tol=1e10,
+                  acceptable_constr_viol_tol=1e10, acceptable_compl_inf_tol=1e10,
+                  acceptable_obj_change_tol=1e20)
+
+
+def test_acceptable_iter_zero_disables_acceptable_stop(bind):
+    # IPOPT's acceptable heuristic is ON by default (acceptable_iter 15). With every
+    # acceptable criterion loosened it stops after 15 acceptable iterates -- here an
+    # infeasible point (constr_viol 2.7, lap +42 ms, measured) that constr_viol must
+    # expose; acceptable_iter = 0 disables the heuristic and the solve returns the
+    # strict optimum, identical to the default solve.
+    kw = dict(v_warm=V_WARM, pk_warm=PK_WARM, q_d=Q_D, recharge_cap_mj=R_BIND,
+              ers_abs_cap_kw=ERS_R26, soc_window_mj=SOC, **_tables(ERS_R26))
+    acc = co.solve_collocation(S, KAPPA, THETA, M, MU, Q_L, ipopt_options=_LOOSE_ACC,
+                               **kw)
+    assert acc.return_status == "Solved_To_Acceptable_Level"
+    assert acc.constr_viol > 1e-3
+    strict = co.solve_collocation(S, KAPPA, THETA, M, MU, Q_L,
+                                  ipopt_options={**_LOOSE_ACC, "acceptable_iter": 0},
+                                  **kw)
+    assert strict.return_status == "Solve_Succeeded"
+    assert strict.lap_time_s == pytest.approx(bind.lap_time_s, abs=1e-9)
+    assert strict.constr_viol <= 1e-6
+
+
 def test_ipopt_options_acceptable_termination(bind, env):
     # ipopt_options reaches IPOPT: with an unreachable strict tol, the pre-registered
     # style of acceptable criteria must stop the envelope solve at
