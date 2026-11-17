@@ -15,7 +15,7 @@ at every ds each recharge cap is solved twice:
 starts pertK (seed K, same amplitude and length) are solved by noise_floor.py; 5e
 itself uses base and pert only.
 
-Derivation (handover / chat record): Hermite-Simpson is 4th order for smooth solutions
+Hermite-Simpson is 4th order for smooth solutions
 (Betts 2010 Ch.4; Hager, Numer. Math. 87, 2000) but bang-bang switches reduce the global
 error to O(h) (Betts 2010 s4.7); eps = eps_coef*h adds an O(h) switch bias by design; and
 node-sampled curvature under-reads narrow kappa peaks by ~(h/2)^2/(2w^2), so a coarse
@@ -33,11 +33,37 @@ Two modes, so the long fine-mesh solves can run in separate sittings:
            Figure B (engineering: lap time and D-C sensitivity vs ds with noise bars)
            into scripts/ (gitignored).
 
+D-C continuation (open item after 5e: the D-C step ds 6 -> 4 was 101 ms > 74 ms while
+each lap converged -- the 8.5 MJ lap moved -36 ms, the 4 MJ lap +65 ms). Question: is
+that discretisation error, or a different local optimum on the finer mesh? Start
+'cont' fixes the solution STRUCTURE and changes only the mesh: the ds-4 solve is warm-
+started from the FULL best-of-K ds-6 solution (v, E, t, P_k, F_x and the midpoint
+controls, interpolated in s; cont_warm) and solved in ONE stage directly at the
+nominal final eps = (EPS_COEF / POLISH_RATIO) * h -- the same NLP (objective,
+constraints, eps_final) as base / pert, so the lap is comparable; only the starting
+point differs. Stage 1 at EPS_COEF * h is skipped on purpose: at ds 4 it regularises
+~7x harder than the ds-6 lap's final eps and could move the solution out of the basin.
+
+D-C definition for this verdict (locked with option c): at each mesh,
+D-C = best-of-all-starts T(4 MJ) - best-of-all-starts T(8.5 MJ) (load_best, the D-A
+reference convention). Tolerance unchanged from the K = 8 record:
+2 * hypot(sigma_8.5, sigma_4) (noise_floor.lap_sigma at ds 6) = 74 ms.
+A-priori (registered before the cont run, Rule 13):
+  Q1 (correctness) both cont solves converge, comparable (eps nominal, model form)
+  Q2 structure held, mesh shift small: |T_cont(4) - T_best(6)| <= 40 ms per cap (the 5e
+     lap step 36 ms bounds the discretisation shift)
+  Q3 basin hypothesis: the 4 MJ cont lap beats the faster of base / pert at ds 4 by
+     >= 30 ms (the +65 ms was a worse optimum, not mesh error)
+  Q4 D-C converged: |D-C_best(4) - D-C_best(6)| <= 74 ms, with D-C_best(4) in
+     [1.85, 1.95] s
+  If Q4 fails, the step is real mesh error -> ds 3 by continuation from ds 4 (next).
+
 Run:
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py run --ds 10 > data\\mesh_ds10.txt 2>&1
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py run --ds 6  > data\\mesh_ds6.txt 2>&1
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py run --ds 4  > data\\mesh_ds4.txt 2>&1
   .venv\\Scripts\\python scripts\\mesh_convergence.py report
+  .venv\\Scripts\\python -u scripts\\mesh_convergence.py run --ds 4 --starts cont > data\\mesh_ds4_cont.txt 2>&1
 """
 import argparse
 import time
@@ -69,6 +95,11 @@ NOISE_MAX_S = 0.1                       # P5: sigma per cap
 DC_DRIFT_MAX_S = 0.15                   # P6: |dT_DC(4) - dT_DC(10)|
 REL_TOL = 1e-3                          # verdict: 0.1 % of the lap
 DC_TOL_S = 0.05                         # verdict: D-C step tolerance floor
+# D-C continuation (module docstring), registered before the cont run
+CONT_FROM = {4.0: 6.0}                  # cont at ds -> warm from best-of-K at this ds
+Q2_SHIFT_MAX_S = 0.040                  # Q2 |T_cont(4) - T_best(6)| per cap
+Q3_BASIN_MIN_S = 0.030                  # Q3 4 MJ: min(base, pert)(4) - T_cont(4)
+Q4_DC_BAND_S = (1.85, 1.95)             # Q4 D-C_best(4)
 
 
 def results_dir(version):
@@ -136,6 +167,32 @@ def setup():
                     torque_cap_dep_grid=tq_dep, torque_cap_har_grid=tq_har))
 
 
+def cont_warm(d, s_fine):
+    """Full warm start on the mesh s_fine from a saved lap d (another mesh, same lap
+    length): node arrays (v, E, P_k, F_x) interpolated at the fine nodes, midpoint
+    controls (P_km, F_xm) at the fine midpoints from the coarse midpoints, t rebuilt
+    by the trapezoid of 1/v. Linear, non-periodic (both meshes hold s = 0 and s = L;
+    E is not periodic). Returns an object with the attributes the kernel's warm path
+    reads (collocation.solve_collocation, warm=)."""
+    from types import SimpleNamespace
+    s_c = np.asarray(d["s"], float)
+    s_f = np.asarray(s_fine, float)
+    if not np.isclose(s_c[-1], s_f[-1], rtol=0.0, atol=1e-6):
+        raise ValueError(f"lap lengths differ: {s_c[-1]} vs {s_f[-1]} m")
+    m_c = 0.5 * (s_c[:-1] + s_c[1:])
+    m_f = 0.5 * (s_f[:-1] + s_f[1:])
+    v = np.interp(s_f, s_c, np.asarray(d["v"], float))
+    t = np.concatenate(([0.0], np.cumsum(0.5 * np.diff(s_f) * (1.0 / v[:-1]
+                                                               + 1.0 / v[1:]))))
+    return SimpleNamespace(
+        v=v, t=t,
+        E=np.interp(s_f, s_c, np.asarray(d["E"], float)),
+        p_k=np.interp(s_f, s_c, np.asarray(d["p_k"], float)),
+        f_x=np.interp(s_f, s_c, np.asarray(d["f_x"], float)),
+        p_km=np.interp(m_f, m_c, np.asarray(d["p_km"], float)),
+        f_xm=np.interp(m_f, m_c, np.asarray(d["f_xm"], float)))
+
+
 def start_seed(start):
     """Perturbation seed of a start name: 'pert' -> PERTURB_SEED, 'pertK' -> K,
     'base' -> None (unperturbed)."""
@@ -183,18 +240,30 @@ def solve_one(ctx, ds, rcap, start):
     v_warm = np.interp(s_c, res.s, res.v, period=L)
     pk_warm = np.interp(s_c, res.s, res.deploy_kw, period=L)
     h = float(s_c[1] - s_c[0])
-    seed = start_seed(start)
-    if seed is not None:
-        n = smooth_periodic_noise(len(s_c) - 1, h, PERTURB_LEN_M, seed)
-        v_warm = v_warm * (1.0 + PERTURB_AMP * np.append(n, n[0]))
+    extra = dict(polish=True)
+    cont_meta = {}
+    if start == "cont":
+        # structure held, mesh changed: full warm from the best-of-K lap of the
+        # coarser mesh, ONE stage at the nominal final eps (module docstring)
+        if ds not in CONT_FROM:
+            raise ValueError(f"no continuation source for ds {ds:g}")
+        dc_, st_ = load_best(OUT, CONT_FROM[ds], rcap)
+        extra = dict(polish=False, eps_coef=EPS_COEF / POLISH_RATIO,
+                     warm=cont_warm(dc_, s_c))
+        cont_meta = dict(cont_from_ds=CONT_FROM[ds], cont_from_start=st_,
+                         cont_from_lap=float(dc_["lap"]))
+    else:
+        seed = start_seed(start)
+        if seed is not None:
+            n = smooth_periodic_noise(len(s_c) - 1, h, PERTURB_LEN_M, seed)
+            v_warm = v_warm * (1.0 + PERTURB_AMP * np.append(n, n[0]))
     t0 = time.perf_counter()
     try:
         r = co.solve_collocation(
             s_c, kappa_c, theta_c, ctx["m"], ctx["grip"].mu, ctx["grip"].q_l,
             recharge_cap_mj=rcap, v_warm=v_warm, pk_warm=pk_warm,
             soc_window_mj=ctx["soc"], ers_abs_cap_kw=ctx["ers"], q_d=ctx["q_d"],
-            polish=True,
-            max_iter=MAX_ITER, verbose=False, **ctx["tables"])
+            max_iter=MAX_ITER, verbose=False, **extra, **ctx["tables"])
     except RuntimeError as e:          # recorded, NOT retried at another eps
         wall = time.perf_counter() - t0
         np.savez(_fname(ds, rcap, start), failed=True, wall_s=wall, h=h,
@@ -212,14 +281,14 @@ def solve_one(ctx, ds, rcap, start):
              reg_penalty=r.reg_penalty, j_reg=r.j_reg,
              deploy=r.deploy_mj, harvest=r.harvest_mj,
              shadow=r.recharge_shadow_s_per_mj, eps_final=r.eps_final,
-             iters=r.iters, success=r.success)
+             iters=r.iters, success=r.success, status=r.return_status, **cont_meta)
     print(f"   ds={ds:g} R={rcap:g} {start}: lap {r.lap_time_s:.3f} s  "
           f"iters {r.iters}  eps {r.eps_final:.3g}  harvest {r.harvest_mj:.2f}  "
           f"shadow {r.recharge_shadow_s_per_mj:.3f}  ({wall/60:.1f} min)", flush=True)
 
 
-def run(ds_list, caps, force):
-    todo = [(ds, rc, st) for ds in ds_list for rc in caps for st in STARTS
+def run(ds_list, caps, force, starts=STARTS):
+    todo = [(ds, rc, st) for ds in ds_list for rc in caps for st in starts
             if force or not _fname(ds, rc, st).exists()]
     if not todo:
         print("nothing to run (all results present; --force to redo)")
@@ -351,7 +420,112 @@ def report(caps):
                   f"{tol_dc*1e3:.0f} ms: {ok_dc}  ->  "
                   f"{'CONVERGED at ds 4' if ok_t and ok_dc else 'NOT CONVERGED'}")
 
+    if any(_fname(ds, rc, "cont").exists() for ds in CONT_FROM for rc in caps):
+        cont_section(caps)
     make_figures(R, caps, sigma)
+
+
+def cont_section(caps):
+    """D-C continuation verdict and Q1-Q4 (module docstring)."""
+    import noise_floor as nf
+    nf.mc.OUT, nf.mc.VERSION = OUT, VERSION   # nf imports this file as a separate
+    #                                           module object: point it at our folder
+    rcA, rcB = caps[0], caps[1]
+    print("--- D-C continuation (structure held, mesh changed; D-C = best-of-all-starts) ---")
+    sig = {rc: nf.lap_sigma(rc)[0] for rc in (rcA, rcB)}
+    tol = 2.0 * np.hypot(sig[rcA], sig[rcB])
+    q1, q2, rows = True, True, {}
+    for ds_f, ds_c in CONT_FROM.items():
+        for rc in (rcA, rcB):
+            d = _load(ds_f, rc, "cont")
+            if not _ok(d):
+                q1 = False
+                print(f"   ds {ds_f:g} {rc:g} MJ cont: "
+                      f"{'not run' if d is None else 'FAILED / not comparable'}")
+                continue
+            bc, stc = load_best(OUT, ds_c, rc)
+            shift = d["lap"] - float(bc["lap"])
+            q2 &= abs(shift) <= Q2_SHIFT_MAX_S
+            bp = [_load(ds_f, rc, st) for st in STARTS]
+            tbp = min((x["lap"] for x in bp if _ok(x)), default=np.nan)
+            vc = np.interp(d["s"], np.asarray(bc["s"]), np.asarray(bc["v"]))
+            dv = (np.asarray(d["v"]) - vc) * 3.6
+            rows[(ds_f, rc)] = (d, tbp)
+            print(f"   ds {ds_f:g} {rc:g} MJ: cont {d['lap']:.3f} s ({d['iters']} iters, "
+                  f"{d.get('status', '')}) from ds {ds_c:g} {stc} {float(bc['lap']):.3f} s"
+                  f" -> mesh shift {shift*1e3:+.1f} ms; base/pert best {tbp:.3f} s "
+                  f"(cont {(d['lap'] - tbp)*1e3:+.1f} ms); |v_cont - v_ds{ds_c:g}| rms "
+                  f"{np.sqrt(np.mean(dv**2)):.2f}, max {np.max(np.abs(dv)):.1f} km/h")
+    print(f"Q1 both cont solves converged and comparable: {'PASS' if q1 else 'FAIL'}")
+    if not q1:
+        return
+    print(f"Q2 mesh shift |T_cont - T_best(coarse)| <= {Q2_SHIFT_MAX_S*1e3:.0f} ms "
+          f"per cap: {'PASS' if q2 else 'PREDICTION MISSED (recorded)'}")
+    d4, t4bp = rows[(4.0, rcB)]
+    gap = t4bp - d4["lap"]
+    print(f"Q3 {rcB:g} MJ cont beats base/pert at ds 4 by {gap*1e3:+.1f} ms (>= "
+          f"{Q3_BASIN_MIN_S*1e3:.0f}): "
+          f"{'PASS' if gap >= Q3_BASIN_MIN_S else 'PREDICTION MISSED (recorded)'}")
+    dc = {}
+    for ds in sorted({*CONT_FROM, *CONT_FROM.values()}, reverse=True):
+        (a, sa), (b, sb) = load_best(OUT, ds, rcA), load_best(OUT, ds, rcB)
+        dc[ds] = float(b["lap"]) - float(a["lap"])
+        print(f"   D-C_best at ds {ds:g}: {dc[ds]:+.3f} s ({rcB:g} MJ {sb} "
+              f"{float(b['lap']):.3f} - {rcA:g} MJ {sa} {float(a['lap']):.3f})")
+    step = dc[4.0] - dc[6.0]
+    conv = abs(step) <= tol
+    lo, hi = Q4_DC_BAND_S
+    print(f"VERDICT D-C |step| ds 6 -> 4 {abs(step)*1e3:.0f} ms <= 2 hypot(sigma) "
+          f"{tol*1e3:.0f} ms (K = 8 sigma {sig[rcA]*1e3:.1f} / {sig[rcB]*1e3:.1f} ms): "
+          f"{'CONVERGED at ds 4' if conv else 'NOT CONVERGED -> ds 3 by continuation'}")
+    print(f"Q4 converged with D-C_best(4) {dc[4.0]:.3f} s in [{lo}, {hi}]: "
+          f"{'PASS' if conv and lo <= dc[4.0] <= hi else 'PREDICTION MISSED (recorded)'}")
+    make_cont_figure(caps, rows, dc, tol)
+
+
+def make_cont_figure(caps, rows, dc, tol):
+    """Validation: v_cont(ds 4) - v_best(ds 6) per cap (structure held?). Engineering:
+    D-C vs mesh, base-start series (5e) vs best-of-all-starts with the tolerance."""
+    fig, (axv, axd) = plt.subplots(1, 2, figsize=(14, 4.6),
+                                   gridspec_kw={"width_ratios": [2, 1]})
+    for rc in caps[:2]:
+        if (4.0, rc) not in rows:
+            continue
+        d = rows[(4.0, rc)][0]
+        bc, stc = load_best(OUT, CONT_FROM[4.0], rc)
+        vc = np.interp(d["s"], np.asarray(bc["s"]), np.asarray(bc["v"]))
+        axv.plot(np.asarray(d["s"]) / 1e3, (np.asarray(d["v"]) - vc) * 3.6, lw=0.8,
+                 label=f"{rc:g} MJ: cont ds 4 - best ds 6 ({stc})")
+    axv.axhline(0.0, color="0.5", lw=0.8)
+    axv.set_xlabel("arc length s [km]")
+    axv.set_ylabel("dv [km/h]")
+    axv.set_title("Continuation (validation): speed change from ds 6 to ds 4, "
+                  "structure held")
+    axv.grid(alpha=0.3)
+    axv.legend(fontsize=8)
+    rcA, rcB = caps[0], caps[1]
+    xb, yb = [], []
+    for ds in DS_LIST:
+        a, b = _load(ds, rcA, "base"), _load(ds, rcB, "base")
+        if _ok(a) and _ok(b):
+            xb.append(ds)
+            yb.append(b["lap"] - a["lap"])
+    axd.plot(xb, yb, "o--", color="0.5", label="base starts (5e)")
+    xs = sorted(dc, reverse=True)
+    axd.errorbar(xs, [dc[x] for x in xs], yerr=tol, fmt="s-", color="tab:purple",
+                 capsize=4, label=f"best of all starts (+-{tol*1e3:.0f} ms tol)")
+    axd.invert_xaxis()
+    axd.set_xlabel("mesh spacing ds [m] (finer ->)")
+    axd.set_ylabel(f"D-C: T({rcB:g} MJ) - T({rcA:g} MJ) [s]")
+    axd.set_title("D-C vs mesh (engineering)")
+    axd.grid(alpha=0.3)
+    axd.legend(fontsize=8)
+    fig.suptitle(f"D-C mesh convergence by continuation ({VERSION}, T2, Suzuka Q)")
+    fig.tight_layout()
+    f = HERE / "mesh_dc_continuation.png"
+    fig.savefig(f, dpi=130)
+    plt.close(fig)
+    print(f"wrote {f.name} into scripts/")
 
 
 def make_figures(R, caps, sigma):
@@ -448,6 +622,8 @@ def main():
     ap.add_argument("--ds", type=float, nargs="+", default=list(DS_LIST),
                     help="mesh spacings to run (subset of DS_LIST)")
     ap.add_argument("--force", action="store_true", help="redo existing results")
+    ap.add_argument("--starts", nargs="+", choices=STARTS + ("cont",),
+                    default=list(STARTS), help="starts to run (cont: D-C continuation)")
     a = ap.parse_args()
     rules = energy_rules(load_rulebook(RULE_VERSION))
     VERSION = rules["version"]
@@ -458,7 +634,10 @@ def main():
         bad = [d for d in a.ds if d not in DS_LIST]
         if bad:
             ap.error(f"--ds must be in {DS_LIST}, got {bad}")
-        run(a.ds, caps, a.force)
+        bad = [d for d in a.ds if "cont" in a.starts and d not in CONT_FROM]
+        if bad:
+            ap.error(f"cont needs a continuation source; ds {bad} not in {CONT_FROM}")
+        run(a.ds, caps, a.force, tuple(a.starts))
     else:
         report(caps)
 
