@@ -22,7 +22,8 @@ nodes unique and contiguous in travel order; the detection-cutoff guard raises.
 import numpy as np
 import pytest
 
-from stresstest.hazard.windows import MIN_NODES, corner_speed, hazard_windows
+from stresstest.hazard.windows import (MIN_NODES, corner_speed, hazard_windows,
+                                      window_nodes)
 from stresstest.world.segment import segment_track
 
 L = 6000.0
@@ -176,3 +177,50 @@ def test_hole_never_reads_as_flat():
     (w, _, unmeasured), _, _ = _wins(hole=(4100.0, 4450.0))
     assert any(abs(a - 4500) < 5 for a, _ in unmeasured)
     assert any(abs(x.apex_out - 4500) < 5 for x in w)
+
+# ---- window_nodes: a window is its apex interval, mapped onto any mesh ----
+
+def test_window_nodes_reproduces_every_window(wins):
+    """hazard_windows builds its nodes through window_nodes: same nodes, wrap flag and
+    length from the apexes alone (the identity the ds-4 mesh-bias check relies on)."""
+    (ws, _, _), _, mesh = wins
+    for w in ws:
+        idx, wraps, wlen = window_nodes(w.apex_in, w.apex_out, mesh, L)
+        assert np.array_equal(idx, w.nodes)
+        assert wraps == w.wraps
+        assert wlen == pytest.approx(w.window_len)
+
+
+@pytest.mark.parametrize("n_fine", [1501, 2001, 1000])
+def test_window_nodes_on_a_finer_mesh(wins, n_fine):
+    """On a finer (or closing-node-free) mesh every node lies inside the apex interval
+    and the first / last node is within one fine spacing of the apexes."""
+    (ws, _, _), _, _ = wins
+    fine = np.linspace(0.0, L, n_fine)
+    h = fine[1] - fine[0]
+    for w in ws:
+        idx, wraps, _ = window_nodes(w.apex_in, w.apex_out, fine, L)
+        sn = fine[idx]
+        assert idx.max() < (n_fine - 1 if np.isclose(fine[-1], L) else n_fine)
+        if wraps:
+            assert np.all((sn >= w.apex_in) | (sn <= w.apex_out))
+        else:
+            assert np.all((sn >= w.apex_in) & (sn <= w.apex_out))
+        assert np.mod(sn[0] - w.apex_in, L) < h + 1e-9
+        assert np.mod(w.apex_out - sn[-1], L) < h + 1e-9
+        assert len(np.unique(idx)) == len(idx)
+
+
+def test_window_nodes_wrap_by_hand():
+    """Hand-made wrap: mesh 0..100 step 10, apexes 85 -> 15: nodes 90, 0, 10 in
+    travel order (node 100 = node 0 is not repeated); length 30 m."""
+    mesh = np.arange(0.0, 101.0, 10.0)
+    idx, wraps, wlen = window_nodes(85.0, 15.0, mesh, 100.0)
+    assert wraps and wlen == pytest.approx(30.0)
+    assert list(idx) == [9, 0, 1]
+    idx, wraps, wlen = window_nodes(15.0, 45.0, mesh, 100.0)
+    assert not wraps and list(idx) == [2, 3, 4] and wlen == pytest.approx(30.0)
+    idx, _, _ = window_nodes(20.0, 40.0, mesh, 100.0)     # apexes ON nodes: inclusive
+    assert list(idx) == [2, 3, 4]
+    idx, wraps, _ = window_nodes(80.0, 20.0, mesh, 100.0)  # wrap, apexes ON nodes
+    assert wraps and list(idx) == [8, 9, 0, 1, 2]

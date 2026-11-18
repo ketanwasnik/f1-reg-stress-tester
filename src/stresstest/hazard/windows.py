@@ -52,6 +52,11 @@ windows are identical for every rule version and recharge cap: hazards from
 different rule versions are compared on the same stretches of track. Windows with
 fewer than MIN_NODES mesh nodes are dropped (the envelope kernel needs >= 2 and an
 interior peak needs >= 3) and returned separately so the caller can report them.
+
+A window is defined by its two apex positions, not by a mesh: window_nodes() maps an
+apex interval onto any collocation mesh (nodes with apex_in <= s <= apex_out, wrapped
+across s = 0 where needed). hazard_windows() uses it, so a window rebuilt on another
+mesh (the ds-4 mesh-bias check) applies exactly the criterion that built it.
 """
 from __future__ import annotations
 
@@ -101,6 +106,28 @@ def approach_max(s_meas, v_meas, a_prev, a_k, L, gap_tol):
     return float(np.max(v_meas[msk])), bool(gaps.max() <= gap_tol)
 
 
+def window_nodes(apex_in, apex_out, s_nodes, lap_length):
+    """Unique mesh nodes of the window apex_in -> apex_out, in travel order.
+
+    s_nodes     mesh nodes 0..L (N+1, node N at s = L, as collo_world builds them;
+                a mesh without the closing node is accepted too).
+    Returns (idx, wraps, window_len): idx int node indices (0..N-1), wraps True when
+    the window crosses s = 0 (apex_out <= apex_in), window_len in m along the lap."""
+    L = float(lap_length)
+    s = np.asarray(s_nodes, float)
+    n_uniq = len(s) - 1 if np.isclose(s[-1], L) else len(s)
+    su = s[:n_uniq]
+    a_in, a_out = float(apex_in), float(apex_out)
+    wraps = a_out <= a_in
+    if wraps:
+        idx = np.r_[np.flatnonzero(su >= a_in), np.flatnonzero(su <= a_out)]
+        wlen = (L - a_in) + a_out
+    else:
+        idx = np.flatnonzero((su >= a_in) & (su <= a_out))
+        wlen = a_out - a_in
+    return idx.astype(int), bool(wraps), float(wlen)
+
+
 def hazard_windows(segs, s_nodes, lap_length, *, m, mu, q_l, s_meas, v_meas, g,
                    r_detect, scale=1.0):
     """Hazard windows on a collocation mesh.
@@ -127,8 +154,6 @@ def hazard_windows(segs, s_nodes, lap_length, *, m, mu, q_l, s_meas, v_meas, g,
             "could go undetected")
     L = float(lap_length)
     s = np.asarray(s_nodes, float)
-    n_uniq = len(s) - 1 if np.isclose(s[-1], L) else len(s)
-    su = s[:n_uniq]
 
     sm = np.mod(np.asarray(s_meas, float), L)
     vm = np.asarray(v_meas, float)
@@ -153,13 +178,7 @@ def hazard_windows(segs, s_nodes, lap_length, *, m, mu, q_l, s_meas, v_meas, g,
     wins, dropped = [], []
     for k in range(len(nf)):
         (a_in, vc_in), (a_out, vc_out) = nf[k], nf[(k + 1) % len(nf)]
-        wraps = a_out <= a_in
-        if wraps:
-            idx = np.r_[np.flatnonzero(su >= a_in), np.flatnonzero(su <= a_out)]
-            wlen = (L - a_in) + a_out
-        else:
-            idx = np.flatnonzero((su >= a_in) & (su <= a_out))
-            wlen = a_out - a_in
+        idx, wraps, wlen = window_nodes(a_in, a_out, s, L)
         if idx.size < MIN_NODES:
             dropped.append((a_in, a_out, int(idx.size)))
             continue
