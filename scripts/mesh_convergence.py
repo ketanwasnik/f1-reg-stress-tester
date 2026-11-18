@@ -157,6 +157,26 @@ A-priori (registered before the fixeps run):
   eps iff |C 3^p| <= 74 ms; report D-C_fix* with the eps sensitivity. Otherwise the
   irregularity is discretisation itself -> D-C recorded as NOT mesh-converged:
   D-C(ds 3) with the measured ds 6 -> 4 -> 3 trend.
+Outcome (recorded): F1, F2, F3 PASS (eps 0.18 -> 0.09 at ds 6: -146.5 ms 8.5 MJ,
+-60.3 ms 4 MJ; D-C -86 ms); F4 MISSED (8.5 MJ +75.2 / -16.4 ms, sign change; 4 MJ
++109.4 / +10.9 ms, order on the search bound; the pre-revision draft would also have
+missed). Verdict: irregular with eps held -> D-C NOT mesh-converged, D-C(3) 2.020 s.
+At fixed eps the coarse mesh is FASTER (apex under-read), hidden at nominal eps.
+
+Fixed-eps chain at EPS_FIX2 = 0.18 (locked as option a; the last D-C test -- STOP
+RULE: D-C closes after this run whatever it shows). Hypothesis under test: at eps
+0.09 the coarse meshes are under-regularised (eps / h = 0.015 at ds 6) and the
+optimiser exploits the discretisation (ds-6 eps gain 3.6x the ds-4 gain; P_k total
+variation +10 % at ds 6; the gains are apex spikes up to +4.3 km/h). At 0.18, eps / h
+>= 0.03 on every mesh (the nominal ratio). Same procedure as eps 0.09; saved under
+OUT/fixeps_0.18/ (OUT/fixeps/ keeps the 0.09 laps). eps 0.18 is the ds-6 nominal, so
+the identity anchor moves to ds 6, and eps monotonicity reverses at ds 4 / 3 (eps
+above nominal -> lap no faster). A-priori (registered before the run):
+  E1 (correctness) all 6 converge (ok / acc), eps_final == 0.18, constr_viol <= 1e-7
+  E2 (correctness, identity) ds 6: |T_fix - T_repolished| <= 2 ms for both caps
+  E3 (eps monotonicity) ds 4 and ds 3: T_fix >= T_repolished - 0.5 ms, both caps
+  E4 (the hypothesis) both caps' sequences at eps 0.18 ARE identified
+  Verdict rule as for eps 0.09, at eps 0.18; otherwise D-C closes NOT mesh-converged.
 
 Run:
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py run --ds 10 > data\\mesh_ds10.txt 2>&1
@@ -168,6 +188,7 @@ Run:
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py strict > data\\mesh_strict.txt 2>&1
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py strict --tight > data\\mesh_tight.txt 2>&1
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py fixeps > data\\mesh_fixeps.txt 2>&1
+  .venv\\Scripts\\python -u scripts\\mesh_convergence.py fixeps --eps 0.18 > data\\mesh_fixeps018.txt 2>&1
 """
 import argparse
 import time
@@ -225,6 +246,8 @@ EPS_FIX = 0.09                          # = (EPS_COEF / POLISH_RATIO) * 3 m (ds-
 F1_CV_MAX = 1e-7
 F2_ID_MAX_S = 0.002
 F3_SLACK_S = 0.0005
+EPS_FIX2 = 0.18                         # = (EPS_COEF / POLISH_RATIO) * 6 m (ds-6 nominal)
+FIX_LABEL = {EPS_FIX: "F", EPS_FIX2: "E"}   # check prefixes as registered per eps
 
 
 def results_dir(version):
@@ -234,8 +257,22 @@ def results_dir(version):
     return OUT_ROOT / f"{version}-{MODEL_FORM}"
 
 
+def _feps(fixeps):
+    """fixeps flag -> the fixed eps (None when not a fixed-eps lap; True = EPS_FIX)."""
+    if fixeps is False or fixeps is None:
+        return None
+    return EPS_FIX if fixeps is True else float(fixeps)
+
+
+def _fixdir(eps):
+    """Folder of a fixed-eps chain: OUT/fixeps for EPS_FIX (as first run), else
+    OUT/fixeps_<eps>."""
+    return OUT / ("fixeps" if np.isclose(eps, EPS_FIX) else f"fixeps_{eps:g}")
+
+
 def _fname(ds, rcap, start, strict=False, fixeps=False):
-    sub = OUT / "fixeps" if fixeps else (OUT / "strict" if strict else OUT)
+    fe = _feps(fixeps)
+    sub = _fixdir(fe) if fe is not None else (OUT / "strict" if strict else OUT)
     return sub / f"ds{ds:g}_r{rcap:g}_{start}.npz"
 
 
@@ -390,18 +427,19 @@ def solve_one(ctx, ds, rcap, start, strict=False, tight=False, fixeps=False):
     h = float(s_c[1] - s_c[0])
     extra = dict(polish=True)
     cont_meta = {}
-    if fixeps:
-        # eps held at EPS_FIX, warm from this lap's own re-polished solution
+    fe = _feps(fixeps)
+    if fe is not None:
+        # eps held at fe, warm from this lap's own re-polished solution
         from envelope_run import ACCEPTABLE
         src = _load(ds, rcap, start, strict=True)
         if not _ok(src):
             raise ValueError(f"fixeps: no re-polished source lap ds{ds:g} {rcap:g} {start}")
         if not np.allclose(np.asarray(src["s"]), s_c, rtol=0.0, atol=1e-9):
             raise ValueError("fixeps: the source lap is not on this mesh")
-        extra = dict(polish=False, eps_coef=EPS_FIX / h, warm=cont_warm(src, s_c),
+        extra = dict(polish=False, eps_coef=fe / h, warm=cont_warm(src, s_c),
                      ipopt_options=dict(ACCEPTABLE))
         cont_meta = dict(src_lap=float(src["lap"]), src_term=str(src.get("term", "")),
-                         eps_fix=EPS_FIX, term="tight")
+                         eps_fix=fe, term="tight")
     elif strict:
         src = _load(ds, rcap, start)
         if not _ok(src):
@@ -463,7 +501,7 @@ def solve_one(ctx, ds, rcap, start, strict=False, tight=False, fixeps=False):
              shadow=r.recharge_shadow_s_per_mj, eps_final=r.eps_final,
              iters=r.iters, success=r.success, status=r.return_status,
              constr_viol=r.constr_viol, inf_du=r.inf_du, **cont_meta)
-    tag = (f"{start} fixeps {EPS_FIX:g}" if fixeps else
+    tag = (f"{start} fixeps {fe:g}" if fe is not None else
            f"{start} {'tight' if tight else 'strict'}" if strict else start)
     print(f"   ds={ds:g} R={rcap:g} {tag}: lap {r.lap_time_s:.3f} s  "
           f"iters {r.iters}  {r.return_status}  cv {r.constr_viol:.1e}  "
@@ -505,18 +543,18 @@ def run_strict(caps, force, tight=False):
         solve_one(ctx, ds, rc, st, strict=True, tight=tight)
 
 
-def run_fixeps(caps, force):
-    """Fixed-eps chain (resumable)."""
-    (OUT / "fixeps").mkdir(parents=True, exist_ok=True)
+def run_fixeps(caps, force, eps=EPS_FIX):
+    """Fixed-eps chain at eps (resumable)."""
+    _fixdir(eps).mkdir(parents=True, exist_ok=True)
     todo = [(ds, rc, st) for rc in caps for ds, st in fixeps_chain(rc)
-            if force or not _fname(ds, rc, st, fixeps=True).exists()]
-    print(f"fixed-eps chain (eps {EPS_FIX:g}): {len(todo)} solves to run: {todo}",
+            if force or not _fname(ds, rc, st, fixeps=eps).exists()]
+    print(f"fixed-eps chain (eps {eps:g}): {len(todo)} solves to run: {todo}",
           flush=True)
     if not todo:
         return
     ctx = setup()
     for ds, rc, st in todo:
-        solve_one(ctx, ds, rc, st, fixeps=True)
+        solve_one(ctx, ds, rc, st, fixeps=eps)
 
 
 def _load(ds, rcap, start, strict=False, fixeps=False):
@@ -527,7 +565,8 @@ def _load(ds, rcap, start, strict=False, fixeps=False):
     d = {k: (v.item() if np.ndim(v) == 0 else v) for k, v in d.items()}
     if not d["failed"]:
         from stresstest.physics.collocation import MODEL_FORM
-        eps_ref = EPS_FIX if fixeps else EPS_COEF * d["h"] / POLISH_RATIO
+        fe = _feps(fixeps)
+        eps_ref = fe if fe is not None else EPS_COEF * d["h"] / POLISH_RATIO
         d["comparable"] = bool(np.isclose(d["eps_final"], eps_ref)
                                and d.get("model_form") == MODEL_FORM)
     return d
@@ -644,8 +683,9 @@ def report(caps):
         cont_section(caps)
     if (OUT / "strict").is_dir() and any((OUT / "strict").glob("*.npz")):
         strict_section(caps)
-    if (OUT / "fixeps").is_dir() and any((OUT / "fixeps").glob("*.npz")):
-        fixeps_section(caps)
+    for eps in FIX_LABEL:
+        if _fixdir(eps).is_dir() and any(_fixdir(eps).glob("*.npz")):
+            fixeps_section(caps, eps)
     make_figures(R, caps, sigma)
 
 
@@ -861,10 +901,21 @@ def _tv(p):
     return float(np.sum(np.abs(np.diff(np.asarray(p, float)))))
 
 
-def fixeps_section(caps):
-    """Fixed-eps chain: F1-F4 and the verdict rule (module docstring)."""
+def fixeps_section(caps, eps=EPS_FIX):
+    """Fixed-eps chain at eps: checks <L>1-<L>4 (L = FIX_LABEL[eps]: F for 0.09, E
+    for 0.18) and the verdict rule (module docstring). The identity anchor is the
+    mesh whose nominal eps equals eps; monotonicity is judged on the other meshes in
+    the direction set by nominal eps vs eps."""
     rcA, rcB = caps[0], caps[1]
-    print(f"--- fixed-eps chain (eps = {EPS_FIX:g} on every mesh; nominal eps = "
+    lab = next(v for k, v in FIX_LABEL.items() if np.isclose(k, eps))
+    eps_nom = EPS_COEF / POLISH_RATIO
+    ds_id = float(np.round(eps / eps_nom, 6))
+    mon_ds = [h for h in RICH_H if not np.isclose(h, ds_id)]
+    down = [eps_nom * h > eps for h in mon_ds]          # fixed eps below nominal
+    if len(set(down)) != 1:
+        raise ValueError("monotonicity direction differs between meshes")
+    down = down[0]
+    print(f"--- fixed-eps chain (eps = {eps:g} on every mesh; nominal eps = "
           f"{EPS_COEF / POLISH_RATIO:g} h) ---")
     print("     ds  R   start  eps nom  T_repolished [s]  T_fix [s]  T_fix - T_rep [ms]"
           "  iters  status            constr_viol  TV(P_k) fix/nom")
@@ -872,7 +923,7 @@ def fixeps_section(caps):
     for rc in (rcA, rcB):
         for ds, st in fixeps_chain(rc):
             r_ = _load(ds, rc, st, strict=True)
-            z = _load(ds, rc, st, fixeps=True)
+            z = _load(ds, rc, st, fixeps=eps)
             if z is None or z["failed"]:
                 f1 = False
                 print(f"   {ds:4g} {rc:3g} {st:>6}  fixeps "
@@ -887,24 +938,29 @@ def fixeps_section(caps):
                   f"{(z['lap'] - r_['lap'])*1e3:+9.2f}          {z['iters']:5d}  "
                   f"{z['status'][:16]:16s}  {z['constr_viol']:.1e}      {tvr:.2f}")
     n_all = sum(len(fixeps_chain(rc)) for rc in (rcA, rcB))
-    print(f"F1 all fixed-eps solves converged, eps_final == {EPS_FIX:g}, constr_viol "
+    print(f"{lab}1 all fixed-eps solves converged, eps_final == {eps:g}, constr_viol "
           f"<= {F1_CV_MAX:g}: {'PASS' if f1 and len(rows) == n_all else 'FAIL'} "
           f"({len(rows)} of {n_all})")
     part = "" if len(rows) == n_all else f" [PARTIAL: {len(rows)} of {n_all}]"
-    idm = [(rc, (rows[(3.0, rc)][1]["lap"] - rows[(3.0, rc)][0]["lap"]) * 1e3)
-           for rc in (rcA, rcB) if (3.0, rc) in rows]
+    idm = [(rc, (rows[(ds_id, rc)][1]["lap"] - rows[(ds_id, rc)][0]["lap"]) * 1e3)
+           for rc in (rcA, rcB) if (ds_id, rc) in rows]
     f2 = bool(idm) and all(abs(d) <= F2_ID_MAX_S * 1e3 for _, d in idm)
-    print(f"F2 identity at ds 3 (eps {EPS_FIX:g} is nominal there) |T_fix - T_rep| <= "
+    print(f"{lab}2 identity at ds {ds_id:g} (eps {eps:g} is nominal there) |T_fix - T_rep| <= "
           f"{F2_ID_MAX_S*1e3:g} ms: {[(rc, round(d, 2)) for rc, d in idm]}{part}: "
           f"{'PASS' if f2 and len(idm) == 2 else 'FAIL'}")
     mon = [(ds, rc, round((rows[(ds, rc)][1]["lap"] - rows[(ds, rc)][0]["lap"]) * 1e3, 2))
-           for rc in (rcA, rcB) for ds in (6.0, 4.0) if (ds, rc) in rows]
-    f3 = all(d <= F3_SLACK_S * 1e3 for _, _, d in mon)
-    print(f"F3 eps monotonicity, T_fix <= T_rep + {F3_SLACK_S*1e3:g} ms at ds 6 / 4 "
+           for rc in (rcA, rcB) for ds in mon_ds if (ds, rc) in rows]
+    if down:
+        f3 = all(d <= F3_SLACK_S * 1e3 for _, _, d in mon)
+        rel = f"T_fix <= T_rep + {F3_SLACK_S*1e3:g} ms"
+    else:
+        f3 = all(d >= -F3_SLACK_S * 1e3 for _, _, d in mon)
+        rel = f"T_fix >= T_rep - {F3_SLACK_S*1e3:g} ms"
+    print(f"{lab}3 eps monotonicity, {rel} at ds {' / '.join(f'{h:g}' for h in mon_ds)} "
           f"(ds, cap, ms): {mon}{part}: "
           f"{'PASS' if f3 else 'PREDICTION MISSED (recorded)'}")
     seqs, ident = {}, {}
-    print(f"   per-cap fixed-eps lap sequences (eps {EPS_FIX:g}):")
+    print(f"   per-cap fixed-eps lap sequences (eps {eps:g}):")
     for rc in (rcA, rcB):
         sq = {h: rows[(h, rc)][1]["lap"] for h in RICH_H if (h, rc) in rows}
         if len(sq) == 3:
@@ -914,7 +970,7 @@ def fixeps_section(caps):
             print(f"     {rc:g} MJ: incomplete sequence")
     if len(ident) == 2:
         f4 = ident[rcA] and ident[rcB]
-        print(f"F4 both caps' fixed-eps sequences identified: "
+        print(f"{lab}4 both caps' fixed-eps sequences identified: "
               f"{'PASS' if f4 else 'PREDICTION MISSED (recorded)'}")
         dcf = {h: seqs[rcB][h] - seqs[rcA][h] for h in RICH_H}
         for h in RICH_H:
@@ -942,13 +998,15 @@ def fixeps_section(caps):
             print(f"VERDICT D-C: irregular with eps held ({why}) -> the irregularity is "
                   f"discretisation itself; D-C NOT mesh-converged: D-C(ds 3) = "
                   f"{rows[(3.0, rcB)][0]['lap'] - rows[(3.0, rcA)][0]['lap']:.3f} s, "
-                  f"trend ds 6 -> 4 -> 3 as tabled")
-        make_fixeps_figure(caps, rows, seqs, dcf)
+                  f"trend ds 6 -> 4 -> 3 as tabled"
+                  + ("" if np.isclose(eps, EPS_FIX) else
+                     " (stop rule: D-C closes after this run)"))
+        make_fixeps_figure(caps, rows, seqs, dcf, eps)
     else:
-        make_fixeps_figure(caps, rows, seqs, None)
+        make_fixeps_figure(caps, rows, seqs, None, eps)
 
 
-def make_fixeps_figure(caps, rows, seqs, dcf):
+def make_fixeps_figure(caps, rows, seqs, dcf, eps=EPS_FIX):
     """Validation: v_fix - v_repolished per lap (ds 3 must be ~0: identity).
     Engineering: per-cap T(h) - T(3) at nominal and fixed eps; D-C(h) both."""
     fig, (axv, axt, axd) = plt.subplots(1, 3, figsize=(16, 4.6),
@@ -962,7 +1020,7 @@ def make_fixeps_figure(caps, rows, seqs, dcf):
     axv.axhline(0.0, color="0.5", lw=0.8)
     axv.set_xlabel("arc length s [km]")
     axv.set_ylabel("v_fix - v_nominal-eps [km/h]")
-    axv.set_title(f"Fixed eps {EPS_FIX:g} (validation): speed change vs nominal eps")
+    axv.set_title(f"Fixed eps {eps:g} (validation): speed change vs nominal eps")
     axv.grid(alpha=0.3)
     axv.legend(fontsize=7, ncol=2)
     hs = list(RICH_H)
@@ -974,7 +1032,7 @@ def make_fixeps_figure(caps, rows, seqs, dcf):
                      color=col, label=f"{rc:g} MJ nominal eps")
         if rc in seqs:
             axt.plot(hs, [(seqs[rc][h] - seqs[rc][3.0]) * 1e3 for h in hs], "s-",
-                     color=col, label=f"{rc:g} MJ eps {EPS_FIX:g}")
+                     color=col, label=f"{rc:g} MJ eps {eps:g}")
     axt.invert_xaxis()
     axt.set_xlabel("ds [m] (finer ->)")
     axt.set_ylabel("T(ds) - T(ds 3) [ms]")
@@ -984,7 +1042,7 @@ def make_fixeps_figure(caps, rows, seqs, dcf):
     if dcf is not None:
         dn = [rows[(h, caps[1])][0]["lap"] - rows[(h, caps[0])][0]["lap"] for h in hs]
         axd.plot(hs, dn, "o--", label="D-C, nominal eps")
-        axd.plot(hs, [dcf[h] for h in hs], "s-", label=f"D-C, eps {EPS_FIX:g}")
+        axd.plot(hs, [dcf[h] for h in hs], "s-", label=f"D-C, eps {eps:g}")
         axd.legend(fontsize=7)
     axd.invert_xaxis()
     axd.set_xlabel("ds [m] (finer ->)")
@@ -993,7 +1051,8 @@ def make_fixeps_figure(caps, rows, seqs, dcf):
     axd.grid(alpha=0.3)
     fig.suptitle(f"Fixed-eps D-C chain ({VERSION}, T2, Suzuka Q)")
     fig.tight_layout()
-    f = HERE / "mesh_fixeps.png"
+    f = HERE / ("mesh_fixeps.png" if np.isclose(eps, EPS_FIX)
+                else f"mesh_fixeps_{eps:g}.png")
     fig.savefig(f, dpi=130)
     plt.close(fig)
     print(f"wrote {f.name} into scripts/")
@@ -1234,6 +1293,8 @@ def main():
     ap.add_argument("--ds", type=float, nargs="+", default=list(DS_LIST),
                     help="mesh spacings to run (subset of DS_LIST)")
     ap.add_argument("--force", action="store_true", help="redo existing results")
+    ap.add_argument("--eps", type=float, default=EPS_FIX,
+                    help=f"fixeps mode: the fixed eps (registered: {tuple(FIX_LABEL)})")
     ap.add_argument("--tight", action="store_true",
                     help="strict mode: re-solve the FAILED strict laps with "
                          "envelope_run.ACCEPTABLE")
@@ -1258,7 +1319,9 @@ def main():
     elif a.mode == "strict":
         run_strict(caps, a.force, a.tight)
     elif a.mode == "fixeps":
-        run_fixeps(caps, a.force)
+        if not any(np.isclose(a.eps, e) for e in FIX_LABEL):
+            ap.error(f"--eps must be one of the registered {tuple(FIX_LABEL)}")
+        run_fixeps(caps, a.force, a.eps)
     else:
         report(caps)
 
