@@ -33,7 +33,10 @@ therefore stop at IPOPT's 'acceptable' level under criteria pre-registered here
 (ACCEPTABLE); the strict tol stays in force and a solve that meets it reports
 Solve_Succeeded. Every result records its return_status. Validation (registered before
 use): on the two logged 4 MJ max-side runs the acceptable stop must land within 0.1 km/h
-of the 5000-iteration objective. Reference and mesh solves are untouched (strict).
+of the 5000-iteration objective. (The old line "reference and mesh solves are
+untouched (strict)" was never true: IPOPT's default acceptable heuristic was on in
+every solve -- Debug #29. Since v15 every reference / mesh solve uses these criteria
+too: collocation.ACCEPTABLE_TIGHT.)
 
 The reference .npz carries no elapsed-time array; its t(s) is rebuilt by the
 trapezoid of 1/v, rescaled so t(L) equals the saved lap time. It is only the initial
@@ -108,13 +111,8 @@ GAP_RULE_KMH = 1.0                          # decision rule (reference uniquenes
                                             # within the main group of the K laps)
 TOL_BUDGET_S = 1e-5                         # s; budget satisfaction / binding
 LSE_BIAS_MS = 0.1                           # m/s; EnvelopeSpec default, disclosed
-ACCEPTABLE = dict(                          # D-A decision 7, pre-registered:
-    acceptable_tol=1e-4,                    #   overall scaled NLP error
-    acceptable_dual_inf_tol=1e-4,           #   dual infeasibility (the crawl)
-    acceptable_constr_viol_tol=1e-8,        #   feasibility -- the legality claim
-    acceptable_compl_inf_tol=1e-6,          #   complementarity
-    acceptable_obj_change_tol=1e-7,         #   relative objective change / iter
-    acceptable_iter=15)                     #   all held for 15 consecutive iters
+# D-A decision 7, pre-registered; one source, in the kernel (the v15 policy)
+from stresstest.physics.collocation import ACCEPTABLE_TIGHT as ACCEPTABLE  # noqa: E402
 STATUS_SHORT = {"Solve_Succeeded": "ok", "Solved_To_Acceptable_Level": "acc"}
 LIFT_BAND_KMH = {8.5: (5.0, 25.0), 4.0: (2.0, 15.0)}   # A2
 # Common-dT pass (D-A decision 9), registered before it:

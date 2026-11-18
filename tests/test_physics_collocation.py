@@ -380,14 +380,20 @@ def test_acceptable_iter_zero_disables_acceptable_stop(bind):
     assert strict.constr_viol <= 1e-6
 
 
+def test_acceptable_tight_is_the_registered_policy():
+    # D-A decision 7 values, registered before use; the drivers' termination policy.
+    assert co.ACCEPTABLE_TIGHT == dict(
+        acceptable_tol=1e-4, acceptable_dual_inf_tol=1e-4,
+        acceptable_constr_viol_tol=1e-8, acceptable_compl_inf_tol=1e-6,
+        acceptable_obj_change_tol=1e-7, acceptable_iter=15)
+
+
 def test_ipopt_options_acceptable_termination(bind, env):
     # ipopt_options reaches IPOPT: with an unreachable strict tol, the pre-registered
     # style of acceptable criteria must stop the envelope solve at
     # Solved_To_Acceptable_Level -- feasible, within budget, and on the strict solve's
     # peak (the criteria only end a converged crawl, they do not move the answer).
-    acc = dict(tol=1e-30, acceptable_tol=1e-4, acceptable_dual_inf_tol=1e-4,
-               acceptable_constr_viol_tol=1e-8, acceptable_compl_inf_tol=1e-6,
-               acceptable_obj_change_tol=1e-7, acceptable_iter=15)
+    acc = dict(co.ACCEPTABLE_TIGHT, tol=1e-30)
     r = _env(bind, "max", DT_A, ipopt_options=acc)
     assert r.success and r.return_status == "Solved_To_Acceptable_Level"
     assert r.j_reg <= bind.j_reg + DT_A + TOL_BUDGET

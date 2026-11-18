@@ -109,6 +109,22 @@ PK_REF_KW = 350.0             # kW; scale of the MGU-K power in the eps switchin
                               # regularisation and confound R26-vs-R27 comparisons.
 FX_REF = 1.0e4                # N; scale of the longitudinal-force decision variable
                               # (numerical conditioning only, not physics)
+# IPOPT termination policy for reference, mesh and envelope solves (D-A decision 7,
+# made the standard for every solve the drivers run; v15). IPOPT's own acceptable
+# heuristic is ON by default (acceptable_iter 15, acceptable_tol 1e-6, constraint
+# violation up to 1e-2); these registered criteria replace it with a feasibility
+# bound fit for a legality claim. Validated: Group 8 (within 0.02 km/h of 5000-
+# iteration envelope runs); D-C chain (tight solves end in 58-334 iterations where
+# strict ones failed at 5000; re-polishing every chain lap moved it <= 1.5 ms).
+# The kernel default (ipopt_options=None) is unchanged: callers pass this.
+ACCEPTABLE_TIGHT = dict(
+    acceptable_tol=1e-4,                    # overall scaled NLP error
+    acceptable_dual_inf_tol=1e-4,           # dual infeasibility (the crawl)
+    acceptable_constr_viol_tol=1e-8,        # feasibility -- the legality claim
+    acceptable_compl_inf_tol=1e-6,          # complementarity
+    acceptable_obj_change_tol=1e-7,         # relative objective change / iteration
+    acceptable_iter=15)                     # all held for 15 consecutive iterations
+
 MODEL_FORM = "c5221inv"       # tag of the force model a saved lap was solved with:
                               # C5.2.21 inverse for harvest (P_k/0.97). Laps solved
                               # before this fix (0.97 P_k for both signs) carry no

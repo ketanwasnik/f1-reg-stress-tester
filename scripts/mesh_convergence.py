@@ -178,6 +178,15 @@ above nominal -> lap no faster). A-priori (registered before the run):
   E4 (the hypothesis) both caps' sequences at eps 0.18 ARE identified
   Verdict rule as for eps 0.09, at eps 0.18; otherwise D-C closes NOT mesh-converged.
 
+Termination policy (v15, locked). Every solve this driver runs -- base / pert /
+pertK (noise_floor), cont, tight, fixeps -- passes collocation.ACCEPTABLE_TIGHT
+(the D-A decision 7 criteria; constraint violation <= 1e-8 against IPOPT's default
+1e-2), and saves term_policy = "tight". The strict re-polish keeps STRICT_OPTS on
+purpose (it measures the strict optimum). Laps saved before v15 carry no term_policy
+and stopped at IPOPT's default acceptable level; they are NOT re-run: re-polishing
+every D-C chain lap moved it by <= 1.5 ms, below every tolerance in the project.
+collocate_gate1.py (Gate 1, recorded) is left as it ran.
+
 Run:
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py run --ds 10 > data\\mesh_ds10.txt 2>&1
   .venv\\Scripts\\python -u scripts\\mesh_convergence.py run --ds 6  > data\\mesh_ds6.txt 2>&1
@@ -425,19 +434,19 @@ def solve_one(ctx, ds, rcap, start, strict=False, tight=False, fixeps=False):
     v_warm = np.interp(s_c, res.s, res.v, period=L)
     pk_warm = np.interp(s_c, res.s, res.deploy_kw, period=L)
     h = float(s_c[1] - s_c[0])
-    extra = dict(polish=True)
+    tight_opts = dict(co.ACCEPTABLE_TIGHT)            # the v15 policy (docstring)
+    extra = dict(polish=True, ipopt_options=tight_opts)
     cont_meta = {}
     fe = _feps(fixeps)
     if fe is not None:
         # eps held at fe, warm from this lap's own re-polished solution
-        from envelope_run import ACCEPTABLE
         src = _load(ds, rcap, start, strict=True)
         if not _ok(src):
             raise ValueError(f"fixeps: no re-polished source lap ds{ds:g} {rcap:g} {start}")
         if not np.allclose(np.asarray(src["s"]), s_c, rtol=0.0, atol=1e-9):
             raise ValueError("fixeps: the source lap is not on this mesh")
         extra = dict(polish=False, eps_coef=fe / h, warm=cont_warm(src, s_c),
-                     ipopt_options=dict(ACCEPTABLE))
+                     ipopt_options=tight_opts)
         cont_meta = dict(src_lap=float(src["lap"]), src_term=str(src.get("term", "")),
                          eps_fix=fe, term="tight")
     elif strict:
@@ -446,11 +455,7 @@ def solve_one(ctx, ds, rcap, start, strict=False, tight=False, fixeps=False):
             raise ValueError(f"strict: no comparable source lap ds{ds:g} {rcap:g} {start}")
         if not np.allclose(np.asarray(src["s"]), s_c, rtol=0.0, atol=1e-9):
             raise ValueError("strict: the source lap is not on this mesh")
-        if tight:
-            from envelope_run import ACCEPTABLE   # the registered criteria, one source
-            opts = dict(ACCEPTABLE)
-        else:
-            opts = STRICT_OPTS
+        opts = tight_opts if tight else STRICT_OPTS
         extra = dict(polish=False, eps_coef=EPS_COEF / POLISH_RATIO,
                      warm=cont_warm(src, s_c), ipopt_options=opts)
         cont_meta = dict(src_lap=float(src["lap"]),
@@ -467,7 +472,7 @@ def solve_one(ctx, ds, rcap, start, strict=False, tight=False, fixeps=False):
             raise ValueError(f"no continuation source for ds {ds:g}")
         dc_, st_ = load_best(OUT, CONT_FROM[ds], rcap)
         extra = dict(polish=False, eps_coef=EPS_COEF / POLISH_RATIO,
-                     warm=cont_warm(dc_, s_c))
+                     warm=cont_warm(dc_, s_c), ipopt_options=tight_opts)
         cont_meta = dict(cont_from_ds=CONT_FROM[ds], cont_from_start=st_,
                          cont_from_lap=float(dc_["lap"]))
     else:
@@ -500,7 +505,9 @@ def solve_one(ctx, ds, rcap, start, strict=False, tight=False, fixeps=False):
              deploy=r.deploy_mj, harvest=r.harvest_mj,
              shadow=r.recharge_shadow_s_per_mj, eps_final=r.eps_final,
              iters=r.iters, success=r.success, status=r.return_status,
-             constr_viol=r.constr_viol, inf_du=r.inf_du, **cont_meta)
+             constr_viol=r.constr_viol, inf_du=r.inf_du,
+             term_policy="strict" if (strict and not tight and _feps(fixeps) is None)
+             else "tight", **cont_meta)
     tag = (f"{start} fixeps {fe:g}" if fe is not None else
            f"{start} {'tight' if tight else 'strict'}" if strict else start)
     print(f"   ds={ds:g} R={rcap:g} {tag}: lap {r.lap_time_s:.3f} s  "
