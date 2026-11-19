@@ -86,6 +86,31 @@ the local optimum removed, all three headline ratios move <= 4 % with the mesh
 (x0.97, x1.01, x0.96). The 4-sigma W14 4 MJ min (d4, 285.53) is more extreme than the
 restated 2-sigma, so the 4-sigma table stands.
 
+MULTI-START (decision 20a): is W14 4 MJ min the only loose 2-sigma bound in the
+headline? The other 11 headline solves (W8, W10, W14 x both caps x both sides, at ds 6
+and the common dT) are re-solved once more, each warm-started from its own d4 (4-sigma)
+lap -- legal-shaped, structurally different from the reference, every field on disk.
+Everything else is the published solve: nodes, budget (J*_reg + 24.9 ms), eps 0.18,
+termination policy. The 2-sigma value is the most extreme legal lap at that budget
+(option-b logic, decision 10) over: the published tag (8.5 MJ x2, 4 MJ d2), the 4 MJ c2
+(same budget, as 4 MJ own sigma = the common sigma; exists in W8 only), the decision-19a
+diagnostic (W14 4 MJ min) and this start. STOP RULE: no third start, whatever the result.
+Correctness (PASS / FAIL), registered before the run:
+  Q1 every d4 warm lap present and converged; every ms solve converged (ok / acc) and
+     within budget (J_reg <= budget + 1e-5 s)
+  Q2 every ms solve on the published nodes, budget (to 1e-9 s) and eps
+A-priori (Rule 13), registered before the run; "gain" = how much more extreme the ms
+lap is than the published value (km/h, >= 0 when better, the side's direction):
+  P1 max sides (6): gain <= 0.5 km/h each
+     (ds-4 max sides matched ds 6 to <= 0.9 km/h; 8.5 MJ max sits at the C5.2.8 taper)
+  P2 8.5 MJ min sides (W8, W10, W14): gain <= 1.0 km/h each
+  P3 4 MJ min sides (W8, W10): gain <= 2.0 km/h each
+     (P2 / P3: the ds-4 min sides, at a lower eps, were only 0.5-1.7 km/h deeper)
+  P4 restated R within +-10 % of the published R in W8 and W10; W14 restated R >= 3.2
+     (19a restated 3.38; the 8.5 MJ W14 sides should barely move)
+  Decision trigger (registered): a gain > 2 km/h anywhere -> the 15-window multi-start
+  (decision 20b) is recommended next; otherwise output A's 2-sigma headline closes.
+
 Modes:
   run    : solve every missing (window, cap, side); resumable, one .npz each in
            data/envelope/<VERSION>-<MODEL_FORM>/ds4_W{ww}_{side}_r{cap}_b2.npz
@@ -93,6 +118,7 @@ Modes:
            here (they need the world) and saved into every result.
   diag   : the decision-19a diagnostic (two solves: the ds-4 repeat, then ds 6),
            resumable, then its section of the report
+  ms     : the decision-20a multi-start (11 ds-6 solves), resumable, then its section
   report : judge K1-K4 and M1-M4, print the table, write Figure A (validation: v(s)
            through each window, ds 6 vs ds 4, reference and the max / min laps) and
            Figure B (engineering: spread per window and cap, ds 6 vs ds 4, with R)
@@ -101,6 +127,8 @@ Modes:
 Run (longest window first):
   .venv\\Scripts\\python -u scripts\\envelope_mesh_bias.py run > data\\envelope_mesh_bias_run.txt 2>&1
   .venv\\Scripts\\python scripts\\envelope_mesh_bias.py report > data\\envelope_mesh_bias_report.txt 2>&1
+Run (multi-start):
+  .venv\\Scripts\\python -u scripts\\envelope_mesh_bias.py ms > data\\envelope_multistart.txt 2>&1
 Run (diagnostic):
   .venv\\Scripts\\python -u scripts\\envelope_mesh_bias.py diag > data\\envelope_mesh_bias_diag.txt 2>&1
 """
@@ -130,6 +158,9 @@ M4_BAND = (0.8, 1.5)
 LIKELIEST_MISS = (10, 4.0)
 DIAG = (14, 4.0, "min")                     # decision 19a
 D0_TOL_KMH = 0.05
+MS_TAG = "ms"
+P1_MAX_GAIN, P2_MAX_GAIN, P3_MAX_GAIN, P4_REL, P4_W14_MIN = 0.5, 1.0, 2.0, 0.10, 3.2
+TRIGGER_GAIN = 2.0
 D2_BAND_KMH = 2.0                           # either side of the d2 / b2 values
 
 
@@ -412,6 +443,213 @@ def diag_section(caps):
               f"{p_mx - p_dg:.1f} km/h, R {(p_mx - p_d2)/s85:.2f} -> {(p_mx - p_dg)/s85:.2f}")
 
 
+def _fname_ms(w, side, cap):
+    return er.OUT / f"ds{DS_BASE:g}_W{w:02d}_{side}_r{cap:g}_{MS_TAG}.npz"
+
+
+def ms_jobs(caps):
+    """The 11 multi-start solves: every headline (window, cap, side) but the one the
+    19a diagnostic already gave a second start."""
+    return [(w, c, sd) for w in WINDOWS for c in caps for sd in SIDES
+            if (w, c, sd) != DIAG]
+
+
+def run_ms(caps, force, verbose=False):
+    from stresstest.physics import collocation as co
+    from collocate_gate1 import collo_world
+
+    _, tag_of = common_dt(caps)
+    ctx = mc.setup()
+    s6, kappa6, theta6, _ = collo_world(ctx["world"], DS_BASE)
+    refs = {c: er.reference(c) for c in caps}
+    for w, cap, side in ms_jobs(caps):
+        f = _fname_ms(w, side, cap)
+        if f.exists() and not force:
+            continue
+        label = f"W{w} {side} {cap:g} MJ ms"
+        base = er._load(w, side, cap, tag_of[cap])
+        d4 = er._load(w, side, cap, "d4")
+        if base is None or base["failed"] or d4 is None or d4["failed"] or not d4["success"]:
+            print(f"   {label}: published 2-sigma or d4 lap missing / failed -- skipped",
+                  flush=True)
+            continue
+        ref, start = refs[cap]
+        if not np.allclose(ref.s, s6):
+            raise ValueError("ds-6 reference is not on the solve mesh")
+        warm = er.result_from_npz(d4)
+        nodes = np.asarray(base["nodes"], int)
+        spec = co.EnvelopeSpec(nodes=nodes, sense=side, j_budget=float(base["budget"]),
+                               eps=ref.eps_final)
+        meta = dict(window=w, sense=side, recharge_cap=cap, tag=MS_TAG, ds=DS_BASE,
+                    base_tag=tag_of[cap], budget=spec.j_budget,
+                    base_budget=float(base["budget"]), base_phi=float(base["phi"]),
+                    delta_t=float(base["delta_t"]), ref_start=start,
+                    ref_eps=ref.eps_final, ref_jreg=ref.j_reg, nodes=nodes,
+                    warm_tag="d4", warm_phi=float(d4["phi"]),
+                    warm_eps=float(d4["eps_final"]), model_form=co.MODEL_FORM)
+        _solve_save(f, ctx, s6, kappa6, theta6, cap, spec, warm, meta, verbose, label)
+    ms_section(caps)
+
+
+def _phi_kmh(d):
+    if d is None or d["failed"] or not d["success"]:
+        return np.nan
+    return float(d["phi"]) * MS_TO_KMH
+
+
+def ms_section(caps):
+    if not any(_fname_ms(w, sd, c).exists() for w, c, sd in ms_jobs(caps)):
+        return
+    _, tag_of = common_dt(caps)
+    print("--- multi-start (decision 20a): ds 6, common dT, warm from each solve's d4 lap ---")
+    print(f"   {'W':>3} {'cap':>4} {'side':>4} {'publ.':>7} {'ms':>7} {'gain':>6} "
+          f"{'c2':>7} {'dg':>7} {'2s val':>7} {'from':>5} {'dual':>6} {'iters':>6} "
+          f"{'min':>5}")
+    q1 = q2 = True
+    gain, val, src = {}, {}, {}
+    for w in WINDOWS:
+        for cap in caps:
+            for side in SIDES:
+                sgn = 1.0 if side == "max" else -1.0
+                base = er._load(w, side, cap, tag_of[cap])
+                cands = {"publ": _phi_kmh(base)}
+                if np.isclose(cap, min(caps, key=lambda c: nf.lap_sigma(c)[0])):
+                    cands["c2"] = _phi_kmh(er._load(w, side, cap, "c2"))
+                if (w, cap, side) == DIAG:
+                    cands["dg"] = _phi_kmh(_npz(_fname_dg()))
+                    ms = None
+                else:
+                    ms = _npz(_fname_ms(w, side, cap))
+                    if ms is None or ms["failed"] or not ms["success"]:
+                        q1 = False
+                    else:
+                        q1 &= float(ms["budget"]) - float(ms["j_reg"]) >= -er.TOL_BUDGET_S
+                        q2 &= (base is not None
+                               and np.array_equal(np.asarray(ms["nodes"], int),
+                                                  np.asarray(base["nodes"], int))
+                               and abs(float(ms["budget"]) - float(base["budget"]))
+                               <= TOL_DT_S
+                               and np.isclose(float(ms["eps_final"]),
+                                              float(ms["ref_eps"]))
+                               and np.isclose(float(ms["warm_eps"]),
+                                              float(ms["ref_eps"])))
+                    cands["ms"] = _phi_kmh(ms)
+                fin = {k: v for k, v in cands.items() if np.isfinite(v)}
+                k_best = (max if side == "max" else min)(fin, key=fin.get) if fin else None
+                val[(w, cap, side)] = fin[k_best] if fin else np.nan
+                src[(w, cap, side)] = k_best
+                g = sgn * (cands.get("ms", cands.get("dg", np.nan)) - cands["publ"])
+                gain[(w, cap, side)] = g
+                extra = (f"{float(ms['dual']):6.2f} {int(ms['iters']):6d} "
+                         f"{float(ms['wall_s'])/60:5.1f}" if ms is not None
+                         and not ms["failed"] else "")
+                print(f"   W{w:>2} {cap:4g} {side:>4} {cands['publ']:7.2f} "
+                      f"{cands.get('ms', np.nan):7.2f} {g:+6.2f} "
+                      f"{cands.get('c2', np.nan):7.2f} {cands.get('dg', np.nan):7.2f} "
+                      f"{val[(w, cap, side)]:7.2f} {str(k_best):>5} {extra}")
+    print(f"Q1 every warm lap present, every ms solve converged and within budget: "
+          f"{er.ok(q1)}")
+    print(f"Q2 every ms solve on the published nodes / budget / eps: {er.ok(q2)}")
+    sp_pub, sp_new, r_pub, r_new = {}, {}, {}, {}
+    for w in WINDOWS:
+        for cap in caps:
+            pub = [_phi_kmh(er._load(w, sd, cap, tag_of[cap])) for sd in SIDES]
+            sp_pub[(w, cap)] = pub[0] - pub[1]
+            sp_new[(w, cap)] = val[(w, cap, "max")] - val[(w, cap, "min")]
+        r_pub[w] = sp_pub[(w, 4.0)] / sp_pub[(w, 8.5)]
+        r_new[w] = sp_new[(w, 4.0)] / sp_new[(w, 8.5)]
+    print("   restated 2-sigma headline (common dT):  W   8.5 MJ publ / new    "
+          "4 MJ publ / new    R publ / new")
+    for w in WINDOWS:
+        print(f"   {'':37}{w:2d}   {sp_pub[(w, 8.5)]:5.1f} / {sp_new[(w, 8.5)]:5.1f}     "
+              f"{sp_pub[(w, 4.0)]:5.1f} / {sp_new[(w, 4.0)]:5.1f}     "
+              f"{r_pub[w]:4.2f} / {r_new[w]:4.2f}")
+    if not (q1 and q2):
+        print("GATE: correctness incomplete -- P1-P4 NOT judged; table above is PARTIAL")
+    else:
+        jobs = ms_jobs(caps)
+        o1 = [(w, c) for w, c, sd in jobs if sd == "max" and gain[(w, c, sd)] > P1_MAX_GAIN]
+        o2 = [w for w, c, sd in jobs if sd == "min" and c == 8.5
+              and gain[(w, c, sd)] > P2_MAX_GAIN]
+        o3 = [w for w, c, sd in jobs if sd == "min" and c == 4.0
+              and gain[(w, c, sd)] > P3_MAX_GAIN]
+        print(f"P1 max-side gain <= {P1_MAX_GAIN:g} km/h; over: {o1}: {er.pred(not o1)}")
+        print(f"P2 8.5 MJ min-side gain <= {P2_MAX_GAIN:g} km/h; over: {o2}: "
+              f"{er.pred(not o2)}")
+        print(f"P3 4 MJ min-side gain <= {P3_MAX_GAIN:g} km/h; over: {o3}: "
+              f"{er.pred(not o3)}")
+        p4 = (all(abs(r_new[w] / r_pub[w] - 1.0) <= P4_REL for w in (8, 10))
+              and r_new[14] >= P4_W14_MIN)
+        print(f"P4 restated R within +-{P4_REL:.0%} in W8 / W10 and W14 >= {P4_W14_MIN:g}: "
+              f"{er.pred(p4)}")
+        big = [(w, c, sd, round(g, 2)) for (w, c, sd), g in gain.items()
+               if (w, c, sd) != DIAG and g > TRIGGER_GAIN]
+        print("DECISION TRIGGER: " + (f"gain > {TRIGGER_GAIN:g} km/h at {big} -> the "
+              "15-window multi-start (20b) is recommended" if big else
+              f"no gain > {TRIGGER_GAIN:g} km/h -> output A 2-sigma headline closes"))
+    make_ms_figures(gain, sp_pub, sp_new, r_pub, r_new, caps)
+
+
+def make_ms_figures(gain, sp_pub, sp_new, r_pub, r_new, caps):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    keys = [(w, c, sd) for w in WINDOWS for c in caps for sd in SIDES]
+    lim = {("max", 8.5): P1_MAX_GAIN, ("max", 4.0): P1_MAX_GAIN,
+           ("min", 8.5): P2_MAX_GAIN, ("min", 4.0): P3_MAX_GAIN}
+    figA, ax = plt.subplots(figsize=(11, 4.2))
+    x = np.arange(len(keys))
+    g = np.array([gain[k] for k in keys])
+    cols = ["tab:blue" if k[1] == 8.5 else "tab:orange" for k in keys]
+    ax.bar(x, g, color=cols, edgecolor="k", lw=0.5)
+    ax.plot(x, [lim[(k[2], k[1])] for k in keys], "k_", ms=18, mew=1.5,
+            label="registered limit (P1-P3)")
+    ax.axhline(0.0, color="k", lw=0.6)
+    for i, k in enumerate(keys):
+        if k == DIAG:
+            ax.text(i, g[i], " 19a", ha="center", va="bottom", fontsize=7)
+    ax.set_xticks(x)
+    ax.set_xticklabels([f"W{w}\n{c:g} {sd}" for w, c, sd in keys], fontsize=7)
+    ax.set_ylabel("gain over published 2$\\sigma$ [km/h]")
+    ax.set_title("Multi-start (validation): second start from the d4 lap, ds 6, common "
+                 "$\\delta T$ (blue 8.5 MJ, orange 4 MJ; W14 4 MJ min = 19a diagnostic)")
+    ax.grid(alpha=0.3, axis="y")
+    ax.legend(fontsize=8)
+    figA.tight_layout()
+    fa = HERE / "envelope_multistart_validation.png"
+    figA.savefig(fa, dpi=130)
+    plt.close(figA)
+
+    figB, ax = plt.subplots(figsize=(10, 4.4))
+    x = np.arange(len(WINDOWS))
+    bars = [(8.5, "publ"), (8.5, "new"), (4.0, "publ"), (4.0, "new")]
+    wdt = 0.8 / len(bars)
+    ccol = {8.5: "tab:blue", 4.0: "tab:orange"}
+    for k, (cap, which) in enumerate(bars):
+        sp = sp_pub if which == "publ" else sp_new
+        ax.bar(x + (k - 1.5) * wdt, [sp[(w, cap)] for w in WINDOWS], wdt,
+               color=ccol[cap], hatch="" if which == "publ" else "//", edgecolor="k",
+               lw=0.5, label=f"{cap:g} MJ, {'published' if which == 'publ' else 'restated'}")
+    top = max(max(sp_pub.values()), max(sp_new.values()))
+    for j, w in enumerate(WINDOWS):
+        ax.text(x[j], 1.04 * top, f"R {r_pub[w]:.2f} -> {r_new[w]:.2f}", ha="center",
+                fontsize=8)
+    ax.set_ylim(0, 1.15 * top)
+    ax.set_xticks(x)
+    ax.set_xticklabels([f"W{w}" for w in WINDOWS])
+    ax.set_ylabel(r"$\varphi_{max} - \varphi_{min}$ [km/h]")
+    ax.set_title(f"Output A headline restated after the second start ({mc.VERSION}, T2, "
+                 f"Suzuka Q, ds 6, common $\\delta T$)")
+    ax.grid(alpha=0.3, axis="y")
+    ax.legend(fontsize=8, ncol=2, loc="lower right")
+    figB.tight_layout()
+    fb = HERE / "envelope_multistart_engineering.png"
+    figB.savefig(fb, dpi=130)
+    plt.close(figB)
+    print(f"figures: {fa.name}, {fb.name} in scripts/")
+
+
 def report(caps):
     print(f"=== output A mesh bias ({mc.VERSION}, T2, Suzuka Q): windows "
           f"{list(WINDOWS)}, ds {DS_BASE:g} -> {DS_FINE:g} m, tag {TAG} ===")
@@ -517,6 +755,7 @@ def report(caps):
         print(f"(likeliest miss registered: W{LIKELIEST_MISS[0]} at "
               f"{LIKELIEST_MISS[1]:g} MJ)")
     diag_section(caps)
+    ms_section(caps)
     make_figures(caps, refs, tag_of, sp, rr)
 
 
@@ -610,7 +849,7 @@ def main():
     from plot_gate1_qss import RULE_VERSION
     from collocate_gate1 import energy_rules
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("mode", choices=("run", "diag", "report"))
+    ap.add_argument("mode", choices=("run", "diag", "ms", "report"))
     ap.add_argument("--force", action="store_true", help="redo existing results")
     ap.add_argument("--verbose", action="store_true", help="full IPOPT log")
     a = ap.parse_args()
@@ -624,6 +863,8 @@ def main():
     print(f"[{mc.VERSION}] laps: {mc.OUT}\n        envelope: {er.OUT}  caps {caps} MJ")
     if a.mode == "run":
         run(caps, a.force, a.verbose)
+    elif a.mode == "ms":
+        run_ms(caps, a.force, a.verbose)
     elif a.mode == "diag":
         diag(caps, a.force, a.verbose)
     else:
