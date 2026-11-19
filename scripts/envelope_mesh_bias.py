@@ -7,7 +7,7 @@ headline (the spread of near-optimal peak speeds on the long straights, 4 MJ vs 
 was not measured. This script re-solves the three long-straight windows of the headline
 at ds 4 and compares.
 
-
+Design (locked: decision 18a; Rule 24 knobs disclosed):
   windows   W8, W10, W14 -- the headline windows (X2 set). A window is its apex
             interval (hazard.windows.window_nodes), so the ds-4 window is the SAME
             stretch of track as at ds 6: indices cannot shift.
@@ -47,11 +47,42 @@ A-priori (Rule 13), registered before the run (the ds-6 values are read from dis
   Likeliest miss: W10 at 4 MJ (G3 chord test: a structure jump between 1 and 2 sigma;
   v15: the 4 MJ W10 peak moves with the eps choice).
 
-Two modes:
+RESULT (18 Nov 2026): K1-K4 PASS, M1-M4 PASS; likeliest miss wrong (W10 4 MJ moved
++5 %). R ds 6 -> 4: W10 2.64 -> 2.56, W14 2.41 -> 3.43, W8 1.80 -> 1.73. Max sides move
+<= 0.9 km/h; min sides 0.5-1.7 km/h deeper, except W14 4 MJ min 297.2 -> 287.2 km/h,
+which carries the whole W14 change.
+
+DIAGNOSTIC (decision 19a): is the W14 4 MJ min change the mesh / eps, or was the ds-6
+d2 min a local optimum (output A is an inner bound)? One ds-6 solve with everything as
+the ds-6 d2 solve (reference, eps 0.18, budget J*_reg + 24.9 ms, window nodes, policy)
+EXCEPT the warm start: the ds-4 b2 min lap, interpolated onto the ds-6 mesh by
+mesh_convergence.cont_warm (every state and control). The first b2 run did not save
+f_x / p_km / f_xm, so the ds-4 solve is first repeated with every field saved into a
+separate file (*_full; the original record stands); IPOPT is deterministic on one
+machine, so that repeat is itself a check. The kernel's eps guard (Debug #8) compares
+the budget's eps with the reference's: the budget here is the ds-6 reference's, so the
+warm namespace carries the ds-6 reference eps -- the ds-4 lap is a starting point only.
+Registered before the run:
+  D0 (correctness) the ds-4 repeat converges and reproduces phi to <= 0.05 km/h
+  D1 (correctness) the diagnostic converges (ok / acc), within budget, on the ds-6 W14
+     nodes, eps = the ds-6 reference eps, budget = the d2 file's budget to 1e-9 s
+  D2 (prediction) phi_dg >= 297.2 - 2.0 = 295.2 km/h -- explanation 1 (mesh / eps);
+     basis: at the ds-4 dual (57 (m/s)/s) a further 2.8 m/s needs ~49 ms more budget,
+     about the whole 4-sigma budget, so the 287 km/h lap should not fit in 24.9 ms at
+     ds 6 -- but a dual is local and cannot exclude a separate basin.
+  Verdict rule (registered): phi_dg >= 295.2 -> mesh / eps (the ds-6 d2 min stands);
+  phi_dg <= 289.2 -> the ds-6 d2 min was a local optimum (loose inner bound); between
+  -> both contribute, split reported. Any phi_dg below the d2 value is a legal ds-6 lap
+  in the same budget, so the more extreme of the two is the ds-6 2-sigma min (the
+  option-b logic of decision 10), and the ds-6 W14 4 MJ spread / R are restated.
+
+Modes:
   run    : solve every missing (window, cap, side); resumable, one .npz each in
            data/envelope/<VERSION>-<MODEL_FORM>/ds4_W{ww}_{side}_r{cap}_b2.npz
            (gitignored). A failed solve is recorded, not retried. K1 / K2 are judged
            here (they need the world) and saved into every result.
+  diag   : the decision-19a diagnostic (two solves: the ds-4 repeat, then ds 6),
+           resumable, then its section of the report
   report : judge K1-K4 and M1-M4, print the table, write Figure A (validation: v(s)
            through each window, ds 6 vs ds 4, reference and the max / min laps) and
            Figure B (engineering: spread per window and cap, ds 6 vs ds 4, with R)
@@ -60,6 +91,8 @@ Two modes:
 Run (longest window first):
   .venv\\Scripts\\python -u scripts\\envelope_mesh_bias.py run > data\\envelope_mesh_bias_run.txt 2>&1
   .venv\\Scripts\\python scripts\\envelope_mesh_bias.py report > data\\envelope_mesh_bias_report.txt 2>&1
+Run (diagnostic):
+  .venv\\Scripts\\python -u scripts\\envelope_mesh_bias.py diag > data\\envelope_mesh_bias_diag.txt 2>&1
 """
 import argparse
 import sys
@@ -85,6 +118,9 @@ M2_REL = 0.20
 M3_MIN_FRAC = 0.9
 M4_BAND = (0.8, 1.5)
 LIKELIEST_MISS = (10, 4.0)
+DIAG = (14, 4.0, "min")                     # decision 19a
+D0_TOL_KMH = 0.05
+D2_BAND_KMH = 2.0                           # either side of the d2 / b2 values
 
 
 def _fname(w, side, cap):
@@ -125,6 +161,46 @@ def window_identity(win, s_base, s_fine, L):
     d_out = np.mod(win.apex_out - sn[-1], L)
     near = bool(d_in < h4 + 1e-9 and d_out < h4 + 1e-9)
     return same, inside and near, idx4
+
+
+def _solve(ctx, s, kappa, theta, cap, spec, warm, verbose):
+    from stresstest.physics import collocation as co
+    return co.solve_collocation(
+        s, kappa, theta, ctx["m"], ctx["grip"].mu, ctx["grip"].q_l,
+        recharge_cap_mj=cap, v_warm=warm.v, pk_warm=warm.p_k,
+        soc_window_mj=ctx["soc"], ers_abs_cap_kw=ctx["ers"], q_d=ctx["q_d"],
+        polish=True, max_iter=mc.MAX_ITER, verbose=verbose, envelope=spec, warm=warm,
+        ipopt_options=er.ACCEPTABLE, **ctx["tables"])
+
+
+def _solve_save(f, ctx, s, kappa, theta, cap, spec, warm, meta, verbose, label):
+    """One envelope solve; every field the kernel's warm path and result_from_npz read
+    is saved (the first b2 run saved too few for a warm start -- fixed here). A failed
+    solve is recorded, not retried. Returns the saved dict or None."""
+    t0 = time.perf_counter()
+    try:
+        r = _solve(ctx, s, kappa, theta, cap, spec, warm, verbose)
+    except RuntimeError as e:
+        wall = time.perf_counter() - t0
+        np.savez(f, failed=True, wall_s=wall, msg=str(e)[:500], **meta)
+        print(f"   {label}: FAILED after {wall/60:.1f} min", flush=True)
+        return None
+    wall = time.perf_counter() - t0
+    out = dict(failed=False, wall_s=wall, s=r.s, v=r.v, E=r.E, t=r.t, p_k=r.p_k,
+               p_ice=r.p_ice, f_x=r.f_x, p_km=r.p_km, f_xm=r.f_xm, lap=r.lap_time_s,
+               j_reg=r.j_reg, reg_penalty=r.reg_penalty, eps_final=r.eps_final,
+               iters=r.iters, success=r.success, phi=r.phi_exact_ms,
+               dual=r.budget_dual, deploy=r.deploy_mj, harvest=r.harvest_mj,
+               shadow=r.recharge_shadow_s_per_mj, status=r.return_status,
+               constr_viol=r.constr_viol, inf_du=r.inf_du,
+               term_policy="ACCEPTABLE_TIGHT")
+    np.savez(f, **out, **meta)
+    phi_ref = float(np.max(warm.v[spec.nodes])) if len(warm.v) == len(s) else np.nan
+    print(f"   {label}: phi {r.phi_exact_ms*MS_TO_KMH:.1f} km/h (warm "
+          f"{phi_ref*MS_TO_KMH:.1f}), slack {spec.j_budget - r.j_reg:+.1e} s, dual "
+          f"{r.budget_dual:.2f}, iters {r.iters}, {r.return_status} ({wall/60:.1f} min)",
+          flush=True)
+    return out
 
 
 def run(caps, force, verbose=False):
@@ -184,34 +260,146 @@ def run(caps, force, verbose=False):
                             apex_in=win.apex_in, apex_out=win.apex_out,
                             k1=k1_all, k1_window=k1[wi], k2=k2,
                             model_form=co.MODEL_FORM)
-                t0 = time.perf_counter()
-                try:
-                    r = co.solve_collocation(
-                        s4, kappa4, theta4, ctx["m"], ctx["grip"].mu, ctx["grip"].q_l,
-                        recharge_cap_mj=cap, v_warm=ref.v, pk_warm=ref.p_k,
-                        soc_window_mj=ctx["soc"], ers_abs_cap_kw=ctx["ers"],
-                        q_d=ctx["q_d"], polish=True, max_iter=mc.MAX_ITER,
-                        verbose=verbose, envelope=spec, warm=ref,
-                        ipopt_options=er.ACCEPTABLE, **ctx["tables"])
-                except RuntimeError as e:          # recorded, not retried
-                    wall = time.perf_counter() - t0
-                    np.savez(f, failed=True, wall_s=wall, msg=str(e)[:500], **meta)
-                    print(f"   W{wi} {side} {cap:g} MJ: FAILED after {wall/60:.1f} min",
-                          flush=True)
-                    continue
-                wall = time.perf_counter() - t0
-                np.savez(f, failed=False, wall_s=wall, s=r.s, v=r.v, E=r.E, t=r.t,
-                         p_k=r.p_k, lap=r.lap_time_s, j_reg=r.j_reg,
-                         eps_final=r.eps_final, iters=r.iters, success=r.success,
-                         phi=r.phi_exact_ms, dual=r.budget_dual, status=r.return_status,
-                         constr_viol=r.constr_viol, inf_du=r.inf_du,
-                         term_policy="ACCEPTABLE_TIGHT", **meta)
-                phi_ref = float(np.max(ref.v[idx4]))
-                print(f"   W{wi} {side} {cap:g} MJ: phi {r.phi_exact_ms*MS_TO_KMH:.1f} "
-                      f"km/h (ref {phi_ref*MS_TO_KMH:.1f}), slack "
-                      f"{spec.j_budget - r.j_reg:+.1e} s, dual {r.budget_dual:.2f}, "
-                      f"iters {r.iters}, {r.return_status} ({wall/60:.1f} min)",
-                      flush=True)
+                _solve_save(f, ctx, s4, kappa4, theta4, cap, spec, ref, meta, verbose,
+                            f"W{wi} {side} {cap:g} MJ")
+
+
+def _fname_full():
+    w, cap, side = DIAG
+    return er.OUT / f"ds{DS_FINE:g}_W{w:02d}_{side}_r{cap:g}_{TAG}_full.npz"
+
+
+def _fname_dg():
+    w, cap, side = DIAG
+    return er.OUT / f"ds{DS_BASE:g}_W{w:02d}_{side}_r{cap:g}_dg.npz"
+
+
+def _npz(f):
+    if not f.exists():
+        return None
+    d = dict(np.load(f, allow_pickle=False))
+    return {k: (v.item() if np.ndim(v) == 0 else v) for k, v in d.items()}
+
+
+def diag(caps, force, verbose=False):
+    """Decision 19a: the ds-4 repeat with every field, then the ds-6 solve warm-started
+    from it. Everything but the warm start is the ds-6 d2 solve."""
+    from stresstest.physics import collocation as co
+    from collocate_gate1 import collo_world
+    from hazard_windows_suzuka import build_windows
+    from stresstest.hazard.windows import window_nodes
+
+    wi, cap, side = DIAG
+    b = build_windows()
+    win = {w.index: w for w in b["wins"]}[wi]
+    ctx = mc.setup()
+    s4, kappa4, theta4, L = collo_world(ctx["world"], DS_FINE)
+    s6, kappa6, theta6, L6 = collo_world(ctx["world"], DS_BASE)
+    if not (np.isclose(L, L6) and np.allclose(s6, b["s_c"])):
+        raise ValueError("ds-6 solve mesh and window mesh differ")
+    idx4, _, _ = window_nodes(win.apex_in, win.apex_out, s4, L)
+    d_t, _ = common_dt(caps)
+    orig = _load(wi, side, cap)
+    if orig is None or orig["failed"] or not orig["success"]:
+        print("the original b2 solve is missing or failed -- run 'run' first")
+        return
+    # step 1: the ds-4 repeat, every field saved (original record untouched)
+    f1 = _fname_full()
+    if force or not f1.exists():
+        d, start = mc.load_best(mc.OUT, DS_FINE, cap)
+        ref4 = er.result_from_npz(d)
+        spec4 = co.EnvelopeSpec(nodes=idx4, sense=side, j_budget=ref4.j_reg + d_t,
+                                eps=ref4.eps_final)
+        if not (np.array_equal(idx4, np.asarray(orig["nodes"], int))
+                and abs(spec4.j_budget - float(orig["budget"])) <= TOL_DT_S):
+            raise ValueError("ds-4 repeat would not be the original solve (nodes / budget)")
+        meta = dict(window=wi, sense=side, recharge_cap=cap, tag=TAG + "_full",
+                    ds=DS_FINE, delta_t=d_t, budget=spec4.j_budget, ref_start=start,
+                    ref_eps=ref4.eps_final, nodes=idx4, phi_orig=float(orig["phi"]),
+                    model_form=co.MODEL_FORM)
+        print(f"--- step 1: ds-{DS_FINE:g} repeat of W{wi} {cap:g} MJ {side} (original phi "
+              f"{float(orig['phi'])*MS_TO_KMH:.2f} km/h)", flush=True)
+        _solve_save(f1, ctx, s4, kappa4, theta4, cap, spec4, ref4, meta, verbose,
+                    f"ds{DS_FINE:g} W{wi} {side} {cap:g} MJ repeat")
+    src = _npz(f1)
+    if src is None or src["failed"] or not src["success"]:
+        print("step 1 failed -- the diagnostic is not run")
+        diag_section(caps)
+        return
+    # step 2: ds 6, everything as d2 but the warm start
+    f2 = _fname_dg()
+    if force or not f2.exists():
+        ref6, start6 = er.reference(cap)
+        d2 = er._load(wi, side, cap, "d2")
+        spec6 = co.EnvelopeSpec(nodes=np.asarray(win.nodes, int), sense=side,
+                                j_budget=ref6.j_reg + d_t, eps=ref6.eps_final)
+        warm = mc.cont_warm(src, s6)
+        warm.eps_final = ref6.eps_final       # the budget's eps (module docstring)
+        meta = dict(window=wi, sense=side, recharge_cap=cap, tag="dg", ds=DS_BASE,
+                    delta_t=d_t, budget=spec6.j_budget, ref_start=start6,
+                    ref_eps=ref6.eps_final, ref_lap=ref6.lap_time_s,
+                    ref_jreg=ref6.j_reg, nodes=np.asarray(win.nodes, int),
+                    warm_src=str(f1.name), d2_budget=float(d2["budget"]),
+                    d2_nodes_same=bool(np.array_equal(np.asarray(d2["nodes"], int),
+                                                      np.asarray(win.nodes, int))),
+                    model_form=co.MODEL_FORM)
+        print(f"--- step 2: ds-{DS_BASE:g} W{wi} {cap:g} MJ {side}, warm from the ds-"
+              f"{DS_FINE:g} lap (d2 phi {float(d2['phi'])*MS_TO_KMH:.2f} km/h)", flush=True)
+        _solve_save(f2, ctx, s6, kappa6, theta6, cap, spec6, warm, meta, verbose,
+                    f"ds{DS_BASE:g} W{wi} {side} {cap:g} MJ diagnostic")
+    diag_section(caps)
+
+
+def diag_section(caps):
+    wi, cap, side = DIAG
+    src, dg = _npz(_fname_full()), _npz(_fname_dg())
+    d2, d4 = er._load(wi, side, cap, "d2"), er._load(wi, side, cap, "d4")
+    if src is None and dg is None:
+        return
+    print(f"--- diagnostic (decision 19a): W{wi} {cap:g} MJ {side} ---")
+    d0 = (src is not None and not src["failed"] and bool(src["success"])
+          and abs(float(src["phi"]) - float(src["phi_orig"])) * MS_TO_KMH <= D0_TOL_KMH)
+    if src is not None and not src["failed"]:
+        print(f"   ds-{DS_FINE:g} repeat: phi {float(src['phi'])*MS_TO_KMH:.3f} vs original "
+              f"{float(src['phi_orig'])*MS_TO_KMH:.3f} km/h, iters {int(src['iters'])}")
+    print(f"D0 ds-{DS_FINE:g} repeat converged and reproduces phi to <= {D0_TOL_KMH:g} km/h: "
+          f"{er.ok(d0)}")
+    if dg is None or dg["failed"] or not dg["success"] or d2 is None:
+        print("D1 diagnostic converged, within budget, ds-6 nodes / eps / budget: FAIL "
+              f"({'not run' if dg is None else 'failed' if dg['failed'] else 'not converged'})")
+        return
+    slack = float(dg["budget"]) - float(dg["j_reg"])
+    d1 = (slack >= -er.TOL_BUDGET_S and bool(dg["d2_nodes_same"])
+          and np.isclose(float(dg["eps_final"]), float(dg["ref_eps"]))
+          and abs(float(dg["budget"]) - float(d2["budget"])) <= TOL_DT_S)
+    p_dg, p_d2 = float(dg["phi"]) * MS_TO_KMH, float(d2["phi"]) * MS_TO_KMH
+    p_b2 = float(_load(wi, side, cap)["phi"]) * MS_TO_KMH
+    print(f"   ds-{DS_BASE:g} diagnostic: phi {p_dg:.2f} km/h (d2 {p_d2:.2f}, ds-{DS_FINE:g} "
+          f"b2 {p_b2:.2f}), slack {slack:+.1e} s, dual {float(dg['dual']):.2f} (d2 dual "
+          f"{float(d2['dual']):.2f}), iters {int(dg['iters'])}, {dg['status']}")
+    if d4 is not None and not d4["failed"]:
+        print(f"   context: ds-{DS_BASE:g} d4 (4 sigma) phi {float(d4['phi'])*MS_TO_KMH:.2f} km/h")
+    print(f"D1 diagnostic converged, within budget, ds-6 nodes / eps / budget: {er.ok(d1)}")
+    if not (d0 and d1):
+        print("GATE: correctness incomplete -- D2 and the verdict NOT judged")
+        return
+    print(f"D2 phi_dg >= {p_d2:.1f} - {D2_BAND_KMH:g} = {p_d2 - D2_BAND_KMH:.1f} km/h "
+          f"(mesh / eps): {er.pred(p_dg >= p_d2 - D2_BAND_KMH)}")
+    if p_dg >= p_d2 - D2_BAND_KMH:
+        v = "MESH / EPS -- the ds-6 d2 min stands"
+    elif p_dg <= p_b2 + D2_BAND_KMH:
+        v = "LOCAL OPTIMUM -- the ds-6 d2 min was a loose inner bound"
+    else:
+        v = "BOTH contribute"
+    print(f"VERDICT (registered rule): {v}")
+    if p_dg < p_d2:
+        mx = er._load(wi, "max", cap, "d2")
+        p_mx = float(mx["phi"]) * MS_TO_KMH
+        x2 = er._load(wi, "max", 8.5, "x2"), er._load(wi, "min", 8.5, "x2")
+        s85 = (float(x2[0]["phi"]) - float(x2[1]["phi"])) * MS_TO_KMH
+        print(f"   restated ds-{DS_BASE:g} 2-sigma min {p_dg:.2f} km/h (more extreme than d2 "
+              f"by {p_d2 - p_dg:.2f}): W{wi} {cap:g} MJ spread {p_mx - p_d2:.1f} -> "
+              f"{p_mx - p_dg:.1f} km/h, R {(p_mx - p_d2)/s85:.2f} -> {(p_mx - p_dg)/s85:.2f}")
 
 
 def report(caps):
@@ -318,6 +506,7 @@ def report(caps):
               f"{er.pred(not off4)}")
         print(f"(likeliest miss registered: W{LIKELIEST_MISS[0]} at "
               f"{LIKELIEST_MISS[1]:g} MJ)")
+    diag_section(caps)
     make_figures(caps, refs, tag_of, sp, rr)
 
 
@@ -411,7 +600,7 @@ def main():
     from plot_gate1_qss import RULE_VERSION
     from collocate_gate1 import energy_rules
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("mode", choices=("run", "report"))
+    ap.add_argument("mode", choices=("run", "diag", "report"))
     ap.add_argument("--force", action="store_true", help="redo existing results")
     ap.add_argument("--verbose", action="store_true", help="full IPOPT log")
     a = ap.parse_args()
@@ -425,6 +614,8 @@ def main():
     print(f"[{mc.VERSION}] laps: {mc.OUT}\n        envelope: {er.OUT}  caps {caps} MJ")
     if a.mode == "run":
         run(caps, a.force, a.verbose)
+    elif a.mode == "diag":
+        diag(caps, a.force, a.verbose)
     else:
         report(caps)
 
