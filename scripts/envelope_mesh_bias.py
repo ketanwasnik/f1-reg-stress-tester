@@ -75,6 +75,16 @@ Registered before the run:
   -> both contribute, split reported. Any phi_dg below the d2 value is a legal ds-6 lap
   in the same budget, so the more extreme of the two is the ds-6 2-sigma min (the
   option-b logic of decision 10), and the ds-6 W14 4 MJ spread / R are restated.
+RESULT (19 Nov 2026): D0 PASS (287.190 reproduced exactly, 1443 iters); D1 PASS;
+D2 PREDICTION MISSED -- phi_dg 289.68 km/h (d2 297.18; ds-4 b2 287.19). VERDICT: BOTH
+contribute -- of the 10.0 km/h ds 6 -> 4 change, 7.5 is a ds-6 local optimum (the d2
+min was a loose inner bound) and 2.5 is mesh / eps. The diagnostic lands in a
+different basin: dual 28.55 vs d2 86.06, so the dual argument behind D2 (a slope of
+the d2 basin) could not see it. Restated ds-6 2-sigma (option-b logic): W14 4 MJ min
+289.68, spread 18.5 -> 26.0 km/h, R 2.41 -> 3.38 -- against ds-4 3.43 (x1.01). With
+the local optimum removed, all three headline ratios move <= 4 % with the mesh
+(x0.97, x1.01, x0.96). The 4-sigma W14 4 MJ min (d4, 285.53) is more extreme than the
+restated 2-sigma, so the 4-sigma table stands.
 
 Modes:
   run    : solve every missing (window, cap, side); resumable, one .npz each in
