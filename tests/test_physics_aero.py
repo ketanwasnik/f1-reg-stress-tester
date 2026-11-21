@@ -195,3 +195,123 @@ def test_fit_drag_no_coast_samples():
     assert fit.n == 0
     assert not fit.sufficient
     assert np.isnan(fit.q_d)
+
+# --- build_apex_samples (decision 23a: the solver's curvature definition) -----------
+def _apex_world(mu=1.7, q_l=5.0, offset=30.0, L=3000.0, m=M):
+    """Two corners on a 3 km lap: a slow hairpin-like and a fast one. The measured
+    speed minimum sits `offset` m after each curvature peak (as on a real lap), and
+    equals the grip-limited speed AT THE PEAK curvature, so a fit on the peak
+    recovers (mu, q_l) exactly; kappa at the minimum is lower than the peak."""
+    s_grid = np.arange(0.0, L, 16.0)
+    kap = np.zeros_like(s_grid)
+    peaks = [(800.0, 0.040), (2000.0, -0.012)]      # a left- and a right-hander
+    for sp, kp in peaks:
+        kap += kp * np.exp(-0.5 * ((s_grid - sp) / 40.0) ** 2)
+    th = np.zeros_like(s_grid)
+    sa = np.arange(0.0, L, 5.0)
+    va = np.full_like(sa, 120.0)                 # above both corners' v_c (111, 34 m/s)
+    ta = np.full_like(sa, 100.0)
+    ba = np.zeros_like(sa)
+    for sp, _ in peaks:
+        kg = np.abs(kap[np.argmin(np.abs(s_grid - sp))])
+        k_node = float(np.max(np.abs(kap[np.abs(s_grid - sp) <= 100.0])))
+        assert k_node == kg
+        vc = np.sqrt(mu * G_STD * m / (m * k_node - mu * q_l))
+        nb = np.abs(sa - (sp + offset)) <= 60.0
+        va[nb] = vc + 0.02 * (sa[nb] - (sp + offset)) ** 2 / 60.0   # min at sp+offset
+        ta[nb] = 40.0
+    bounds = [(sp - 150.0, sp + 150.0) for sp, _ in peaks]
+    return dict(bounds=bounds, s_grid=s_grid, kap=kap, th=th, sa=sa, va=va, ta=ta,
+                ba=ba, L=L, peaks=peaks)
+
+
+def _apex(w, **kw):
+    return aero.build_apex_samples(w["bounds"], w["s_grid"], w["kap"], w["th"], w["sa"],
+                                   w["va"], w["ta"], w["ba"], w["L"], gap_tol=25.0, **kw)
+
+
+def test_apex_samples_take_the_grid_peak_not_the_minimum():
+    w = _apex_world()
+    smp = _apex(w)
+    for c, (sp, _) in zip(smp, w["peaks"]):
+        nodes = np.abs(w["s_grid"] - sp) <= 150.0
+        assert c.reason == "ok"
+        assert abs(c.kappa) == pytest.approx(np.max(np.abs(w["kap"][nodes])), abs=0)
+        assert c.s == pytest.approx(w["s_grid"][nodes][np.argmax(np.abs(w["kap"][nodes]))])
+
+
+def test_apex_fit_recovers_mu_and_ql_where_the_minimum_is_off_peak():
+    # the key consistency property: minimum 30 m past the peak, fit still exact
+    w = _apex_world(mu=1.7, q_l=5.0, offset=30.0)
+    smp = _apex(w)
+    smp = smp + [aero.CornerSample(s=c.s, v=c.v, kappa=c.kappa, theta=0.0, brake=0.0,
+                                   flat=False) for c in smp]   # 4 rows for a residual
+    fit = aero.fit_corner_grip(smp, M, n_boot=20)
+    assert fit.mu == pytest.approx(1.7, rel=1e-3)
+    assert fit.q_l == pytest.approx(5.0, rel=1e-3)
+
+
+def test_apex_flat_when_throttle_full_and_no_brake():
+    w = _apex_world()
+    nb = np.abs(w["sa"] - 2030.0) <= 60.0
+    w["ta"][nb] = 100.0                       # flat out through the fast corner
+    smp = _apex(w)
+    assert smp[0].reason == "ok"
+    assert smp[1].reason == "flat" and smp[1].flat
+
+
+def test_apex_braking_at_the_minimum_is_excluded_not_flat():
+    w = _apex_world()
+    nb = np.abs(w["sa"] - 2030.0) <= 60.0
+    w["ta"][nb] = 100.0
+    w["ba"][nb] = 100.0                       # full brake: not pure-lateral
+    c = _apex(w)[1]
+    assert c.reason == "brake" and c.flat
+
+
+def test_apex_light_trail_brake_is_kept():
+    w = _apex_world()
+    nb = np.abs(w["sa"] - 2030.0) <= 60.0
+    w["ba"][nb] = 30.0                        # below max_brake: kept
+    assert _apex(w)[1].reason == "ok"
+
+
+def test_apex_unmeasured_on_a_sample_gap():
+    w = _apex_world()
+    keep = ~((w["sa"] > 790.0) & (w["sa"] < 830.0))     # 40 m hole at the apex
+    w["sa"], w["va"], w["ta"], w["ba"] = (w[k][keep] for k in ("sa", "va", "ta", "ba"))
+    smp = _apex(w)
+    assert smp[0].reason == "unmeasured" and smp[0].flat
+    assert smp[1].reason == "ok"
+
+
+def test_apex_corner_wrapping_s0():
+    w = _apex_world()
+    L = w["L"]
+    sh = 2192.0                    # hairpin peak -> s = 2992; its minimum (+30 m) wraps to 22
+    w["s_grid"] = (w["s_grid"] + sh) % L
+    o = np.argsort(w["s_grid"])
+    w["s_grid"], w["kap"], w["th"] = w["s_grid"][o], w["kap"][o], w["th"][o]
+    w["sa"] = (w["sa"] + sh) % L
+    o = np.argsort(w["sa"])
+    w["sa"], w["va"], w["ta"], w["ba"] = (w[k][o] for k in ("sa", "va", "ta", "ba"))
+    w["bounds"] = [((800.0 + sh - 150.0) % L, (800.0 + sh + 150.0) % L)]   # wraps
+    c = _apex(w)[0]
+    assert c.reason == "ok"
+    assert c.s == pytest.approx((800.0 + sh) % L)
+    k0 = np.abs(w["s_grid"] - c.s) < 1e-9
+    vc = np.sqrt(1.7 * G_STD * M / (M * 0.040 - 1.7 * 5.0))
+    assert c.v == pytest.approx(vc, rel=1e-6)              # minimum found across s = 0
+    assert k0.any()
+    assert abs(c.kappa) == pytest.approx(0.040, rel=1e-6)
+
+
+def test_apex_one_sample_per_corner_even_without_a_grid_node():
+    # a corner span shorter than the grid spacing must still yield a sample (callers
+    # zip samples with bounds); run 1 of grip_fit_peak misaligned and crashed on it
+    w = _apex_world()
+    w["bounds"] = [w["bounds"][0], (1400.0, 1405.0), w["bounds"][1]]   # no node in 1400-1405
+    smp = _apex(w)
+    assert len(smp) == len(w["bounds"])
+    assert smp[1].reason == "no-node" and smp[1].flat
+    assert smp[0].reason == "ok" and smp[2].reason == "ok"

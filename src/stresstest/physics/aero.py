@@ -166,6 +166,99 @@ def build_corner_samples(corner_bounds, s_grid, kappa_grid, theta_grid,
     return samples
 
 
+APEX_HALF_M = 50.0      # m; measured-minimum search half-width around the
+                        # curvature peak (as the step-6 / diagnosis corner minima)
+FLAT_THROTTLE = 98.0    # throttle (0-100) at or above which, with no brake, the
+                        # measured minimum is taken flat (not grip-limited)
+BRAKE_ON = 1.0          # brake channel above this = braking (0/100 channel)
+MAX_BRAKE_APEX = 50.0   # brake above this at the minimum: not pure-lateral (as the
+                        # old build_corner_samples max_brake) -> excluded
+
+
+def build_apex_samples(corner_bounds, s_grid, kappa_grid, theta_grid,
+                       aligned_s, aligned_v, aligned_throttle, aligned_brake,
+                       lap_length, gap_tol, half=APEX_HALF_M,
+                       flat_throttle=FLAT_THROTTLE, brake_on=BRAKE_ON,
+                       max_brake=MAX_BRAKE_APEX):
+    """Corner samples on the SOLVER's curvature definition (decision 23a).
+
+    The QSS / collocation solvers interpolate kappa linearly between the grid
+    nodes (world kappa_on_raw at the raw trace points), so the tightest curvature
+    any solver mesh can see in a corner -- the one that sets its grip-limited
+    speed, v_c = sqrt(mu m g cos(theta) / (m |kappa| - mu q_l)) -- is the largest
+    |kappa| at a grid node inside the corner, reached as the mesh is refined. The
+    fit must use the same number, or its mu / q_l are calibrated to a different
+    curvature than the solver applies (the corner-speed diagnosis: kappa at the
+    measured minimum is a median 0.66 of the peak; committed corners -50 km/h).
+
+    Per corner (s0, s1): the grid node of max |kappa| inside the span gives
+    (s_pk, kappa_pk, theta_pk); the measured speed minimum within +-half of s_pk
+    gives v. Classes (reason):
+      "unmeasured"  fewer than 3 samples, or a sample gap > gap_tol, in +-half
+      "flat"        throttle >= flat_throttle and brake <= brake_on at the
+                    minimum: the driver is flat out, the speed is not grip-
+                    limited (independent of mu / q_l -- no circularity; replaces
+                    the dip / edge tests, which excluded every fast corner)
+      "brake"       brake > max_brake at the minimum: the regression assumes pure
+                    lateral load (v' ~ 0, F_x ~ 0); a minimum set while braking --
+                    often for the NEXT corner -- is not this corner's grip limit
+                    (stage-1 run 1: one such corner, 2776 m, sent mu to 1.09)
+      "no-node"     no grid node inside the span (shorter than the node spacing):
+                    the solvers' curvature has no peak here
+      "ok"          used
+    Exactly one sample per corner, in corner order (callers zip with the bounds).
+    brake at the minimum is recorded (a brake-included variant is a sensitivity).
+    Returns CornerSample list (s = s_pk, kappa = kappa_pk signed); dip is the
+    measured (v_max - v_min) / v_max within +-half, for information.
+    """
+    s_grid = np.asarray(s_grid, float)
+    kappa_grid = np.asarray(kappa_grid, float)
+    theta_grid = np.asarray(theta_grid, float)
+    sa = np.asarray(aligned_s, float)
+    va = np.asarray(aligned_v, float)
+    ta = np.asarray(aligned_throttle, float)
+    ba = np.asarray(aligned_brake, float)
+    L = float(lap_length)
+    out = []
+    for s0, s1 in corner_bounds:
+        on = _in_range(s_grid, s0, s1, L)
+        if not on.any():
+            # span shorter than the grid spacing: no node inside, so the solvers'
+            # curvature has no peak in this corner -- keep one sample per corner
+            # (callers pair samples with bounds) and exclude it from the fit
+            span = (s1 - s0) % L
+            out.append(CornerSample(s=float((s0 + span / 2.0) % L), v=float("nan"),
+                                    kappa=0.0, theta=0.0, brake=float("nan"),
+                                    flat=True, reason="no-node"))
+            continue
+        idx = np.flatnonzero(on)
+        k = idx[int(np.argmax(np.abs(kappa_grid[idx])))]
+        s_pk, k_pk, th_pk = float(s_grid[k]), float(kappa_grid[k]), float(theta_grid[k])
+        d = (sa - s_pk + L / 2.0) % L - L / 2.0          # signed cyclic offset
+        near = np.abs(d) <= half
+        if near.sum() < 3:
+            out.append(CornerSample(s=s_pk, v=float("nan"), kappa=k_pk, theta=th_pk,
+                                    brake=float("nan"), flat=True, reason="unmeasured"))
+            continue
+        dd = np.sort(d[near])
+        gaps = np.diff(np.r_[-half, dd, half])
+        j = np.flatnonzero(near)[int(np.argmin(va[near]))]
+        v_min, v_max = float(va[j]), float(np.max(va[near]))
+        dip = (v_max - v_min) / v_max if v_max > 0 else 0.0
+        if gaps.max() > gap_tol:
+            reason = "unmeasured"
+        elif ta[j] >= flat_throttle and ba[j] <= brake_on:
+            reason = "flat"
+        elif ba[j] > max_brake:
+            reason = "brake"
+        else:
+            reason = "ok"
+        out.append(CornerSample(s=s_pk, v=v_min, kappa=k_pk, theta=th_pk,
+                                brake=float(ba[j]), flat=reason != "ok",
+                                reason=reason, dip=dip))
+    return out
+
+
 def fit_corner_grip(samples, m, g=G_STD, n_boot=500, seed=0):
     """OLS fit of mu and q_l^C from non-flat corner samples; bootstrap CI.
 
