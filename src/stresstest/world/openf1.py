@@ -87,30 +87,30 @@ def _get(path, **params):
     return data
 
 
-def load_fastest_lap_xy(year, country, session="Qualifying") -> LapTrace:
-    """Fetch the fastest lap's (x, y, z) position trace, in metres.
-
-    Picks the session's fastest timed lap, windows the driver's location
-    stream to that lap, and returns a single-lap trace. t_abs carries each
-    point's timestamp (epoch seconds) for cross-stream alignment.
-    """
+def _session(year, country, session):
     sessions = _get("sessions", year=year, country_name=country,
                     session_name=session)
     if not sessions:
         raise RuntimeError(f"OpenF1: no {year} {country} {session} session found")
     sk = sessions[0]["session_key"]
-    circuit = sessions[0].get("circuit_short_name", country)
+    return sk, sessions[0].get("circuit_short_name", country)
 
+
+def _timed_laps(sk):
     laps = _get("laps", session_key=sk)
     timed = [lp for lp in laps if lp.get("lap_duration") and lp.get("date_start")]
     if not timed:
         raise RuntimeError("OpenF1: no timed laps with a date_start")
-    fast = min(timed, key=lambda lp: lp["lap_duration"])
-    drv = fast["driver_number"]
+    return timed
 
+
+def _lap_trace(lap, sk, circuit, year, session) -> LapTrace:
+    """Window one driver's location stream to one timed lap (one source for both
+    loaders)."""
+    drv = lap["driver_number"]
     loc = _get("location", session_key=sk, driver_number=drv)
-    t0 = datetime.fromisoformat(fast["date_start"])
-    t1 = t0 + timedelta(seconds=float(fast["lap_duration"]))
+    t0 = datetime.fromisoformat(lap["date_start"])
+    t1 = t0 + timedelta(seconds=float(lap["lap_duration"]))
     pts = [
         d for d in loc
         if d.get("x") is not None and d.get("y") is not None
@@ -123,10 +123,39 @@ def load_fastest_lap_xy(year, country, session="Qualifying") -> LapTrace:
     t_abs = np.array([_epoch(d.get("date")) for d in pts], float)
     return LapTrace(
         x=x, y=y, z=z, t_abs=t_abs, year=year, circuit=circuit, session=session,
-        driver_number=drv, lap_number=int(fast["lap_number"]),
-        lap_duration=float(fast["lap_duration"]), session_key=int(sk),
+        driver_number=drv, lap_number=int(lap["lap_number"]),
+        lap_duration=float(lap["lap_duration"]), session_key=int(sk),
         n_raw=len(pts),
     )
+
+
+def load_fastest_lap_xy(year, country, session="Qualifying") -> LapTrace:
+    """Fetch the fastest lap's (x, y, z) position trace, in metres.
+
+    Picks the session's fastest timed lap, windows the driver's location
+    stream to that lap, and returns a single-lap trace. t_abs carries each
+    point's timestamp (epoch seconds) for cross-stream alignment.
+    """
+    sk, circuit = _session(year, country, session)
+    fast = min(_timed_laps(sk), key=lambda lp: lp["lap_duration"])
+    return _lap_trace(fast, sk, circuit, year, session)
+
+
+def load_session_laps_xy(year, country, session="Qualifying", within=1.02):
+    """Each driver's fastest timed lap of the session whose time is within `within`
+    x the session's fastest, as LapTraces (fastest first). Same location windowing
+    as load_fastest_lap_xy; for multi-lap geometry fusion (world/fusion.py)."""
+    sk, circuit = _session(year, country, session)
+    timed = _timed_laps(sk)
+    best = {}
+    for lp in timed:
+        d = lp["driver_number"]
+        if d not in best or lp["lap_duration"] < best[d]["lap_duration"]:
+            best[d] = lp
+    t_min = min(lp["lap_duration"] for lp in best.values())
+    keep = sorted((lp for lp in best.values() if lp["lap_duration"] <= within * t_min),
+                  key=lambda lp: lp["lap_duration"])
+    return [_lap_trace(lp, sk, circuit, year, session) for lp in keep]
 
 
 def load_car_data(year, country, session="Qualifying", driver_number=None) -> CarData:
