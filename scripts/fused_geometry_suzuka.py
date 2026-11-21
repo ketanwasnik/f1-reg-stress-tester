@@ -54,6 +54,26 @@ A-priori (Rule 13):
      relaxed: if it fails, the 4 Hz data cannot pin corner shape well enough for this
      gate, and that is the finding (option a).
 
+RESULT (21 Nov 2026; recorded, Rule 17). C1-C4 PASS. 14 laps (102 % of pole), 4665
+  pooled points. sigma_lat 0.050 m (F2 MISSED: predicted 0.4-1.5); every residual bin
+  within 0.10 m (B1 PASS, F8 MISSED -- trivially: the points have almost no scatter).
+  Refit mu 1.064 [-1.36, 2.38], q_l 10.67 [-41, 106]: not identified; LOO median 86.7
+  km/h (F5 MISSED); three-pass 81.890 s (F6 MISSED); 10 windows.
+  G1 9.40 g (2275 m: fused peak 0.0213 vs single 0.0141), G2 11.51 g, G3 12.42 g:
+  GATE FAIL -> option (a) (stop rule: no further geometry build).
+  Reading. 5 cm lateral scatter across 14 drivers' fastest laps is not physical --
+  their racing lines differ by metres in places. The OpenF1 x/y of different cars lie
+  on (almost) one common path: the position feed appears to be referenced to a
+  common track model, not independent per-car GPS. The fusion's premise (independent
+  per-lap noise that averages out, docstring of world/fusion.py) therefore fails: with
+  sigma ~0, s_f ~0 and the spline nearly interpolates that path, so its curvature
+  peaks are the path's own discretisation, not averaged out (some peaks rise: 2275 m
+  +51 %, 1691 m +28 %). Pooling cannot add curvature information the feed does not
+  carry. The single-lap curvature limit is a property of the data source; a better
+  geometry needs a different source (a surveyed centreline / circuit map), not more
+  laps. Inference, not proven: the 0.05 m figure is measured; "referenced to a common
+  track model" is the most plausible cause.
+
 Two graphs (Rule 14), into scripts/:
   fused_geometry_validation.png   |kappa|(s): single lap vs fused, with the kappa each
                                   measured corner minimum needs at G_LIM lateral; the

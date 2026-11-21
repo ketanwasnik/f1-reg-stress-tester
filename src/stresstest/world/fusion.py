@@ -65,6 +65,12 @@ Assumptions (Rule 7): the session frame is common to all cars (OpenF1 location i
 timing-system frame -- ASSUMED, checked by the lateral-offset spread); the laps follow
 lines close enough that their mean is a drivable line (checked: sigma_hat reported).
 
+RESULT on R26 Suzuka Q (scripts/fused_geometry_suzuka.py, 21 Nov 2026): 14 drivers'
+fastest laps pooled to sigma_lat 0.050 m -- the OpenF1 x/y of different cars lie on
+(almost) one common path, so the independent-noise premise above fails there and
+pooling adds no curvature information (gate failed). Kept as a tested kernel for a
+source whose per-car positions ARE independent; check sigma_lat before trusting it.
+
 Pure numpy / scipy; no I/O (world/openf1.py fetches the laps).
 """
 from __future__ import annotations
