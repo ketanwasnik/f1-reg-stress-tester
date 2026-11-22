@@ -28,6 +28,7 @@ from stresstest.physics import qss
 from stresstest.physics.gearsel import engine_speed_geared
 from stresstest.physics.mass import min_mass
 from stresstest.rulebook.loader import load_rulebook
+from stresstest.rulebook.session import quali_deploy_curve
 from stresstest.world.align import align_car_data
 from stresstest.world.openf1 import load_car_data, load_fastest_lap_xy
 
@@ -51,11 +52,9 @@ RUN_VALIDATION_LEG = False  # the synthetic de-risk already validated the transc
 # so every value comes from the loaded rule version (Rule 23): the base limit (a)
 # and the quali floor (ii). Values: energy_rules(rb).
 RECHARGE_SWEEP_KEYS = ("base", "quali_floor_ii")
-# Session -> C5.2.8 deploy curve, per rule version. R26 quali = overtake_inactive
-# (A2, handover v10). R27 restructures C5.2.8 (adds power_limited_quali; A1
-# ambiguity) and its quali mapping is an OPEN DECISION -- an unmapped version
-# raises rather than silently reusing the R26 choice.
-QUALI_DEPLOY_CURVE = {"R26": "overtake_inactive"}
+# Session -> C5.2.8 deploy curve: one source, stresstest.rulebook.session
+# (R26 quali = overtake_inactive, A2; R27 quali = power_limited_quali over the
+# whole lap, decision 25a). An unknown C5.2.8 structure raises there.
 # The a-priori bands below were registered for R26 only; other versions print n/a.
 APRIORI_VERSION = "R26"
 MGUK_TORQUE_MAX_NM = 500.0          # C5.2.11 REG (R26/R27 identical); mech torque,
@@ -90,7 +89,7 @@ def build_cap_tables(rb, sched, eff_corr=pt.EFF_CORR_C5_2_21):
 
     P_ice,max(v) [W] : ICE at the C5.2.3/4 fuel-flow ceiling, through the gearing
                        N = engine_speed_geared(sched, v).
-    deploy_cap(v)[kW]: C5.2.8 i inactive-overtake curve, clipped by the C5.2.7 cap.
+    deploy_cap(v)[kW]: C5.2.8 quali curve (rulebook.session), clipped by the C5.2.7 cap.
     tq_dep(v), tq_har(v) [kW]: DC-power equivalents of the C5.2.11 500 Nm mechanical
                        torque cap, referenced to crankshaft speed (C5.18.2: MGU-K
                        fixed-ratio to the crank, so shaft speed = N). omega = 2 pi N
@@ -106,11 +105,7 @@ def build_cap_tables(rb, sched, eff_corr=pt.EFF_CORR_C5_2_21):
     """
     fuel_curve = rb.values["C5.2.4"].value
     fuel_ceil = rb.values["C5.2.3"].value["fuel_energy_flow_max"]
-    if rb.name not in QUALI_DEPLOY_CURVE:
-        raise NotImplementedError(
-            f"no quali C5.2.8 deploy-curve mapping for {rb.name} (open decision: "
-            f"R27 restructures C5.2.8; see QUALI_DEPLOY_CURVE)")
-    deploy_curve = rb.values["C5.2.8"].value[QUALI_DEPLOY_CURVE[rb.name]]
+    deploy_curve = quali_deploy_curve(rb)
     ers_cap = rb.values["C5.2.7"].value
     v_grid = np.linspace(5.0, V_GRID_HI, 400)
     pice = np.array([float(pt.ice_power(engine_speed_geared(sched, v)[1],

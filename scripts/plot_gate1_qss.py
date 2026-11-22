@@ -38,6 +38,7 @@ from stresstest.physics.ledger import (deploy_energy_mj, full_deploy_seconds,
                                        resolve_ledger)
 from stresstest.physics.mass import min_mass
 from stresstest.rulebook.loader import load_rulebook
+from stresstest.rulebook.session import quali_deploy_curve
 from stresstest.world.align import align_car_data
 from stresstest.world.geometry import arc_length, elevation_grade, track_geometry
 from stresstest.world.openf1 import load_car_data, load_fastest_lap_xy
@@ -130,7 +131,7 @@ def build_gears(car_full, trace):
 def make_closures(rb, sched):
     fuel_curve = rb.values["C5.2.4"].value
     fuel_ceil = rb.values["C5.2.3"].value["fuel_energy_flow_max"]
-    deploy_curve = rb.values["C5.2.8"].value["overtake_inactive"]   # A2 resolved: quali = not-active (C5.2.8 i; B7.2.2/3 tie Overtake to race/sprint)
+    deploy_curve = quali_deploy_curve(rb)   # one source: R26 -> overtake_inactive (A2); R27 -> power_limited_quali (25a)
     ers_cap = rb.values["C5.2.7"].value
 
     def drive_force_at(v_ms, i):

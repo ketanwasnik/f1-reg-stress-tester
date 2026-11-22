@@ -1,0 +1,35 @@
+# R26 single-change ladder overlay (SoC window) — decision 26 (b), one R27 change at a time.
+# ---------------------------------------------------------------------------
+# Base r26, with ONLY C5.2.9 replaced by the R27 entry (2027 C Iss04), copied
+# VERBATIM from versions/r27.yaml (Rule 2). Every other article is R26.
+#
+# Purpose: attribute the R26 -> R27 Suzuka qualifying change to single rules.
+# The modelled R27 changes that act on a T2 quali lap are three:
+#   r26_l_fuel   : C5.2.3 + C5.2.4 fuel energy flow (a coupled pair: the C5.2.4
+#                  ramp meets the C5.2.3 cap at 10500 rpm in both versions, so
+#                  changing one alone would break that continuity)
+#   r26_l_deploy : C5.2.8 deploy caps (quali -> power_limited_quali, decision 25a)
+#   r26_l_soc    : C5.2.9 state-of-charge window
+# Interaction residual = (r27 - r26) - sum of the three single changes.
+# Not ladder rungs (inert in T2 qualifying, disclosed):
+#   C5.2.7 375 kW  — above every quali deploy cap (300 R27 / 350 R26);
+#   C5.2.10 b 10 MJ outlaps — E(0) is pinned full, so the outlap cap is unused;
+#   C3.10.10 / C3.11.6 transition 300 ms — not in the solver;
+#   C5.12.6 725 kW, C5.12.9 — C5.12.x not modelled.
+# All values REG (read from the TR); no new number.
+
+version: R26_L_SOC
+base: r26
+
+values:
+
+  C5.2.9:
+    value: 4.5
+    unit: MJ
+    article: C5.2.9
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      ES state-of-charge window raised 4 -> 4.5 MJ. More usable electrical
+      energy to move within a lap -> larger legal SoC spread between two cars
+      (the T1 closing-speed headroom grows).

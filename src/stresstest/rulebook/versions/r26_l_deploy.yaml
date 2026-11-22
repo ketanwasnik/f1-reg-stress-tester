@@ -1,0 +1,70 @@
+# R26 single-change ladder overlay (deploy caps) — decision 26 (b), one R27 change at a time.
+# ---------------------------------------------------------------------------
+# Base r26, with ONLY C5.2.8 replaced by the R27 entry (2027 C Iss04), copied
+# VERBATIM from versions/r27.yaml (Rule 2). Every other article is R26.
+#
+# Purpose: attribute the R26 -> R27 Suzuka qualifying change to single rules.
+# The modelled R27 changes that act on a T2 quali lap are three:
+#   r26_l_fuel   : C5.2.3 + C5.2.4 fuel energy flow (a coupled pair: the C5.2.4
+#                  ramp meets the C5.2.3 cap at 10500 rpm in both versions, so
+#                  changing one alone would break that continuity)
+#   r26_l_deploy : C5.2.8 deploy caps (quali -> power_limited_quali, decision 25a)
+#   r26_l_soc    : C5.2.9 state-of-charge window
+# Interaction residual = (r27 - r26) - sum of the three single changes.
+# Not ladder rungs (inert in T2 qualifying, disclosed):
+#   C5.2.7 375 kW  — above every quali deploy cap (300 R27 / 350 R26);
+#   C5.2.10 b 10 MJ outlaps — E(0) is pinned full, so the outlap cap is unused;
+#   C3.10.10 / C3.11.6 transition 300 ms — not in the solver;
+#   C5.12.6 725 kW, C5.12.9 — C5.12.x not modelled.
+# All values REG (read from the TR); no new number.
+
+version: R26_L_DEPLOY
+base: r26
+
+values:
+
+  C5.2.8:
+    value:
+      overtake_active:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: null, slope: 0.0, intercept: 350.0}
+      overtake_inactive:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: null, slope: 0.0, intercept: 300.0}
+      power_limited_quali:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: null, slope: 0.0, intercept: 300.0}
+      power_limited_sector:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: null, slope: 0.0, intercept: 250.0}
+    unit: kW
+    article: C5.2.8
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      R27 flat deploy caps, replacing the R26 speed-tapered curves. Stated REG
+      clauses: i overtake_active 350 kW (Race/Sprint, OT active); ii 300 kW,
+      split here into overtake_inactive (Race/Sprint, OT not active) and
+      power_limited_quali (Quali/SQ power-limited period); iii
+      power_limited_sector 250 kW (Race/Sprint power-limited sector). Each is a
+      flat single-segment curve, clipped by C5.2.7 (375) in the physics layer
+      (inert: all caps < 375). NOT encoded (A2-DEFER): the OT-active quali/SQ cap
+      outside power-limited periods — unstated in R27, a documented gap to be
+      FITTED/estimated from telemetry. A1 (the repeated R26 taper in R27 iii) is
+      read as a drafting artefact (flat-cap baseline); A5=(a) keeps the baseline
+      pure flat caps; both the A1-taper and A5-scaled readings are variant files.
+      Key difference from R26: no high-speed taper to 0 — R27 holds 350/300 flat
+      at all speeds (e.g. 350 kW vs R26's 100 kW at 350 kph for an OT car), while
+      compressing the active-vs-inactive gap to a flat 50 kW.

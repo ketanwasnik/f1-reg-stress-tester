@@ -1,0 +1,54 @@
+# R26 single-change ladder overlay (fuel flow) — decision 26 (b), one R27 change at a time.
+# ---------------------------------------------------------------------------
+# Base r26, with ONLY C5.2.3 and C5.2.4 replaced by the R27 entry (2027 C Iss04), copied
+# VERBATIM from versions/r27.yaml (Rule 2). Every other article is R26.
+#
+# Purpose: attribute the R26 -> R27 Suzuka qualifying change to single rules.
+# The modelled R27 changes that act on a T2 quali lap are three:
+#   r26_l_fuel   : C5.2.3 + C5.2.4 fuel energy flow (a coupled pair: the C5.2.4
+#                  ramp meets the C5.2.3 cap at 10500 rpm in both versions, so
+#                  changing one alone would break that continuity)
+#   r26_l_deploy : C5.2.8 deploy caps (quali -> power_limited_quali, decision 25a)
+#   r26_l_soc    : C5.2.9 state-of-charge window
+# Interaction residual = (r27 - r26) - sum of the three single changes.
+# Not ladder rungs (inert in T2 qualifying, disclosed):
+#   C5.2.7 375 kW  — above every quali deploy cap (300 R27 / 350 R26);
+#   C5.2.10 b 10 MJ outlaps — E(0) is pinned full, so the outlap cap is unused;
+#   C3.10.10 / C3.11.6 transition 300 ms — not in the solver;
+#   C5.12.6 725 kW, C5.12.9 — C5.12.x not modelled.
+# All values REG (read from the TR); no new number.
+
+version: R26_L_FUEL
+base: r26
+
+values:
+
+  C5.2.3:
+    value:
+      fuel_energy_flow_max: 3150.0
+      per_cylinder_max: 550.0
+    unit: MJ/h
+    article: C5.2.3
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      Fuel energy flow ceiling raised 3000 -> 3150 MJ/h; per-cylinder sub-limit
+      unchanged at 550. The C5.2.4 R27 ramp reaches 3150 at 10500 rpm, so this
+      flat cap binds at and above 10500 rpm (continuous, as in R26).
+
+  C5.2.4:
+    value:
+      kind: piecewise_linear
+      input: N
+      input_unit: rpm
+      segments:
+        - {in_min: 0.0, in_max: 10500.0, slope: 0.284, intercept: 168.0}
+    unit: MJ/h
+    article: C5.2.4
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      Fuel energy flow below 10500 rpm: EF = 0.284*N + 168 (MJ/h) — both
+      coefficients changed from R26 (0.27, 165). Slope unit MJ/h per rpm,
+      intercept MJ/h. Equals 3150 MJ/h at N=10500 (continuous with the R27
+      C5.2.3 flat cap).
