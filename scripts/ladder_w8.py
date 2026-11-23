@@ -1,0 +1,780 @@
+"""R26 -> R27 single-change ladder on W8 (decisions 26b / 27): which R27 rule moves the
+output A headline ratio R(W8), Suzuka Q, T2, ds 6.
+
+Why. Output A's headline is R(W) = S_4(W) / S_8.5(W), the spread of near-optimal peak
+speeds over a long-straight window at the 4 MJ vs the 8.5 MJ recharge cap, at one
+common lap-time budget (R26 W8: 22.99 / 12.47 = 1.84, restated v16). The project's core
+claim is a rule-version DIFF. R27 changes three things that act on a T2 qualifying lap
+(rulebook/versions/r26_l_*.yaml headers): fuel flow (C5.2.3 + C5.2.4), the quali deploy
+cap (C5.2.8, decision 25a: power_limited_quali over the whole lap) and the SoC window
+(C5.2.9). Each is applied to R26 ALONE (one rung each), then all together (r27), so the
+total change is split by rule with the interaction left over, not hidden.
+
+Rule sets (rulebook file stems; R26 published W8 is NOT reused -- R26 is re-run under
+this protocol so every row is solved the same way, and its 'ref' start doubles as a
+reproduction check, L4):
+  r26                              base
+  r26_l_fuel, r26_l_deploy, r26_l_soc   the three single changes (REG)
+  r27                              all changes; the primary (flat 300 kW, REG; 25b (i))
+  r27_a5                           bracket: DOC-111 restores the R26 taper (ASSUMED)
+  r27_a7                           bracket: literal C5.2.8 ii, 375 kW quali (DERIVED, A7)
+
+Protocol (locked: decision 27; Rule 24 knobs disclosed):
+  window    W8 only (the credible headline window, v17), the committed window
+            (hazard_windows_suzuka.build_windows) -- the SAME stretch of track for
+            every rule set (windows are rule-free: geometry, grip, measured speed).
+  reference per set and cap, K = 3 starts (base, pert, pert1) of mesh_convergence.
+            solve_one at ds 6, each set's OWN three-pass warm start (setup is rebuilt
+            under the set's rulebook) -- no set is warm-started from an R26 lap.
+            Reference = the fastest successful lap of the starts used.
+  escalate  pre-registered: if fewer than 3 starts succeed, or the best two differ by
+            more than ESC_GAP_S = 5 ms, that (set, cap) runs pert2..pert6 too (K = 8,
+            the noise_floor sample). Basis: the R26 K = 8 laps split into a tight group
+            (6 within 5.9 ms at 8.5 MJ; 7 within 1.1 ms at 4 MJ) and <= 2 outliers 36-86
+            ms slower; best-of-3 = best-of-8 to 0.0 ms at both caps.
+  budget    dT = the R26 common value, 2 x min over caps of the R26 ds-6 noise-floor
+            sigma (noise_floor.lap_sigma) = 24.9 ms, HELD for every set and cap: R is
+            compared at one lap-time tolerance, so a change in R is a rule effect, not
+            a change in solver noise (cf. decision 18a). Each set's own sd over its
+            starts is printed as a check only (K = 3: a noisy estimate, not used).
+  envelope  collocation envelope mode, max and min of the peak speed over W8, budget
+            J*_reg + dT, eps = the reference's eps_final, termination
+            collocation.ACCEPTABLE_TIGHT (the v15 policy). Two starts per side:
+              'ref'  warm-started from the set's reference;
+              SECOND_START = 'xs' (decision 27 AMENDED, user, 22 Nov 2026): warm-
+              started from the OTHER side's 'ref' lap (cross-side; legal, same budget,
+              structurally different by ~one spread). Locked wording was 'ref2' (the
+              second-fastest reference lap), kept as an option; amended because the
+              escalation rule keeps the best two laps within 5 ms, so 'ref2' would
+              usually repeat the first start. The report prints the best-vs-second
+              reference |dv| over W8, so the reason is measured, not assumed.
+            The value per side is the more extreme of the two (option-b logic,
+            decision 10: any converged in-budget lap is a legal inner bound).
+  output    per set: S_c = phi_max - phi_min per cap, R = S_4 / S_8.5, the reference
+            W8 peak phi_ref, the reference lap time.
+
+Attribution (registered before any run; derivation in the handover, Group 24):
+  Delta_i = X(rung_i) - X(r26),  Delta = X(r27) - X(r26),  I = Delta - sum_i Delta_i
+  for X in {R, S_8.5, S_4, phi_ref(8.5), phi_ref(4)}.
+  Resolution (DERIVED): the W8 multi-start (decision 20a) made a peak at most 0.57
+  km/h more extreme -> each phi +-0.6 km/h, each spread +-1.2 km/h ->
+  dR = R sqrt((1.2/22.99)^2 + (1.2/12.47)^2) = 0.20. A rule moves R only if
+  |Delta_i| > RES_R; smaller is "below resolution".
+
+Correctness (PASS / FAIL), registered before the run:
+  L0 every set has the R26 recharge caps (C5.2.10 base and quali floor unchanged in
+     every file) -> the 8.5 / 4 MJ comparison exists in every row
+  L1 references: every (set, cap) has >= 3 successful nominal-eps ds-6 laps of the
+     current force model among the starts used, and the escalation rule was applied
+     wherever it triggers (all K = 8 starts present)
+  L2 budget: every envelope file's delta_t equals the R26 common dT to 1e-9 s, its
+     budget equals its reference's j_reg + dT to 1e-9 s, and its eps equals the
+     reference's eps_final
+  L3 every envelope solve converged (ok / acc), within budget (J_reg <= budget + 1e-5
+     s), on the W8 nodes, at least as extreme as its set's reference W8 peak to
+     within the LSE bias (0.1 m/s). A row is complete once every envelope file exists
+     and each side has >= 1 such solve (a failed start is recorded, not retried, and
+     fails L3; the value comes from the start that passed)
+  L4 R26 reproduction: where the R26 'ref' start uses the same reference lap as the
+     published W8 file (8.5 MJ x2, 4 MJ d2), phi reproduces it to <= 0.05 km/h
+     (IPOPT is deterministic on one machine); otherwise n/a (printed)
+
+A-priori (Rule 13), registered 22 Nov 2026 before the run:
+  P1 fuel: phi_ref(W8) rises at both caps, and |Delta_fuel R| <= 0.20
+     (~5 % more ICE power at the C5.2.3 cap acts on both caps alike)
+  P2 deploy: Delta_deploy R < -0.20 (R falls). At 8.5 MJ the R26 long-straight peaks
+     sit at the C5.2.8 taper ceiling (envelope_mesh_bias M2); R27's flat 300 kW
+     removes it, so the 8.5 MJ max side rises and S_8.5 grows
+  P3 SoC window 4 -> 4.5 MJ: |Delta_soc R| <= 0.20 (no strong prior)
+  P4 interaction: |I_R| <= 0.25 |Delta R| (deploy should dominate); if |Delta R| <=
+     RES_R, judged as |I_R| <= RES_R
+  P5 a5 (taper back): R(a5) between R(r26) and R(r27), inclusive
+  P6 a7 (375 kW): R(a7) <= R(r27)
+  Likeliest miss: P3.
+
+Modes:
+  plan   : list every pending solve (references, escalations, envelopes), no solve
+  run    : solve what is missing, resumable; one .npz per solve. References land in
+           data/mesh_conv/<VERSION>-<MODEL_FORM>/ (beside the R26 laps; versions never
+           share a folder), envelopes in data/envelope/ladder_w8/<VERSION>-<MODEL_FORM>/
+           (gitignored). A failed solve is recorded, not retried.
+  report : judge L0-L4 and P1-P6, print the attribution table, write Figure A
+           (validation: reference laps per start with the escalation gap; the two
+           envelope starts per side) and Figure B (engineering: R waterfall
+           r26 -> rungs -> interaction -> r27 with the resolution band and the two
+           brackets; spreads per set and cap) into scripts/. A gate blocks its
+           verdicts, not the data (Debug #34).
+
+Run (order: core claim first, brackets last):
+  .venv\\Scripts\\python scripts\\ladder_w8.py plan
+  .venv\\Scripts\\python -u scripts\\ladder_w8.py run > data\\ladder_w8_run.txt 2>&1
+  .venv\\Scripts\\python scripts\\ladder_w8.py report > data\\ladder_w8_report.txt 2>&1
+Progress in a second window: type data\\ladder_w8_run.txt
+"""
+import argparse
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+# ---------------------------------------------------------------- protocol ----
+BASE = "r26"
+RUNGS = ("r26_l_fuel", "r26_l_deploy", "r26_l_soc")
+FULL = "r27"
+BRACKETS = ("r27_a5", "r27_a7")
+SETS = (BASE, FULL, "r26_l_deploy", "r26_l_fuel", "r26_l_soc") + BRACKETS  # run order
+RUNG_LABEL = {"r26_l_fuel": "fuel", "r26_l_deploy": "deploy", "r26_l_soc": "soc"}
+WINDOW = 8
+DS = 6.0
+STARTS_K3 = ("base", "pert", "pert1")
+STARTS_K8 = STARTS_K3 + tuple(f"pert{k}" for k in range(2, 7))   # = noise_floor.STARTS
+ESC_GAP_S = 0.005
+SIDES = ("max", "min")
+OTHER = {"max": "min", "min": "max"}
+SECOND_START = "xs"              # decision 27 amendment (22 Nov): cross-side start
+ENV_STARTS = ("ref", SECOND_START)
+PUBLISHED_TAG = {8.5: "x2", 4.0: "d2"}   # R26 ds-6 W8 headline files (common dT)
+TOL_BUDGET_S = 1e-5
+TOL_EQ_S = 1e-9
+LSE_BIAS_MS = 0.1
+REPRO_KMH = 0.05
+RES_R = 0.20
+RES_S_KMH = 1.2
+RES_PHI_KMH = 0.6
+P4_FRAC = 0.25
+MS_TO_KMH = 3.6
+STATUS_OK = ("Solve_Succeeded", "Solved_To_Acceptable_Level")
+ENV_ROOT = HERE.parent / "data" / "envelope" / "ladder_w8"
+PUB_ROOT = HERE.parent / "data" / "envelope"
+
+
+def ok(flag):
+    return "PASS" if flag else "FAIL"
+
+
+def pred(flag):
+    return "PASS" if flag else "PREDICTION MISSED (recorded)"
+
+
+def _scalar(d):
+    return {k: (v.item() if np.ndim(v) == 0 else v) for k, v in d.items()}
+
+
+def _npz(f):
+    return _scalar(dict(np.load(f, allow_pickle=False))) if f.exists() else None
+
+
+# ------------------------------------------------------------ pure helpers ----
+def ref_ok(d):
+    """A saved reference lap counts: solved, successful, current force model, nominal
+    eps (the mesh_convergence.load_best rule). d is a lite ref dict."""
+    return (d is not None and not bool(d["failed"]) and bool(d["success"])
+            and bool(d["form_ok"])
+            and bool(np.isclose(float(d["eps_final"]), float(d["eps_nominal"]))))
+
+
+def starts_used(laps_ok, attempted):
+    """The pre-registered start set for one (set, cap). laps_ok: {start: lap_s} of the
+    solved-and-OK starts; attempted: every start with a file on disk (failed too).
+    Escalation is judged only once all K = 3 starts were attempted (Debug: judged on
+    an empty folder it escalated every set). Returns (starts required, escalated?)."""
+    if not all(s in attempted for s in STARTS_K3):
+        return STARTS_K3, False
+    k3 = {s: laps_ok[s] for s in STARTS_K3 if s in laps_ok}
+    if len(k3) < 3:
+        return STARTS_K8, True
+    best2 = sorted(k3.values())[:2]
+    if best2[1] - best2[0] > ESC_GAP_S:
+        return STARTS_K8, True
+    return STARTS_K3, False
+
+
+def ranked(laps_ok, starts):
+    """Starts of `starts` that are OK, fastest first: [(start, lap)]."""
+    return sorted(((s, laps_ok[s]) for s in starts if s in laps_ok), key=lambda x: x[1])
+
+
+def env_ok(d):
+    return (d is not None and not bool(d["failed"]) and bool(d["success"])
+            and str(d["status"]) in STATUS_OK)
+
+
+# --------------------------------------------------------------- analyse ------
+def analyse(inp):
+    """Pure judgement of one ladder state (no I/O). inp keys:
+      caps_ref   the R26 recharge caps (tuple)
+      dT         the R26 common budget [s]
+      w8_nodes   W8 node indices (array)
+      published  {cap: {"phi": m/s, "ref_start": str}} or {} (R26 W8 headline files)
+      sets       {stem: {"caps": tuple, "refs": {cap: {start: lite ref dict}},
+                         "env": {(cap, side, start): lite env dict}}}
+    Lite ref dict: failed, success, lap, eps_final, form_ok, j_reg, phi_w8 (m/s),
+      v_w8 (m/s over the W8 nodes, optional), eps_nominal. Lite env dict: failed, success, status, j_reg, budget, delta_t,
+      eps, nodes, phi (m/s), ref_start, warm_start, warm_phi (m/s).
+    Returns a dict of check verdicts, per-set results and the attribution."""
+    caps = tuple(inp["caps_ref"])
+    dT = float(inp["dT"])
+    nodes8 = np.asarray(inp["w8_nodes"], int)
+    out = dict(checks={}, rows={}, notes=[], attrib=None, preds={})
+
+    # L0
+    l0 = {st: tuple(s["caps"]) == caps for st, s in inp["sets"].items()}
+    out["checks"]["L0"] = (all(l0.values()) and len(l0) > 0, l0)
+
+    l1, l2, l3 = {}, {}, {}
+    for st, s in inp["sets"].items():
+        row = dict(ref={}, phi={}, S={}, R=None, esc={}, sd={}, complete=True,
+                   starts={}, dv12={})
+        for cap in caps:
+            refs = s["refs"].get(cap, {})
+            laps_ok = {k: float(d["lap"]) for k, d in refs.items() if ref_ok(d)}
+            need, esc = starts_used(laps_ok, set(refs))
+            row["esc"][cap] = esc
+            have_all = all(k in refs for k in need)
+            rk = ranked(laps_ok, need)
+            good = have_all and len(rk) >= 3
+            l1[(st, cap)] = good
+            row["starts"][cap] = rk
+            if len(rk) >= 2:
+                row["sd"][cap] = float(np.std([x[1] for x in rk], ddof=1))
+                v1, v2 = refs[rk[0][0]].get("v_w8"), refs[rk[1][0]].get("v_w8")
+                if v1 is not None and v2 is not None:   # how different is the 2nd lap
+                    row["dv12"][cap] = float(np.max(np.abs(v1 - v2))) * MS_TO_KMH
+            if not rk:
+                row["complete"] = False
+                continue
+            best = refs[rk[0][0]]
+            row["ref"][cap] = dict(start=rk[0][0], lap=float(best["lap"]),
+                                   j_reg=float(best["j_reg"]),
+                                   eps=float(best["eps_final"]),
+                                   phi=float(best["phi_w8"]))
+            for side in SIDES:
+                vals = []
+                for est in ENV_STARTS:
+                    d = s["env"].get((cap, side, est))
+                    if d is None:                  # not yet attempted
+                        row["complete"] = False
+                        continue
+                    key = (st, cap, side, est)
+                    l2[key] = (abs(float(d["delta_t"]) - dT) <= TOL_EQ_S
+                               and abs(float(d["budget"]) - (row["ref"][cap]["j_reg"] + dT))
+                               <= TOL_EQ_S
+                               and bool(np.isclose(float(d["eps"]), row["ref"][cap]["eps"],
+                                                   rtol=0.0, atol=1e-12))
+                               and str(d["ref_start"]) == row["ref"][cap]["start"])
+                    if not env_ok(d):
+                        l3[key] = False
+                        continue
+                    bound = row["ref"][cap]["phi"]
+                    extreme = (float(d["phi"]) >= bound - LSE_BIAS_MS if side == "max"
+                               else float(d["phi"]) <= bound + LSE_BIAS_MS)
+                    l3[key] = (float(d["j_reg"]) <= float(d["budget"]) + TOL_BUDGET_S
+                               and np.array_equal(np.asarray(d["nodes"], int), nodes8)
+                               and extreme)
+                    if l3[key]:
+                        vals.append(float(d["phi"]))
+                if vals:                           # a failed start is recorded
+                    row["phi"][(cap, side)] = (max(vals) if side == "max" else min(vals))
+                else:                              # (L3 FAIL), not retried
+                    row["complete"] = False
+            if (cap, "max") in row["phi"] and (cap, "min") in row["phi"]:
+                row["S"][cap] = (row["phi"][(cap, "max")]
+                                 - row["phi"][(cap, "min")]) * MS_TO_KMH
+        if len(caps) == 2 and all(c in row["S"] for c in caps):
+            hi, lo = max(caps), min(caps)
+            row["R"] = row["S"][lo] / row["S"][hi] if row["S"][hi] > 0 else np.nan
+        out["rows"][st] = row
+    out["checks"]["L1"] = (bool(l1) and all(l1.values()), l1)
+    out["checks"]["L2"] = (bool(l2) and all(l2.values()), l2)
+    out["checks"]["L3"] = (bool(l3) and all(l3.values()), l3)
+
+    # L4 (R26 reproduction of the published 'ref'-warm solves)
+    l4 = {}
+    base = inp["sets"].get(BASE)
+    if base is not None:
+        for cap, pub in inp.get("published", {}).items():
+            for side in SIDES:
+                p = pub.get(side)
+                d = base["env"].get((cap, side, "ref"))
+                if p is None or d is None or not env_ok(d):
+                    continue
+                if str(p["ref_start"]) != str(d["ref_start"]):
+                    out["notes"].append(f"L4 {cap:g} MJ {side}: n/a (published ref "
+                                        f"{p['ref_start']}, protocol ref {d['ref_start']})")
+                    continue
+                l4[(cap, side)] = abs(float(d["phi"]) - float(p["phi"])) * MS_TO_KMH \
+                    <= REPRO_KMH
+    out["checks"]["L4"] = (all(l4.values()) if l4 else None, l4)
+
+    # attribution
+    need = (BASE, FULL) + RUNGS
+    rows = out["rows"]
+    if all(st in rows and rows[st]["R"] is not None and rows[st]["complete"]
+           for st in need) and len(caps) == 2:
+        hi, lo = max(caps), min(caps)
+
+        def X(st):
+            r = rows[st]
+            return dict(R=r["R"], S_hi=r["S"][hi], S_lo=r["S"][lo],
+                        phi_hi=r["ref"][hi]["phi"] * MS_TO_KMH,
+                        phi_lo=r["ref"][lo]["phi"] * MS_TO_KMH,
+                        lap_hi=r["ref"][hi]["lap"], lap_lo=r["ref"][lo]["lap"])
+        x0, xf = X(BASE), X(FULL)
+        att = {}
+        for k in x0:
+            d_i = {RUNG_LABEL[r]: X(r)[k] - x0[k] for r in RUNGS}
+            tot = xf[k] - x0[k]
+            att[k] = dict(base=x0[k], full=xf[k], total=tot, single=d_i,
+                          interaction=tot - sum(d_i.values()))
+        out["attrib"] = att
+        a = att["R"]
+        out["preds"]["P1"] = (att["phi_hi"]["single"]["fuel"] > 0
+                              and att["phi_lo"]["single"]["fuel"] > 0
+                              and abs(a["single"]["fuel"]) <= RES_R)
+        out["preds"]["P2"] = a["single"]["deploy"] < -RES_R
+        out["preds"]["P3"] = abs(a["single"]["soc"]) <= RES_R
+        lim = P4_FRAC * abs(a["total"]) if abs(a["total"]) > RES_R else RES_R
+        out["preds"]["P4"] = abs(a["interaction"]) <= lim
+    r26 = rows.get(BASE, {}).get("R")
+    r27 = rows.get(FULL, {}).get("R")
+    for st, key in (("r27_a5", "P5"), ("r27_a7", "P6")):
+        rb_ = rows.get(st, {}).get("R")
+        if None in (r26, r27, rb_) or not rows[st]["complete"]:
+            continue
+        out["preds"][key] = (min(r26, r27) <= rb_ <= max(r26, r27) if key == "P5"
+                             else rb_ <= r27)
+    return out
+
+
+# ----------------------------------------------------------------- I/O --------
+def version_of(stem):
+    from stresstest.rulebook.loader import load_rulebook
+    return load_rulebook(stem).name
+
+
+def ref_dir(stem):
+    import mesh_convergence as mc
+    return mc.results_dir(version_of(stem))
+
+
+def env_dir(stem):
+    from stresstest.physics.collocation import MODEL_FORM
+    return ENV_ROOT / f"{version_of(stem)}-{MODEL_FORM}"
+
+
+def ref_file(stem, cap, start):
+    return ref_dir(stem) / f"ds{DS:g}_r{cap:g}_{start}.npz"
+
+
+def env_file(stem, cap, side, start):
+    return env_dir(stem) / f"ds{DS:g}_W{WINDOW:02d}_{side}_r{cap:g}_{start}.npz"
+
+
+def caps_of(stem):
+    from stresstest.rulebook.loader import load_rulebook
+    from collocate_gate1 import energy_rules
+    return tuple(energy_rules(load_rulebook(stem))["recharge_caps"])
+
+
+def common_dt():
+    """2 x min over caps of the R26 ds-6 noise-floor sigma (decision 9 value, held)."""
+    import mesh_convergence as mc
+    import noise_floor as nf
+    old = mc.OUT
+    mc.OUT = mc.results_dir(version_of(BASE))
+    try:
+        return 2.0 * min(nf.lap_sigma(c)[0] for c in caps_of(BASE))
+    finally:
+        mc.OUT = old
+
+
+def load_ref_lite(stem, cap, start, nodes8):
+    import mesh_convergence as mc
+    from stresstest.physics.collocation import MODEL_FORM
+    d = _npz(ref_file(stem, cap, start))
+    if d is None:
+        return None
+    if bool(d["failed"]):
+        return dict(failed=True, success=False, lap=np.nan, eps_final=np.nan,
+                    form_ok=False, j_reg=np.nan, phi_w8=np.nan, v_w8=None,
+                    eps_nominal=np.nan)
+    return dict(failed=False, success=bool(d["success"]), lap=float(d["lap"]),
+                eps_final=float(d["eps_final"]),
+                form_ok=str(d.get("model_form", "")) == MODEL_FORM,
+                j_reg=float(d["j_reg"]), phi_w8=float(np.max(np.asarray(d["v"])[nodes8])),
+                v_w8=np.asarray(d["v"], float)[nodes8],
+                eps_nominal=mc.EPS_COEF * float(d["h"]) / mc.POLISH_RATIO)
+
+
+def load_env_lite(stem, cap, side, start):
+    d = _npz(env_file(stem, cap, side, start))
+    if d is None:
+        return None
+    base = dict(failed=bool(d["failed"]), delta_t=float(d["delta_t"]),
+                budget=float(d["budget"]), eps=float(d["eps_spec"]),
+                nodes=np.asarray(d["nodes"], int), ref_start=str(d["ref_start"]),
+                warm_start=str(d["warm_start"]))
+    if base["failed"]:
+        base.update(success=False, status="failed", j_reg=np.nan, phi=np.nan)
+        return base
+    base.update(success=bool(d["success"]), status=str(d["status"]),
+                j_reg=float(d["j_reg"]), phi=float(d["phi"]))
+    return base
+
+
+def load_published(nodes8):
+    """R26 ds-6 W8 headline files (envelope_run, common dT): phi and reference start."""
+    from stresstest.physics.collocation import MODEL_FORM
+    folder = PUB_ROOT / f"{version_of(BASE)}-{MODEL_FORM}"
+    pub = {}
+    for cap, tag in PUBLISHED_TAG.items():
+        for side in SIDES:
+            d = _npz(folder / f"ds{DS:g}_W{WINDOW:02d}_{side}_r{cap:g}_{tag}.npz")
+            if d is None or bool(d["failed"]):
+                continue
+            pub.setdefault(cap, {})[side] = dict(phi=float(d["phi"]),
+                                                 ref_start=str(d["ref_start"]))
+    return pub
+
+
+def gather(sets, nodes8, dT):
+    data = {}
+    for st in sets:
+        caps = caps_of(st)
+        refs = {c: {k: d for k in STARTS_K8
+                    if (d := load_ref_lite(st, c, k, nodes8)) is not None} for c in caps}
+        env = {(c, sd, e): d for c in caps for sd in SIDES for e in ENV_STARTS
+               if (d := load_env_lite(st, c, sd, e)) is not None}
+        data[st] = dict(caps=caps, refs=refs, env=env)
+    return dict(caps_ref=caps_of(BASE), dT=dT, w8_nodes=nodes8,
+                published=load_published(nodes8), sets=data)
+
+
+def w8_window():
+    from hazard_windows_suzuka import build_windows
+    b = build_windows()
+    win = {w.index: w for w in b["wins"]}[WINDOW]
+    return win, b["s_c"]
+
+
+# ------------------------------------------------------------------ jobs -------
+def pending(stem, nodes8):
+    """(reference jobs, envelope jobs) still to run for one set, in run order. The
+    escalation is judged on what is on disk, so 'plan' shows it once K = 3 is done."""
+    ref_jobs, env_jobs = [], []
+    for cap in caps_of(stem):
+        refs = {k: load_ref_lite(stem, cap, k, nodes8) for k in STARTS_K8}
+        laps_ok = {k: d["lap"] for k, d in refs.items() if ref_ok(d)}
+        need, _ = starts_used(laps_ok, {k for k, d in refs.items() if d is not None})
+        ref_jobs += [(cap, k) for k in need if refs[k] is None]
+        for est in ENV_STARTS:
+            for side in SIDES:
+                if not env_file(stem, cap, side, est).exists():
+                    env_jobs.append((cap, side, est))
+    return ref_jobs, env_jobs
+
+
+def plan(sets):
+    win, _ = w8_window()
+    nodes8 = np.asarray(win.nodes, int)
+    tot_r = tot_e = 0
+    print(f"=== ladder W8 plan: second start '{SECOND_START}', dT {common_dt()*1e3:.1f} ms ===")
+    for st in sets:
+        rj, ej = pending(st, nodes8)
+        tot_r += len(rj)
+        tot_e += len(ej)
+        print(f"  {st:<13s} [{version_of(st)}]  references {len(rj):2d}  envelopes {len(ej):2d}"
+              + (f"   refs: {', '.join(f'{c:g}/{k}' for c, k in rj)}" if rj else ""))
+    print(f"  total pending: {tot_r} reference + {tot_e} envelope solves "
+          f"(escalations appear here once a set's K = 3 laps are on disk)")
+
+
+def run(sets, verbose=False):
+    import mesh_convergence as mc
+    import envelope_run as er
+    from stresstest.physics import collocation as co
+    from collocate_gate1 import collo_world
+
+    win, s_win = w8_window()
+    nodes8 = np.asarray(win.nodes, int)
+    dT = common_dt()
+    print(f"=== ladder W8: dT {dT*1e3:.2f} ms (R26 common, held), second start "
+          f"'{SECOND_START}', sets {list(sets)} ===", flush=True)
+    for st in sets:
+        ref_jobs, env_jobs = pending(st, nodes8)
+        if not ref_jobs and not env_jobs:
+            print(f"--- {st}: complete", flush=True)
+            continue
+        mc.OUT = ref_dir(st)
+        mc.OUT.mkdir(parents=True, exist_ok=True)
+        ctx = mc.setup(st)
+        print(f"--- {st} [{ctx['version']}]: soc {ctx['soc']:g} MJ, ers {ctx['ers']:g} kW",
+              flush=True)
+        s_c, kappa_c, theta_c, _ = collo_world(ctx["world"], DS)
+        if not np.allclose(s_c, s_win):
+            raise ValueError("W8 mesh and solve mesh differ")
+        # references, then any escalation the K = 3 laps trigger
+        while ref_jobs:
+            for cap, k in ref_jobs:
+                mc.solve_one(ctx, DS, cap, k)
+            ref_jobs, env_jobs = pending(st, nodes8)
+        env_dir(st).mkdir(parents=True, exist_ok=True)
+        order = [j for j in env_jobs if j[2] == "ref"] + \
+                [j for j in env_jobs if j[2] != "ref"]
+        for cap, side, est in order:
+            refs = {k: _npz(ref_file(st, cap, k)) for k in STARTS_K8}
+            lite = {k: load_ref_lite(st, cap, k, nodes8) for k in STARTS_K8}
+            laps_ok = {k: d["lap"] for k, d in lite.items() if ref_ok(d)}
+            need, _ = starts_used(laps_ok, {k for k, d in lite.items() if d is not None})
+            rk = ranked(laps_ok, need)
+            ref = er.result_from_npz(refs[rk[0][0]])
+            if est == "ref":
+                warm, warm_name = ref, rk[0][0]
+            elif est == "ref2":
+                warm, warm_name = er.result_from_npz(refs[rk[1][0]]), rk[1][0]
+            else:                                            # xs: the other side's lap
+                d_o = _npz(env_file(st, cap, OTHER[side], "ref"))
+                if not env_ok(d_o):
+                    print(f"   {st} {cap:g} MJ {side} xs: skipped (no converged "
+                          f"{OTHER[side]} 'ref' lap)", flush=True)
+                    continue
+                warm, warm_name = er.result_from_npz(d_o), f"{OTHER[side]}_ref"
+            spec = co.EnvelopeSpec(nodes=nodes8, sense=side, j_budget=ref.j_reg + dT,
+                                   eps=ref.eps_final)
+            meta = dict(window=WINDOW, sense=side, recharge_cap=cap, start=est,
+                        delta_t=dT, budget=spec.j_budget, eps_spec=ref.eps_final,
+                        ref_start=rk[0][0], ref_lap=ref.lap_time_s, ref_jreg=ref.j_reg,
+                        warm_start=warm_name, nodes=nodes8, rules=version_of(st),
+                        model_form=co.MODEL_FORM)
+            f = env_file(st, cap, side, est)
+            t0 = time.perf_counter()
+            try:
+                r = co.solve_collocation(
+                    s_c, kappa_c, theta_c, ctx["m"], ctx["grip"].mu, ctx["grip"].q_l,
+                    recharge_cap_mj=cap, v_warm=warm.v, pk_warm=warm.p_k,
+                    soc_window_mj=ctx["soc"], ers_abs_cap_kw=ctx["ers"], q_d=ctx["q_d"],
+                    polish=True, max_iter=mc.MAX_ITER, verbose=verbose, envelope=spec,
+                    warm=warm, ipopt_options=co.ACCEPTABLE_TIGHT, **ctx["tables"])
+            except RuntimeError as e:                      # recorded, not retried
+                wall = time.perf_counter() - t0
+                np.savez(f, failed=True, wall_s=wall, msg=str(e)[:500], **meta)
+                print(f"   {st} {cap:g} MJ {side} {est}: FAILED after {wall/60:.1f} min",
+                      flush=True)
+                continue
+            wall = time.perf_counter() - t0
+            np.savez(f, failed=False, wall_s=wall, s=r.s, v=r.v, E=r.E, t=r.t,
+                     p_k=r.p_k, p_ice=r.p_ice, f_x=r.f_x, p_km=r.p_km, f_xm=r.f_xm,
+                     lap=r.lap_time_s, j_reg=r.j_reg, reg_penalty=r.reg_penalty,
+                     eps_final=r.eps_final, iters=r.iters, success=r.success,
+                     phi=r.phi_exact_ms, dual=r.budget_dual, deploy=r.deploy_mj,
+                     harvest=r.harvest_mj, shadow=r.recharge_shadow_s_per_mj,
+                     status=r.return_status, constr_viol=r.constr_viol,
+                     inf_du=r.inf_du, **meta)
+            print(f"   {st} {cap:g} MJ {side} {est} (warm {warm_name}): phi "
+                  f"{r.phi_exact_ms*MS_TO_KMH:.1f} km/h (ref "
+                  f"{np.max(ref.v[nodes8])*MS_TO_KMH:.1f}), slack "
+                  f"{spec.j_budget - r.j_reg:+.1e} s, dual {r.budget_dual:.2f}, "
+                  f"iters {r.iters}, {r.return_status} ({wall/60:.1f} min)", flush=True)
+
+
+# --------------------------------------------------------------- report -------
+def print_report(res, inp):
+    caps = tuple(inp["caps_ref"])
+    print(f"=== ladder W8 report: dT {inp['dT']*1e3:.2f} ms (R26 common, held), "
+          f"second start '{SECOND_START}' ===")
+    for key in ("L0", "L1", "L2", "L3"):
+        flag, det = res["checks"][key]
+        bad = [k for k, v in (det.items() if isinstance(det, dict) else []) if not v]
+        print(f"{key}: {ok(flag)}" + (f"  failing: {bad}" if bad else ""))
+    flag, det = res["checks"]["L4"]
+    print(f"L4: {'n/a' if flag is None else ok(flag)}  {det}")
+    for n in res["notes"]:
+        print(f"    {n}")
+    print("--- per set (phi km/h; S = phi_max - phi_min; R = S_4 / S_8.5) ---")
+    hdr = "  set            " + "  ".join(
+        f"{c:g}MJ: lap   ref  esc  sd_ms   max    min     S " for c in caps) + "    R"
+    print(hdr)
+    for st, row in res["rows"].items():
+        cells = []
+        for c in caps:
+            rf = row["ref"].get(c)
+            mx = row["phi"].get((c, "max"))
+            mn = row["phi"].get((c, "min"))
+            f = (lambda v, w=6, p=1: f"{v:{w}.{p}f}" if v is not None and np.isfinite(v)
+                 else " " * (w - 3) + "n/a")
+            cells.append(
+                f"{f(rf['lap'] if rf else None, 7, 3)} "
+                f"{(rf['start'] if rf else '-'):>5s} {'Y' if row['esc'].get(c) else 'n':>3s} "
+                f"{f(row['sd'].get(c, np.nan) * 1e3, 5)} "
+                f"{f(mx * MS_TO_KMH if mx else None)} {f(mn * MS_TO_KMH if mn else None)} "
+                f"{f(row['S'].get(c))}")
+        r = row["R"]
+        r_txt = f"{r:5.2f}" if r is not None and np.isfinite(r) else "  n/a"
+        print(f"  {st:<14s} " + "  ".join(cells) + f"  {r_txt}"
+              + ("" if row["complete"] else "  (partial)"))
+    print("--- best vs second-best reference over W8: max |dv| [km/h] (how different "
+          "the 'ref2' start is) ---")
+    for st, row in res["rows"].items():
+        print(f"  {st:<14s} " + "  ".join(
+            f"{c:g} MJ {row['dv12'][c]:6.2f}" if c in row["dv12"] else f"{c:g} MJ    n/a"
+            for c in caps))
+    att = res["attrib"]
+    if att is None:
+        print("--- attribution: n/a (needs r26, the three rungs and r27 complete) ---")
+    else:
+        print("--- attribution: Delta_i = X(rung) - X(r26); I = Delta - sum Delta_i ---")
+        print("  X           r26      r27    Delta   fuel  deploy    soc      I")
+        for k, a in att.items():
+            s = a["single"]
+            print(f"  {k:<8s} {a['base']:8.3f} {a['full']:8.3f} {a['total']:+7.3f} "
+                  f"{s['fuel']:+6.3f} {s['deploy']:+7.3f} {s['soc']:+6.3f} "
+                  f"{a['interaction']:+6.3f}")
+        print(f"  resolution: R {RES_R:.2f}, S {RES_S_KMH:.1f} km/h, phi {RES_PHI_KMH:.1f} "
+              f"km/h; a single change below it is 'below resolution'")
+    gate = all(res["checks"][k][0] for k in ("L0", "L1", "L2", "L3"))
+    for k in ("P1", "P2", "P3", "P4", "P5", "P6"):
+        if k not in res["preds"]:
+            print(f"{k}: n/a (rows incomplete)")
+        elif not gate:
+            print(f"{k}: withheld (a correctness check failed; data above stands)")
+        else:
+            print(f"{k}: {pred(res['preds'][k])}")
+
+
+def make_figures(res, inp):
+    import matplotlib.pyplot as plt
+    caps = tuple(inp["caps_ref"])
+    rows = res["rows"]
+    sets = list(rows)
+    # Rule 3: ranges validated before plotting
+    for st in sets:
+        for c, rk in rows[st]["starts"].items():
+            if not all(np.isfinite(x[1]) and 60.0 < x[1] < 140.0 for x in rk):
+                raise ValueError(f"{st} {c:g} MJ: reference lap outside 60-140 s")
+    # Figure A -- validation
+    fig, ax = plt.subplots(1, 2, figsize=(13, 4.8))
+    for j, c in enumerate(caps):
+        for i, st in enumerate(sets):
+            rk = rows[st]["starts"].get(c, [])
+            if not rk:
+                continue
+            best = rk[0][1]
+            y = [(x[1] - best) * 1e3 for x in rk]
+            ax[0].scatter([i + (j - 0.5) * 0.25] * len(y), y, s=18, color=f"C{j}",
+                          marker="o" if j == 0 else "s",
+                          label=f"{c:g} MJ" if i == 0 else None)
+    ax[0].axhline(ESC_GAP_S * 1e3, ls="--", lw=0.8, color="k",
+                  label=f"escalation gap {ESC_GAP_S*1e3:g} ms")
+    ax[0].set_xticks(range(len(sets)), sets, rotation=30, ha="right", fontsize=8)
+    ax[0].set_ylabel("reference lap - best of the set [ms]")
+    ax[0].set_title("A1  reference starts per set (K = 3, or 8 if escalated)")
+    ax[0].legend(fontsize=8, loc="upper left")
+    w = 0.18
+    k = 0
+    for c in caps:
+        for side in SIDES:
+            g = []
+            for st in sets:
+                env = inp["sets"][st]["env"]
+                a = env.get((c, side, "ref"))
+                b = env.get((c, side, SECOND_START))
+                if env_ok(a) and env_ok(b):
+                    sgn = 1.0 if side == "max" else -1.0
+                    g.append(sgn * (float(b["phi"]) - float(a["phi"])) * MS_TO_KMH)
+                else:
+                    g.append(np.nan)
+            ax[1].bar(np.arange(len(sets)) + (k - 1.5) * w, g, w,
+                      label=f"{c:g} MJ {side}")
+            k += 1
+    ax[1].axhline(RES_PHI_KMH, ls="--", lw=0.8, color="k", label=f"+{RES_PHI_KMH} km/h")
+    ax[1].axhline(0.0, lw=0.6, color="k")
+    ax[1].set_xticks(range(len(sets)), sets, rotation=30, ha="right", fontsize=8)
+    ax[1].set_ylabel(f"'{SECOND_START}' gain over 'ref' start [km/h] (+ = more extreme)")
+    ax[1].set_title("A2  second envelope start vs the first, per side")
+    ax[1].legend(fontsize=7, ncol=2)
+    fig.suptitle(f"Ladder W8 validation -- Suzuka Q, T2, ds {DS:g}, dT "
+                 f"{inp['dT']*1e3:.1f} ms (R26 common)")
+    fig.tight_layout()
+    fa = HERE / "ladder_w8_validation.png"
+    fig.savefig(fa, dpi=130)
+    plt.close(fig)
+    # Figure B -- engineering
+    fig, ax = plt.subplots(1, 2, figsize=(13, 4.8))
+    att = res["attrib"]
+    if att is not None:
+        a = att["R"]
+        steps = [("r26", a["base"], None)] + \
+                [(lab, a["single"][lab], True) for lab in ("fuel", "deploy", "soc")] + \
+                [("interaction", a["interaction"], True), ("r27", a["full"], None)]
+        level = a["base"]
+        for i, (lab, val, inc) in enumerate(steps):
+            if inc is None:
+                ax[0].bar(i, val, 0.6, color="0.45")
+                ax[0].text(i, val, f"{val:.2f}", ha="center", va="bottom", fontsize=8)
+            else:
+                ax[0].bar(i, val, 0.6, bottom=level, color="C0" if val >= 0 else "C3")
+                ax[0].text(i, level + val, f"{val:+.2f}", ha="center",
+                           va="bottom" if val >= 0 else "top", fontsize=8)
+                ax[0].fill_between([i - 0.3, i + 0.3], level - RES_R, level + RES_R,
+                                   color="0.85", zorder=0)
+                level += val
+        for j, st in enumerate(BRACKETS):
+            r = rows.get(st, {}).get("R")
+            if r is not None:
+                ax[0].plot(len(steps) - 1 + 0.35 + 0.15 * j, r, "D" if j else "^",
+                           ms=7, label=f"{st} {r:.2f}")
+        ax[0].set_xticks(range(len(steps)), [s[0] for s in steps], fontsize=8)
+        ax[0].set_ylabel("R(W8) = S_4 / S_8.5")
+        ax[0].set_title(f"B1  R26 -> R27 by rule (grey: +-{RES_R:.2f} resolution)")
+        ax[0].legend(fontsize=8)
+    else:
+        ax[0].text(0.5, 0.5, "attribution n/a (rows incomplete)", ha="center",
+                   transform=ax[0].transAxes)
+    w = 0.38
+    for j, c in enumerate(caps):
+        y = [rows[st]["S"].get(c, np.nan) for st in sets]
+        ax[1].bar(np.arange(len(sets)) + (j - 0.5) * w, y, w, label=f"{c:g} MJ")
+    ax[1].set_xticks(range(len(sets)), sets, rotation=30, ha="right", fontsize=8)
+    ax[1].set_ylabel("peak-speed spread over W8, S [km/h]")
+    ax[1].set_title("B2  near-optimal spread per rule set and recharge cap")
+    top = np.nanmax([rows[st]["S"].get(c, np.nan) for st in sets for c in caps] + [1.0])
+    ax[1].set_ylim(0.0, 1.25 * top)
+    ax[1].legend(fontsize=8, loc="upper left", ncol=2)
+    fig.suptitle("Ladder W8 engineering -- which R27 rule moves the energy-cap effect")
+    fig.tight_layout()
+    fb = HERE / "ladder_w8_engineering.png"
+    fig.savefig(fb, dpi=130)
+    plt.close(fig)
+    print(f"figures: {fa.name}, {fb.name} in scripts/")
+
+
+def report(sets):
+    win, _ = w8_window()
+    nodes8 = np.asarray(win.nodes, int)
+    inp = gather(sets, nodes8, common_dt())
+    res = analyse(inp)
+    print_report(res, inp)
+    make_figures(res, inp)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("mode", choices=("plan", "run", "report"))
+    ap.add_argument("--sets", nargs="+", choices=SETS, default=list(SETS),
+                    help="rule sets (default: all, in run order)")
+    ap.add_argument("--verbose", action="store_true", help="print the IPOPT log")
+    a = ap.parse_args()
+    if a.mode == "plan":
+        plan(a.sets)
+    elif a.mode == "run":
+        run(a.sets, a.verbose)
+    else:
+        report(a.sets)
+
+
+if __name__ == "__main__":
+    main()

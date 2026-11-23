@@ -317,9 +317,13 @@ def smooth_periodic_noise(n_nodes, h, length_m, seed):
     return w / np.max(np.abs(w))
 
 
-def setup():
+def setup(rule_version=None):
     """World, vehicle, three-pass warm start and cap tables -- the same build as
-    collocate_gate1.main(), imported, not retyped."""
+    collocate_gate1.main(), imported, not retyped. rule_version: a rulebook file stem
+    (e.g. 'r27', 'r26_l_deploy'); None = plot_gate1_qss.RULE_VERSION (every existing
+    caller). Only the rulebook moves with it: world, grip fit, gears and q_d are
+    rule-free; the three-pass warm start, the cap tables and the energy rules are
+    rebuilt under the given version (deploy curve via rulebook.session)."""
     from stresstest.physics import qss
     from stresstest.physics.mass import min_mass
     from stresstest.rulebook.loader import load_rulebook
@@ -332,7 +336,7 @@ def setup():
 
     trace = load_fastest_lap_xy(YEAR, COUNTRY, SESSION)
     car = load_car_data(YEAR, COUNTRY, SESSION)
-    rb = load_rulebook(RULE_VERSION)
+    rb = load_rulebook(rule_version or RULE_VERSION)
     m = min_mass("qualifying")
     world = build_world(trace)
     aligned = align_car_data(trace, car)
@@ -352,7 +356,7 @@ def setup():
              lap_3p=res.lap_time_s, L=world["lap_length"])
     print(f"=== setup: three-pass {res.lap_time_s:.3f} s, mu={grip.mu:.3f}, "
           f"N_lim={shift_rpm:.0f} ===", flush=True)
-    return dict(world=world, m=m, grip=grip, res=res, q_d=Q_D_PROVISIONAL,
+    return dict(world=world, m=m, grip=grip, res=res, q_d=Q_D_PROVISIONAL, version=rb.name,
                 soc=rules["soc_window"], ers=rules["ers_cap"], tables=dict(
                     v_grid=v_grid, pice_max_grid=pice, deploy_cap_grid=dep,
                     torque_cap_dep_grid=tq_dep, torque_cap_har_grid=tq_har))
