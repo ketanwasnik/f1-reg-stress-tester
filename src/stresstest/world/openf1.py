@@ -3,7 +3,7 @@
 Network and disk I/O live here, out of the geometry kernel, so the kernel
 stays unit-testable offline. Raw API responses are cached under
 data/openf1_cache/ so a pulled session is reproducible and re-runs work
-offline (Rule 26 spirit; data/ is gitignored).
+offline
 
 OpenF1 position (x, y, z) comes from the same F1 position stream as FastF1,
 in units of 1/10 m; this module scales to metres on the way out.
@@ -87,11 +87,24 @@ def _get(path, **params):
     return data
 
 
-def _session(year, country, session):
+def _session(year, country, session, circuit=None):
+    """(session_key, circuit_short_name) of one session. circuit (OpenF1
+    circuit_short_name) filters a country that holds two meetings; without it the
+    first session is taken (v18 behaviour) unless the matches span two DIFFERENT
+    circuits, which is refused rather than guessed (world/circuits.py)."""
     sessions = _get("sessions", year=year, country_name=country,
                     session_name=session)
     if not sessions:
         raise RuntimeError(f"OpenF1: no {year} {country} {session} session found")
+    names = sorted({str(s.get("circuit_short_name")) for s in sessions})
+    if circuit is not None:
+        sessions = [s for s in sessions if s.get("circuit_short_name") == circuit]
+        if not sessions:
+            raise RuntimeError(f"OpenF1: no {year} {country} {session} session at "
+                               f"{circuit!r}; circuits found: {names}")
+    elif len(names) > 1:
+        raise RuntimeError(f"OpenF1: {year} {country} {session} matches circuits "
+                           f"{names}; give the circuit_short_name")
     sk = sessions[0]["session_key"]
     return sk, sessions[0].get("circuit_short_name", country)
 
@@ -129,23 +142,24 @@ def _lap_trace(lap, sk, circuit, year, session) -> LapTrace:
     )
 
 
-def load_fastest_lap_xy(year, country, session="Qualifying") -> LapTrace:
+def load_fastest_lap_xy(year, country, session="Qualifying", circuit=None) -> LapTrace:
     """Fetch the fastest lap's (x, y, z) position trace, in metres.
 
     Picks the session's fastest timed lap, windows the driver's location
     stream to that lap, and returns a single-lap trace. t_abs carries each
-    point's timestamp (epoch seconds) for cross-stream alignment.
+    point's timestamp (epoch seconds) for cross-stream alignment. circuit: OpenF1
+    circuit_short_name filter (see _session).
     """
-    sk, circuit = _session(year, country, session)
+    sk, name = _session(year, country, session, circuit)
     fast = min(_timed_laps(sk), key=lambda lp: lp["lap_duration"])
-    return _lap_trace(fast, sk, circuit, year, session)
+    return _lap_trace(fast, sk, name, year, session)
 
 
-def load_session_laps_xy(year, country, session="Qualifying", within=1.02):
+def load_session_laps_xy(year, country, session="Qualifying", within=1.02, circuit=None):
     """Each driver's fastest timed lap of the session whose time is within `within`
     x the session's fastest, as LapTraces (fastest first). Same location windowing
     as load_fastest_lap_xy; for multi-lap geometry fusion (world/fusion.py)."""
-    sk, circuit = _session(year, country, session)
+    sk, name = _session(year, country, session, circuit)
     timed = _timed_laps(sk)
     best = {}
     for lp in timed:
@@ -155,19 +169,18 @@ def load_session_laps_xy(year, country, session="Qualifying", within=1.02):
     t_min = min(lp["lap_duration"] for lp in best.values())
     keep = sorted((lp for lp in best.values() if lp["lap_duration"] <= within * t_min),
                   key=lambda lp: lp["lap_duration"])
-    return [_lap_trace(lp, sk, circuit, year, session) for lp in keep]
+    return [_lap_trace(lp, sk, name, year, session) for lp in keep]
 
 
-def load_car_data(year, country, session="Qualifying", driver_number=None) -> CarData:
+def load_car_data(year, country, session="Qualifying", driver_number=None,
+                  circuit=None) -> CarData:
     """Fetch a driver's car_data (speed, rpm, n_gear, ...) for the whole session.
 
     Defaults to the fastest-lap driver. Cached like the location data. t_abs
     carries each sample's timestamp (epoch seconds) for cross-stream alignment.
+    Same session lookup as the lap loaders (_session; circuit filter optional).
     """
-    sessions = _get("sessions", year=year, country_name=country, session_name=session)
-    if not sessions:
-        raise RuntimeError(f"OpenF1: no {year} {country} {session} session found")
-    sk = sessions[0]["session_key"]
+    sk, _ = _session(year, country, session, circuit)
     if driver_number is None:
         laps = _get("laps", session_key=sk)
         timed = [lp for lp in laps if lp.get("lap_duration")]

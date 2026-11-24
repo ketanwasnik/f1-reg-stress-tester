@@ -50,6 +50,19 @@ def curvature_fd(x, y):
     return num / den
 
 
+def repeat_mask(x, y):
+    """True for each point kept: the first point, and every point whose chord step
+    from the previous point is non-zero. A repeated consecutive position (OpenF1
+    2026 Monza Q pole lap: 2 of 313 points) gives splprep a repeated chord-length
+    parameter, which it rejects ("Error on input data"). A repeat adds no arc
+    length, so dropping it moves no position along s."""
+    x = np.asarray(x, float)
+    y = np.asarray(y, float)
+    keep = np.ones(len(x), bool)
+    keep[1:] = np.hypot(np.diff(x), np.diff(y)) > 0.0
+    return keep
+
+
 def smooth_xy(x, y, smooth, n_eval=None, periodic=False):
     """Fit a smoothing spline to (x, y) and resample on a uniform parameter grid.
 
@@ -59,10 +72,14 @@ def smooth_xy(x, y, smooth, n_eval=None, periodic=False):
              condition is sum(residual^2) <= s, so for isotropic position noise
              of std sigma over n points, s should scale as ~ 2 * n * sigma^2
              (Reinsch, Numer. Math. 10 (1967) 177; de Boor, 1978).
+    Repeated consecutive positions are dropped before the fit (repeat_mask); a
+    trace without repeats is fitted exactly as before. n_eval defaults to the
+    number of points kept.
     Returns (xs, ys, u_eval, tck).
     """
-    x = np.asarray(x, float)
-    y = np.asarray(y, float)
+    keep = repeat_mask(x, y)
+    x = np.asarray(x, float)[keep]
+    y = np.asarray(y, float)[keep]
     per = 1 if periodic else 0
     tck, _ = splprep([x, y], s=smooth, per=per)
     if n_eval is None:

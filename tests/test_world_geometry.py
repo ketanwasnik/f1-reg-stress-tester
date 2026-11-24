@@ -12,6 +12,7 @@ from stresstest.world.geometry import (
     curvature_fd,
     curvature_spline,
     elevation_grade,
+    repeat_mask,
     smooth_xy,
     track_geometry,
 )
@@ -166,3 +167,45 @@ def test_grade_smoothing_rejects_noise():
     _, grade_sm, _ = elevation_grade(s, z, smooth=2 * n * sigma ** 2)
     true = A * (2 * np.pi / L) * np.cos(2 * np.pi * s / L)
     assert np.corrcoef(grade_sm[20:-20], true[20:-20])[0, 1] > 0.95
+
+# --- repeated consecutive positions (Monza 2026 Q pole lap: 2 of 313) ------------
+
+def _with_repeats(x, y, at=(100, 400)):
+    idx = np.sort(np.r_[np.arange(len(x)), list(at)])   # duplicate the samples at `at`
+    return x[idx], y[idx]
+
+
+def test_raw_splprep_rejects_a_repeated_point():
+    # the failure mechanism, measured: why repeat_mask exists
+    from scipy.interpolate import splprep
+    x, y = _with_repeats(*_circle(60.0, 600))
+    with pytest.raises(ValueError):
+        splprep([x, y], s=0.0, per=1)
+
+
+def test_repeat_mask_flags_only_repeats():
+    x, y = _with_repeats(*_circle(60.0, 600))
+    keep = repeat_mask(x, y)
+    assert keep[0] and (~keep).sum() == 2
+    assert np.array_equal(arc_length(x[keep], y[keep])[-1:], arc_length(x, y)[-1:])
+
+
+def test_smooth_xy_with_repeats_equals_without():
+    x0, y0 = _circle(60.0, 600)
+    x1, y1 = _with_repeats(x0, y0)
+    for per in (False, True):
+        a = smooth_xy(x0, y0, 1.0, n_eval=800, periodic=per)
+        b = smooth_xy(x1, y1, 1.0, n_eval=800, periodic=per)
+        assert np.array_equal(a[0], b[0]) and np.array_equal(a[1], b[1])
+
+
+def test_smooth_xy_without_repeats_is_the_plain_fit():
+    # a trace with no repeats (Suzuka) is fitted exactly as before the mask
+    from scipy.interpolate import splev, splprep
+    x, y = _circle(60.0, 600)
+    rng = np.random.default_rng(1)
+    x, y = x + 0.1 * rng.standard_normal(600), y + 0.1 * rng.standard_normal(600)
+    tck, _ = splprep([x, y], s=12.0, per=1)
+    ref = splev(np.linspace(0.0, 1.0, 900), tck)
+    got = smooth_xy(x, y, 12.0, n_eval=900, periodic=True)
+    assert np.array_equal(got[0], np.asarray(ref[0])) and np.array_equal(got[1], np.asarray(ref[1]))

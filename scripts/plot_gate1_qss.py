@@ -1,7 +1,7 @@
 """Gate 1: fixed-policy three-pass QSS vs the measured 2026 Suzuka Q trace.
 
-Runs on the user's device (OpenF1 reachable there, not from the sandbox). Rebuilds
-the committed Suzuka world with the SAME knobs as plot_suzuka_aero.py / _segments,
+Runs on the user's device.
+Rebuilds the committed Suzuka world with the SAME knobs as plot_suzuka_aero.py / _segments,
 re-fits grip live (mu, q_l^C), builds the gear schedule as plot_suzuka_gearsel.py
 does, wires the powertrain force from the loaded rulebook (no re-encoding), runs
 the three-pass solver (physics/qss.py) on a uniform mesh, and draws (Rule 14):
@@ -40,13 +40,16 @@ from stresstest.physics.mass import min_mass
 from stresstest.rulebook.loader import load_rulebook
 from stresstest.rulebook.session import quali_deploy_curve
 from stresstest.world.align import align_car_data
-from stresstest.world.geometry import arc_length, elevation_grade, track_geometry
+from stresstest.world.circuits import get_circuit
+from stresstest.world.geometry import (arc_length, elevation_grade, repeat_mask,
+                                       track_geometry)
 from stresstest.world.openf1 import load_car_data, load_fastest_lap_xy
 from stresstest.world.segment import segment_track
 
 HERE = Path(__file__).resolve().parent
 
-YEAR, COUNTRY, SESSION = 2026, "Japan", "Qualifying"
+_SUZUKA = get_circuit("suzuka")   # one source (world/circuits.py); values unchanged
+YEAR, COUNTRY, SESSION = _SUZUKA.year, _SUZUKA.country, _SUZUKA.session
 SMOOTH_PER_POINT = 0.5
 ELEV_SMOOTH_PER_POINT = 2.0
 R_CORNER = 200.0
@@ -54,7 +57,7 @@ MIN_STRAIGHT = 150.0
 
 DS_MESH = 2.0
 ETA_TH = 0.45
-Q_D_PROVISIONAL = 0.73      # Gate-1 step 4: q_d^S closed (inactive deploy, top-speed equil.)
+Q_D_PROVISIONAL = _SUZUKA.q_d   # 0.73, Gate-1 step 4: q_d^S closed (inactive deploy, top-speed equil.)
 RULE_VERSION = "r26"
 HELD_MIN_RUN = 12              # >= this many identical consecutive speed samples
                                # = a dropped/held telemetry channel, not driving
@@ -100,7 +103,9 @@ def window_to_lap(cd, trace):
 def build_world(trace):
     x, y, z = trace.x, trace.y, trace.z
     n = len(x)
-    geo = track_geometry(x, y, smooth=SMOOTH_PER_POINT * n, n_eval=max(2000, n))
+    n_xy = int(repeat_mask(x, y).sum())   # distinct positions = observations the
+                                          # smoothing budget counts (== n on Suzuka)
+    geo = track_geometry(x, y, smooth=SMOOTH_PER_POINT * n_xy, n_eval=max(2000, n_xy))
     segs = segment_track(geo.s, geo.kappa, r_corner=R_CORNER,
                          min_straight=MIN_STRAIGHT)
     corners = [sg for sg in segs if sg.kind == "corner"]
