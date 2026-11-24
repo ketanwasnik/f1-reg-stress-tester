@@ -56,3 +56,16 @@ def test_session_laps_one_per_driver_within_ratio(monkeypatch):
                                                                (63, 90.4)]
     for t in s:                                       # windowed to its own lap
         assert t.t_abs[-1] - t.t_abs[0] == pytest.approx(t.lap_duration, abs=0.25)
+
+def test_pad_before_keeps_the_run_onto_the_line(monkeypatch):
+    # decision 29d: pad_before_s extends the location window back before the lap
+    # start; pad 0 is the v18 window; t_lap_start marks the line in both.
+    _fake_api(monkeypatch)
+    lap = openf1.load_fastest_lap_xy(2026, "Japan")
+    pad = openf1.load_fastest_lap_xy(2026, "Japan", pad_before_s=10.0)
+    assert lap.pad_before_s == 0.0 and pad.pad_before_s == 10.0
+    assert lap.t_lap_start == pad.t_lap_start == pytest.approx(lap.t_abs[0])
+    assert pad.t_abs[0] == pytest.approx(pad.t_lap_start - 10.0)
+    assert pad.n_raw == lap.n_raw + 40                 # 10 s at 4 Hz
+    np.testing.assert_array_equal(pad.x[-lap.n_raw:], lap.x)
+    assert pad.lap_duration == lap.lap_duration

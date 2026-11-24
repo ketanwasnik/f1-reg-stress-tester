@@ -36,6 +36,7 @@ class AlignedLap:
     throttle: np.ndarray   # as reported (0-100)
     brake: np.ndarray      # as reported (0-100, or 0/1)
     n: int                 # samples retained inside the lap window
+    t_abs: np.ndarray | None = None   # POSIX epoch of each sample (same order as s)
 
 
 def align_car_data(trace: LapTrace, car: CarData) -> AlignedLap:
@@ -65,11 +66,13 @@ def align_car_data(trace: LapTrace, car: CarData) -> AlignedLap:
     speed_ms = np.asarray(car.speed, float)[in_win] / 3.6
     throttle = np.asarray(car.throttle, float)[in_win]
     brake = np.asarray(car.brake, float)[in_win]
+    t_kept = t_car
 
     order_s = np.argsort(s_car)            # sort by s for downstream interpolation
     return AlignedLap(
         s=s_car[order_s], speed=speed_ms[order_s],
         throttle=throttle[order_s], brake=brake[order_s], n=int(in_win.sum()),
+        t_abs=t_kept[order_s],
     )
 
 

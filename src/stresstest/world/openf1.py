@@ -3,7 +3,7 @@
 Network and disk I/O live here, out of the geometry kernel, so the kernel
 stays unit-testable offline. Raw API responses are cached under
 data/openf1_cache/ so a pulled session is reproducible and re-runs work
-offline
+offline (Rule 26 spirit; data/ is gitignored).
 
 OpenF1 position (x, y, z) comes from the same F1 position stream as FastF1,
 in units of 1/10 m; this module scales to metres on the way out.
@@ -42,6 +42,8 @@ class LapTrace:
     lap_duration: float
     session_key: int
     n_raw: int           # points returned inside the lap window
+    t_lap_start: float = float("nan")   # POSIX epoch of the timed lap's start (line)
+    pad_before_s: float = 0.0           # seconds of location kept BEFORE the line
 
 
 @dataclass(frozen=True)
@@ -117,13 +119,16 @@ def _timed_laps(sk):
     return timed
 
 
-def _lap_trace(lap, sk, circuit, year, session) -> LapTrace:
+def _lap_trace(lap, sk, circuit, year, session, pad_before_s=0.0) -> LapTrace:
     """Window one driver's location stream to one timed lap (one source for both
-    loaders)."""
+    loaders). pad_before_s > 0 keeps that many seconds BEFORE the lap start too (the
+    run onto the line from the previous lap, one continuous pass: decision 29d);
+    t_lap_start marks the line either way."""
     drv = lap["driver_number"]
     loc = _get("location", session_key=sk, driver_number=drv)
-    t0 = datetime.fromisoformat(lap["date_start"])
-    t1 = t0 + timedelta(seconds=float(lap["lap_duration"]))
+    t_start = datetime.fromisoformat(lap["date_start"])
+    t0 = t_start - timedelta(seconds=float(pad_before_s))
+    t1 = t_start + timedelta(seconds=float(lap["lap_duration"]))
     pts = [
         d for d in loc
         if d.get("x") is not None and d.get("y") is not None
@@ -138,21 +143,24 @@ def _lap_trace(lap, sk, circuit, year, session) -> LapTrace:
         x=x, y=y, z=z, t_abs=t_abs, year=year, circuit=circuit, session=session,
         driver_number=drv, lap_number=int(lap["lap_number"]),
         lap_duration=float(lap["lap_duration"]), session_key=int(sk),
-        n_raw=len(pts),
+        n_raw=len(pts), t_lap_start=t_start.timestamp(),
+        pad_before_s=float(pad_before_s),
     )
 
 
-def load_fastest_lap_xy(year, country, session="Qualifying", circuit=None) -> LapTrace:
+def load_fastest_lap_xy(year, country, session="Qualifying", circuit=None,
+                        pad_before_s=0.0) -> LapTrace:
     """Fetch the fastest lap's (x, y, z) position trace, in metres.
 
     Picks the session's fastest timed lap, windows the driver's location
     stream to that lap, and returns a single-lap trace. t_abs carries each
     point's timestamp (epoch seconds) for cross-stream alignment. circuit: OpenF1
-    circuit_short_name filter (see _session).
+    circuit_short_name filter (see _session). pad_before_s: also keep that many
+    seconds of location before the lap start (see _lap_trace); 0 = the lap only.
     """
     sk, name = _session(year, country, session, circuit)
     fast = min(_timed_laps(sk), key=lambda lp: lp["lap_duration"])
-    return _lap_trace(fast, sk, name, year, session)
+    return _lap_trace(fast, sk, name, year, session, pad_before_s)
 
 
 def load_session_laps_xy(year, country, session="Qualifying", within=1.02, circuit=None):

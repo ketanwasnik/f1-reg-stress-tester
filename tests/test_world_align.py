@@ -92,3 +92,9 @@ def test_too_few_points_raises():
     car = _car([100.0], [36.0])
     with pytest.raises(ValueError):
         align_car_data(trace, car)
+
+def test_aligned_samples_keep_their_timestamps():
+    trace = _trace([100, 101, 102, 103], [0, 10, 20, 30], [0, 0, 0, 0])
+    al = align_car_data(trace, _car([102.5, 100.5, 101.5, 99.0], [250, 200, 220, 1]))
+    np.testing.assert_allclose(al.t_abs, [100.5, 101.5, 102.5])   # 99.0 outside
+    np.testing.assert_allclose(al.s, [5, 15, 25])                  # same order as s
