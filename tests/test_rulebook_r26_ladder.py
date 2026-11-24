@@ -28,11 +28,13 @@ LADDER = {
     "r26_l_fuel": {"C5.2.3", "C5.2.4"},
     "r26_l_deploy": {"C5.2.8"},
     "r26_l_soc": {"C5.2.9"},
+    "r26_l_ers": {"C5.2.7"},        # added decision 28c (Debug #48: not inert)
 }
 # R27 changes with no effect on a T2 qualifying lap (reason in the ladder headers):
-# C5.2.7 above every quali cap; C5.2.10 b unused with E(0) pinned full; aero
-# transition time not in the solver; C5.12.x not modelled.
-T2_INERT = {"C5.2.7", "C5.2.10", "C5.12.6", "C5.12.9", "C3.10.10", "C3.11.6"}
+# C5.2.10 b unused with E(0) pinned full; aero transition time not in the solver;
+# C5.12.x not modelled. (C5.2.7 was listed here until decision 28c: the solver bounds
+# |P_k| on both signs, and the R26 quali deploy plateau IS C5.2.7 -- Debug #48.)
+T2_INERT = {"C5.2.10", "C5.12.6", "C5.12.9", "C3.10.10", "C3.11.6"}
 
 
 @pytest.fixture(scope="module")

@@ -53,7 +53,7 @@ Protocol (locked: decision 27; Rule 24 knobs disclosed):
   output    per set: S_c = phi_max - phi_min per cap, R = S_4 / S_8.5, the reference
             W8 peak phi_ref, the reference lap time.
 
-Attribution (registered before any run; derivation in the handover, Group 24):
+Attribution 
   Delta_i = X(rung_i) - X(r26),  Delta = X(r27) - X(r26),  I = Delta - sum_i Delta_i
   for X in {R, S_8.5, S_4, phi_ref(8.5), phi_ref(4)}.
   Resolution (DERIVED): the W8 multi-start (decision 20a) made a peak at most 0.57
@@ -79,7 +79,7 @@ Correctness (PASS / FAIL), registered before the run:
      published W8 file (8.5 MJ x2, 4 MJ d2), phi reproduces it to <= 0.05 km/h
      (IPOPT is deterministic on one machine); otherwise n/a (printed)
 
-A-priori (Rule 13), registered 22 Nov 2026 before the run:
+A-priori 
   P1 fuel: phi_ref(W8) rises at both caps, and |Delta_fuel R| <= 0.20
      (~5 % more ICE power at the C5.2.3 cap acts on both caps alike)
   P2 deploy: Delta_deploy R < -0.20 (R falls). At 8.5 MJ the R26 long-straight peaks
@@ -92,13 +92,92 @@ A-priori (Rule 13), registered 22 Nov 2026 before the run:
   P6 a7 (375 kW): R(a7) <= R(r27)
   Likeliest miss: P3.
 
+RUN 1 RECORD (three rungs, SECOND_START 'xs'; 92 + 15 escalation
+solves, all Solved_To_Acceptable_Level, budget slack <= 1e-6 s):
+  L0-L3 PASS; L4 PASS at 8.5 MJ (both sides reproduce the published x2 phi); 4 MJ
+  n/a (published ref pert6, protocol ref base; 0.0 ms apart).
+  Escalation fired 3x: fuel 8.5 (6 ms), SoC 8.5 (13 ms; pert6 92.799 s beat the K = 3
+  best), SoC 4 (24 ms). Outlier starts 135-248 ms slow; references all in the tight
+  group.
+          S_8.5   S_4    R     lap_8.5  lap_4  (km/h, s)
+  r26     12.5   23.0  1.83   92.992  94.865   (restated v16 headline 1.84)
+  r27     14.8   34.7  2.34   92.528  94.131
+  deploy  15.2   24.3  1.60   93.253  95.001
+  fuel    12.3   28.4  2.31   92.463  94.236
+  soc     11.1   28.8  2.61   92.799  94.576
+  a5       9.1   32.4  3.54   92.589  94.130
+  a7      20.9   37.2  1.78   92.020  93.910
+  Attribution of R (3 rungs): Delta +0.51 = fuel +0.47, deploy -0.24, soc +0.78,
+  I -0.50. P1 MISSED (phi_ref at 4 MJ did not rise; Delta_fuel R +0.47); P2 PASS
+  (-0.24, just past resolution); P3 MISSED (+0.78); P4 MISSED (|I| ~ |Delta|);
+  P5 MISSED (a5 3.54, outside both: the restored taper compresses S_8.5 to 9.1, and
+  R divides by it); P6 PASS.
+  Second start: best-vs-second reference |dv| over W8 0.01-1.5 km/h ('ref2' would
+  mostly have repeated the first start); every 'xs' gain < 0.6 km/h (max 0.57, r26
+  4 MJ min -- recovering the v16 multi-start 278.56).
+  At 4 MJ the min side barely moves across sets (278.6-280.4 km/h): every change in
+  S_4 is on the max side. The R ratio is denominator-sensitive (a5): report S_8.5 and
+  S_4 beside R, never R alone.
+  DESIGN ERROR (Debug #48): C5.2.7 was listed inert. The solver bounds |P_k| by
+  C5.2.7 on both signs, and under R26 the quali deploy plateau IS C5.2.7. Measured
+  (ladder_w8_harvest.py): harvest at the bound 228-360 m at 8.5 MJ in every set;
+  deploy at the bound 744-1254 m in the R26-structure sets. So "I" above holds a
+  single-rule effect. At 4 MJ no rung and no R27-structure set touches the harvest
+  bound, so C5.2.7 harvest does NOT explain the 4 MJ reference peak jump (290.5 ->
+  303.4 km/h, all in I): that stays unexplained here (ladder_w8_traces.py looks).
+
+DECISION 28 (c): add rung r26_l_ers (C5.2.7 alone), and stop after it -- no pairwise
+rungs without a new decision. P1-P6 stay judged on the three-rung attribution
+(attrib3); the four-rung attribution (attrib) is judged by, registered 23 Nov 2026
+before the rung runs:
+  Q1 the C5.2.7 rung moves S_4 beyond resolution: |Delta_ers S_4| > 1.2 km/h. (Revised
+     before any run from "below resolution at 4 MJ": the rung also lifts R26 deploy
+     350 -> 375 kW below 285 kph, used 744-804 m of the 4 MJ R26-structure laps.)
+  Q2 at 8.5 MJ it is beyond resolution: |Delta_ers S_8.5| > 1.2 km/h or
+     |Delta_ers phi_ref(8.5)| > 0.6 km/h
+  Q3 with four rungs the interaction shrinks: |I_R(4)| < |I_R(3)| = 0.50
+
+RUN 2 RECORD (+ r26_l_ers: 6 references + 8 envelopes, no escalation,
+all Solved_To_Acceptable_Level; every other set skipped as complete):
+  L0-L4 as run 1 (PASS; L4 4 MJ n/a). r26_l_ers: S_8.5 13.0, S_4 26.2, R 2.01, laps
+  92.854 / 94.802 s (one 8.5 MJ outlier start +152 ms; best two within 5 ms -> K = 3).
+  Attribution of R (4 rungs): Delta +0.51 = fuel +0.47, deploy -0.24, soc +0.78,
+  ers +0.18, I -0.68.
+  Q1 PASS (Delta_ers S_4 +3.2 km/h: the rung lifts R26 deploy to 375 kW below 285
+  kph). Q2 MISSED (at 8.5 MJ Delta_ers S_8.5 +0.50, phi_ref -0.12: harvest at the
+  bound on 228-360 m moves nothing beyond resolution). Q3 MISSED (|I_R| 0.50 -> 0.68:
+  C5.2.7 was not the missing piece; the interaction is genuine).
+  The 4 MJ reference W8 peak: 290.4-290.5 km/h in r26 and ALL FOUR rungs, 303.4 in
+  r27 -> +12.97 km/h interaction, measured by ladder_w8_traces.py (T1-T3 PASS):
+  r27 deploys 1.94 MJ inside W8 vs <= 1.78 for r26 and every rung, at its cap over
+  360 m vs <= 264, entry speed identical (73.0 km/h), entering with 4.11 MJ stored.
+  The SoC rung enters W8 with as much energy (4.14 MJ) but stops deploying at the
+  same point as r26 and leaves W8 holding 2.88 MJ (r26 2.57); the deploy rung has the
+  flat 300 kW curve but enters with 3.80 MJ. INFERRED (not tested): the jump needs
+  both -- the flat R27 deploy cap keeps high-speed deploy at full value above 290
+  kph (R26's C5.2.8 i curve tapers from 290 kph, where every R26-curve peak sits),
+  and the 4.5 MJ window supplies the energy to spend it on W8. A deploy + SoC pair
+  rung would test it (not run: decision 28c stop rule).
+
+VERDICT (Group 24, T2 legal bound, Suzuka Q, W8 only, R26 -> R27, rule tags as
+above): R27 widens the 4 MJ near-optimal peak-speed spread on W8 from 23.0 to 34.7
+km/h (+51 %) and the 8.5 MJ spread from 12.5 to 14.8 (+18 %); R 1.83 -> 2.34. The
+change is NOT the sum of single-rule effects (|I_R| 0.68 > |Delta R| 0.51). Fuel flow
+and the SoC window each widen S_4 by ~5.5-5.9 km/h alone; the deploy cap alone
+narrows R. Judging the R27 package one rule at a time misjudges it. Every change in
+S_4 is on the max side (min side 278.6-280.6 km/h in all eight sets). Limits: one
+window, one circuit, T2 only; corner speeds -52 km/h median (v17) -- W8 starts at the
+hairpin exit, the one corner the model matches; R ratio is denominator-sensitive
+(a5 3.54): quote S_8.5 and S_4 with it.
+
 Modes:
   plan   : list every pending solve (references, escalations, envelopes), no solve
   run    : solve what is missing, resumable; one .npz per solve. References land in
            data/mesh_conv/<VERSION>-<MODEL_FORM>/ (beside the R26 laps; versions never
            share a folder), envelopes in data/envelope/ladder_w8/<VERSION>-<MODEL_FORM>/
            (gitignored). A failed solve is recorded, not retried.
-  report : judge L0-L4 and P1-P6, print the attribution table, write Figure A
+  report : judge L0-L4, P1-P6 (3 rungs) and Q1-Q3 (4 rungs), print both attribution
+           tables, write Figure A
            (validation: reference laps per start with the escalation gap; the two
            envelope starts per side) and Figure B (engineering: R waterfall
            r26 -> rungs -> interaction -> r27 with the resolution band and the two
@@ -123,11 +202,14 @@ sys.path.insert(0, str(HERE))
 
 # ---------------------------------------------------------------- protocol ----
 BASE = "r26"
-RUNGS = ("r26_l_fuel", "r26_l_deploy", "r26_l_soc")
+RUNGS3 = ("r26_l_fuel", "r26_l_deploy", "r26_l_soc")   # first run: P1-P6 judged on these
+RUNGS = RUNGS3 + ("r26_l_ers",)                         # decision 28c: + C5.2.7
 FULL = "r27"
 BRACKETS = ("r27_a5", "r27_a7")
-SETS = (BASE, FULL, "r26_l_deploy", "r26_l_fuel", "r26_l_soc") + BRACKETS  # run order
-RUNG_LABEL = {"r26_l_fuel": "fuel", "r26_l_deploy": "deploy", "r26_l_soc": "soc"}
+SETS = (BASE, FULL, "r26_l_deploy", "r26_l_fuel", "r26_l_soc") + BRACKETS \
+    + ("r26_l_ers",)                                                      # run order
+RUNG_LABEL = {"r26_l_fuel": "fuel", "r26_l_deploy": "deploy", "r26_l_soc": "soc",
+              "r26_l_ers": "ers"}
 WINDOW = 8
 DS = 6.0
 STARTS_K3 = ("base", "pert", "pert1")
@@ -219,7 +301,7 @@ def analyse(inp):
     caps = tuple(inp["caps_ref"])
     dT = float(inp["dT"])
     nodes8 = np.asarray(inp["w8_nodes"], int)
-    out = dict(checks={}, rows={}, notes=[], attrib=None, preds={})
+    out = dict(checks={}, rows={}, notes=[], attrib=None, attrib3=None, preds={})
 
     # L0
     l0 = {st: tuple(s["caps"]) == caps for st, s in inp["sets"].items()}
@@ -310,27 +392,40 @@ def analyse(inp):
                     <= REPRO_KMH
     out["checks"]["L4"] = (all(l4.values()) if l4 else None, l4)
 
-    # attribution
-    need = (BASE, FULL) + RUNGS
+    # attribution: three rungs (the registered P1-P4 basis) and four (decision 28c)
     rows = out["rows"]
-    if all(st in rows and rows[st]["R"] is not None and rows[st]["complete"]
-           for st in need) and len(caps) == 2:
-        hi, lo = max(caps), min(caps)
+    hi, lo = (max(caps), min(caps)) if len(caps) == 2 else (None, None)
 
-        def X(st):
-            r = rows[st]
-            return dict(R=r["R"], S_hi=r["S"][hi], S_lo=r["S"][lo],
-                        phi_hi=r["ref"][hi]["phi"] * MS_TO_KMH,
-                        phi_lo=r["ref"][lo]["phi"] * MS_TO_KMH,
-                        lap_hi=r["ref"][hi]["lap"], lap_lo=r["ref"][lo]["lap"])
+    def X(st):
+        r = rows[st]
+        return dict(R=r["R"], S_hi=r["S"][hi], S_lo=r["S"][lo],
+                    phi_hi=r["ref"][hi]["phi"] * MS_TO_KMH,
+                    phi_lo=r["ref"][lo]["phi"] * MS_TO_KMH,
+                    lap_hi=r["ref"][hi]["lap"], lap_lo=r["ref"][lo]["lap"])
+
+    def attribution(rungs):
+        need = (BASE, FULL) + tuple(rungs)
+        if hi is None or not all(st in rows and rows[st]["R"] is not None
+                                 and rows[st]["complete"] for st in need):
+            return None
         x0, xf = X(BASE), X(FULL)
         att = {}
         for k in x0:
-            d_i = {RUNG_LABEL[r]: X(r)[k] - x0[k] for r in RUNGS}
+            d_i = {RUNG_LABEL[r]: X(r)[k] - x0[k] for r in rungs}
             tot = xf[k] - x0[k]
             att[k] = dict(base=x0[k], full=xf[k], total=tot, single=d_i,
                           interaction=tot - sum(d_i.values()))
-        out["attrib"] = att
+        return att
+
+    out["attrib3"] = att3 = attribution(RUNGS3)
+    out["attrib"] = att4 = attribution(RUNGS)
+    if att4 is not None:
+        out["preds"]["Q1"] = (abs(att4["S_lo"]["single"]["ers"]) > RES_S_KMH)
+        out["preds"]["Q2"] = (abs(att4["S_hi"]["single"]["ers"]) > RES_S_KMH
+                              or abs(att4["phi_hi"]["single"]["ers"]) > RES_PHI_KMH)
+        out["preds"]["Q3"] = abs(att4["R"]["interaction"]) < abs(att3["R"]["interaction"])
+    if att3 is not None:
+        att = att3
         a = att["R"]
         out["preds"]["P1"] = (att["phi_hi"]["single"]["fuel"] > 0
                               and att["phi_lo"]["single"]["fuel"] > 0
@@ -622,21 +717,24 @@ def print_report(res, inp):
         print(f"  {st:<14s} " + "  ".join(
             f"{c:g} MJ {row['dv12'][c]:6.2f}" if c in row["dv12"] else f"{c:g} MJ    n/a"
             for c in caps))
-    att = res["attrib"]
-    if att is None:
-        print("--- attribution: n/a (needs r26, the three rungs and r27 complete) ---")
-    else:
-        print("--- attribution: Delta_i = X(rung) - X(r26); I = Delta - sum Delta_i ---")
-        print("  X           r26      r27    Delta   fuel  deploy    soc      I")
+    for key, n, basis in (("attrib3", 3, "P1-P4"), ("attrib", 4, "Q1-Q3")):
+        att = res[key]
+        if att is None:
+            print(f"--- attribution, {n} rungs: n/a (needs r26, the rungs and r27 complete)")
+            continue
+        labs = list(next(iter(att.values()))["single"])
+        print(f"--- attribution, {n} rungs ({basis}): Delta_i = X(rung) - X(r26); "
+              f"I = Delta - sum Delta_i ---")
+        print("  X           r26      r27    Delta " + "".join(f"{x:>8s}" for x in labs)
+              + "       I")
         for k, a in att.items():
-            s = a["single"]
             print(f"  {k:<8s} {a['base']:8.3f} {a['full']:8.3f} {a['total']:+7.3f} "
-                  f"{s['fuel']:+6.3f} {s['deploy']:+7.3f} {s['soc']:+6.3f} "
-                  f"{a['interaction']:+6.3f}")
-        print(f"  resolution: R {RES_R:.2f}, S {RES_S_KMH:.1f} km/h, phi {RES_PHI_KMH:.1f} "
-              f"km/h; a single change below it is 'below resolution'")
+                  + "".join(f"{a['single'][x]:+8.3f}" for x in labs)
+                  + f" {a['interaction']:+7.3f}")
+    print(f"  resolution: R {RES_R:.2f}, S {RES_S_KMH:.1f} km/h, phi {RES_PHI_KMH:.1f} "
+          f"km/h; a single change below it is 'below resolution'")
     gate = all(res["checks"][k][0] for k in ("L0", "L1", "L2", "L3"))
-    for k in ("P1", "P2", "P3", "P4", "P5", "P6"):
+    for k in ("P1", "P2", "P3", "P4", "P5", "P6", "Q1", "Q2", "Q3"):
         if k not in res["preds"]:
             print(f"{k}: n/a (rows incomplete)")
         elif not gate:
@@ -704,11 +802,11 @@ def make_figures(res, inp):
     plt.close(fig)
     # Figure B -- engineering
     fig, ax = plt.subplots(1, 2, figsize=(13, 4.8))
-    att = res["attrib"]
+    att = res["attrib"] if res["attrib"] is not None else res["attrib3"]
     if att is not None:
         a = att["R"]
         steps = [("r26", a["base"], None)] + \
-                [(lab, a["single"][lab], True) for lab in ("fuel", "deploy", "soc")] + \
+                [(lab, a["single"][lab], True) for lab in a["single"]] + \
                 [("interaction", a["interaction"], True), ("r27", a["full"], None)]
         level = a["base"]
         for i, (lab, val, inc) in enumerate(steps):
@@ -729,7 +827,8 @@ def make_figures(res, inp):
                            ms=7, label=f"{st} {r:.2f}")
         ax[0].set_xticks(range(len(steps)), [s[0] for s in steps], fontsize=8)
         ax[0].set_ylabel("R(W8) = S_4 / S_8.5")
-        ax[0].set_title(f"B1  R26 -> R27 by rule (grey: +-{RES_R:.2f} resolution)")
+        ax[0].set_title(f"B1  R26 -> R27 by rule, {len(a['single'])} rungs "
+                        f"(grey: +-{RES_R:.2f} resolution)")
         ax[0].legend(fontsize=8)
     else:
         ax[0].text(0.5, 0.5, "attribution n/a (rows incomplete)", ha="center",

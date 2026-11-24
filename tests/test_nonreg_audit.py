@@ -36,7 +36,7 @@ from stresstest.rulebook.models import Rulebook, Tag, TaggedValue
 # if a *.yaml appears in versions/ that is not listed here.
 # ---------------------------------------------------------------------------
 AUDITED_VERSIONS: tuple[str, ...] = ("r26", "r27", "r27_a5", "r27_a1", "r27_a7",
-                                    "r26_l_fuel", "r26_l_deploy", "r26_l_soc")
+                                    "r26_l_fuel", "r26_l_deploy", "r26_l_soc", "r26_l_ers")
 
 
 # ---- helpers: build synthetic Rulebooks directly, bypassing YAML -----------

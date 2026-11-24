@@ -1,0 +1,43 @@
+# R26 single-change ladder overlay (ERS-K absolute power) — decision 26 (b), one R27 change at a time.
+# ---------------------------------------------------------------------------
+# Base r26, with ONLY C5.2.7 replaced by the R27 entry (2027 C Iss04), copied
+# VERBATIM from versions/r27.yaml (Rule 2). Every other article is R26.
+#
+# Purpose: attribute the R26 -> R27 Suzuka qualifying change to single rules.
+# The modelled R27 changes that act on a T2 quali lap are four:
+#   r26_l_fuel   : C5.2.3 + C5.2.4 fuel energy flow (a coupled pair: the C5.2.4
+#                  ramp meets the C5.2.3 cap at 10500 rpm in both versions, so
+#                  changing one alone would break that continuity)
+#   r26_l_deploy : C5.2.8 deploy caps (quali -> power_limited_quali, decision 25a)
+#   r26_l_soc    : C5.2.9 state-of-charge window
+#   r26_l_ers    : C5.2.7 ERS-K absolute DC power 350 -> 375 kW (added, decision 28c:
+#                  the solver bounds |P_k| by C5.2.7 on BOTH signs, so it caps harvest;
+#                  and under R26 the quali deploy plateau IS C5.2.7 -- the C5.2.8 i
+#                  curve 1800 - 5v exceeds 350 kW below 290 kph -- so this rung also
+#                  lifts R26 deploy to 375 kW below 285 kph. Measured: harvest at the
+#                  bound 228-360 m at 8.5 MJ in every set; deploy at the bound
+#                  744-1254 m in the R26-structure sets.)
+# Interaction residual = (r27 - r26) - sum of the four single changes
+# (three in the first run; C5.2.7 was wrongly listed inert -- Debug #48).
+# Not ladder rungs (inert in T2 qualifying, disclosed):
+#   C5.2.10 b 10 MJ outlaps — E(0) is pinned full, so the outlap cap is unused;
+#   C3.10.10 / C3.11.6 transition 300 ms — not in the solver;
+#   C5.12.6 725 kW, C5.12.9 — C5.12.x not modelled.
+# All values REG (read from the TR); no new number.
+
+version: R26_L_ERS
+base: r26
+
+values:
+
+  C5.2.7:
+    value: 375.0
+    unit: kW
+    article: C5.2.7
+    issue: "2027 C Iss04"
+    tag: REG
+    note: >
+      Absolute ERS-K DC power ceiling raised 350 -> 375 kW, both directions.
+      Still caps every C5.2.8 deploy curve via min(curve, 375) in the physics
+      layer (store-raw-clip): the higher ceiling re-clips the raw curves
+      automatically.
