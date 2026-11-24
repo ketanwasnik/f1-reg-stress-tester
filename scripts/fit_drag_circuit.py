@@ -1,14 +1,14 @@
 """Per-circuit drag fit q_d^S: acceleration (work-energy) least squares + trap bracket.
 
-Decision 29c (c), build step 3 of decision 29 (Monza). 
+Decision 29c (c), build step 3 of decision 29 (Monza).
 Fits BOTH registered circuits in one run: Monza is the
 target, Suzuka the control (the same method on the circuit whose q_d^S = 0.73 is
 committed). Rule version of the drive force: R26 (the 2026 car the data was driven
 under; quali deploy via rulebook.session -> overtake_inactive, A2). Prints the
 Monza value for world/circuits.py; it is NOT written there by this script.
 
-Why not the v10 trap alone (probe_circuit.py, 24 Nov 2026): at Monza the on-power
-peak (342 km/h, 431 m) is the START of a 9 km/h decay at full throttle, so the
+Why not the v10 trap alone 
+at Monza the on-power peak (342 km/h, 431 m) is the START of a 9 km/h decay at full throttle, so the
 deploy at the peak is not known; the trap reads q_d too high by F_K(v*)/v*^2 if the
 car deployed nothing there (0.07 kg/m at Monza) and without bound if it harvested.
 
@@ -92,13 +92,13 @@ PREDICTIONS (PASS / PREDICTION MISSED)
   P2  Suzuka control |q_hat - 0.73| <= P2_TOL
   P3  Monza q_hat < Suzuka q_hat
 
-FIGURES
+FIGURES 
   fit_drag_circuit_validation.png   work-energy residual along the fit run, halves
   fit_drag_circuit_engineering.png  measured v(s) over the whole on-power run (fit
       part + post-peak), forward-integrated from the run start at q_hat, q_hi, q_lo
 
-DECISION RECORD (24 Nov 2026, before run 2). Synthetic sessions built to
-reproduce run 1's failure: the car reaches the line from the preparation lap at full
+DECISION
+Synthetic sessions built to reproduce run 1's failure: the car reaches the line from the preparation lap at full
 deploy (Suzuka 321 / Monza 329 km/h) and at the END of the timed lap on ICE only (278 /
 289 km/h). The time-ordered pass starts 9 s before the line (one pass, C0 0.27 s) and
 recovers q 0.7299 (true 0.73) / 0.6198 (true 0.62); P1-P3 PASS. A1 missed at Suzuka by
@@ -106,7 +106,60 @@ recovers q 0.7299 (true 0.73) / 0.6198 (true 0.62); P1-P3 PASS. A1 missed at Suz
 Speed noise +-0.6 km/h was added: a smooth synthetic approach to top speed holds one
 integer km/h >= 12 samples and the held-value guard masks it (docstring note).
 
-RUN 1 RECORD -- NOT ADOPTED
+RUN 3 RECORD  -- the ONE refit allowed by the decision 29f stop rule. WINDOW "line", q_l^C 3.32.
+Suzuka: line -> peak 6 -> 329 m, n 13, 272 -> 321 km/h. q_hat 0.586 +- 0.026; trap
+q_hi 0.733 / q_lo 0.480. C0 PASS (0.68 s), C1 PASS, C2 FAIL (11.8 km/h), C3 PASS (bound
+0.35, sigma-dominated), A1 PASS. The acceleration method is NOT TESTABLE on Suzuka's
+OpenF1 pass (13 scattered samples); its trap q_hi 0.733 lands on the measured 320-321
+km/h plateau (v10's 0.73). Suzuka q_d stays 0.73 (world/circuits.py, unchanged).
+Monza: line -> peak 6 -> 444 m, n 19, 303 -> 342 km/h. q_hat 0.3772 +- 0.0032 (gamma
+0.05: 0.368; eta_th 0.42/0.48: 0.347/0.408; q_l 1.66: 0.397); trap q_hi 0.4232 / q_lo
+0.3587. C0 PASS (0.40 s), C1 PASS, C2 PASS (1.65 km/h), C3 FAIL (q2 - q1 +0.0464 >
+0.0261), A1 PASS (as predicted: near q_lo). Residual rises over the first half and
+falls over the last ~80 m: the deploy tail before the peak (implied_deploy: r_lo 0.78
+at 337 km/h), kept in the window as registered.
+P1 MISSED (0.377 not in 0.55-0.70), P2 MISSED (not testable, above), P3 PASS.
+OUTCOME (stop rule, registered): Monza fails C3 -> q_d^S is CARRIED AS THE TRAP
+BRACKET [0.359, 0.423] kg/m (q_l^C 3.32, ASSUMED pending decision 29e); every Monza
+T2 result is run at both ends. q_hat 0.377 is REPORTED, NOT ADOPTED. The per-circuit
+drag fit is closed; no further fitting without a new decision.
+
+DECISION 29f OUTCOME (implied_deploy.py run): H1 PASS marginally (step
+at the line +0.35 vs threshold 0.34 at q_lo, +0.44 vs 0.34 at q_hi); H2 not triggered.
+Monza implied deploy: r ~ 0 at -2.05 s (267 km/h), 0.64-0.74 at -0.87 s, ~1.0 (q_lo)
+after the line, 0.78 (q_lo) at 337 km/h before the peak (deploy tailing). Registered
+rule -> (b): ONE refit with WINDOW = "line" (line -> peak), applied at both circuits;
+checks and predictions unchanged. Stop rule: if Monza fails any of C0-C3 -> carry the
+trap bracket [q_lo, q_hi]. The window was NOT trimmed for the tail (no post-hoc
+choice).
+Before run 3: the C3 floor measured for the whole-run window
+does not transfer -- the line -> peak window holds only high-speed samples. Over 270
+clean synthetic line -> peak runs (q 0.36-0.73 x ICE 380/420 kW x derate 300/450/600
+m x 3 phases x before-line hold 0/0.3/1.0): |q2 - q1| max 0.0261 (median 0.0038),
+q bias max 2.5 % (whole-run window: 0.39 %). C3 floor for WINDOW "line" = 0.0261;
+the 2.5 % bias is disclosed with any adopted value. Synthetic hold case: q 0.6165
+(true 0.62).
+
+RUN 2 RECORD -- NOT ADOPTED
+One pass in time (decision 29d), q_l^C 3.32 at both circuits.
+Suzuka: pass from lap s 5728 (0.4 s before the line) to the peak at 329 m, n 16,
+253 -> 321 km/h. q_hat 0.591 +- 0.020; trap q_hi 0.733 / q_lo 0.480. C0 PASS (0.68 s),
+C1 PASS, C2 FAIL (9.45 km/h), C3 PASS (bound 0.23, sigma-dominated), A1 PASS. The
+trap's q_hi curve lands on the measured 320-321 km/h plateau; the acceleration samples
+scatter (repeated values, e.g. 272/272 then 289: stale samples, inferred).
+Monza: pass from lap s 5466 (3.8 s before the line, ~285 m) to the peak at 444 m,
+n 33, 250 -> 342 km/h. q_hat 0.482 +- 0.022; trap q_hi 0.423 / q_lo 0.359. C0 PASS
+(0.44 s), C1 PASS, C2 FAIL (32.0 km/h), C3 FAIL (q2 - q1 -0.55), A1 MISSED (q_hat ABOVE
+the trap bracket). P1 MISSED, P2 MISSED, P3 PASS.
+Reading (figures): one physical pass, no seam (C0), yet the same V residual with its
+vertex near the control line. Before the line the car accelerates far below a
+full-deploy car (250 -> 285 km/h in ~240 m; the model reaches 310 by 200 m); after it
+the slope is roughly parallel to the model. INFERRED: deploy held back on the
+preparation lap and released at the line (recharge counted line to line). Run 1's
+"seam" was the same effect plus the stitching. Tested by implied_deploy.py (decision
+29f, stop rule: one diagnostic, at most one more fit, else carry the trap bracket).
+
+RUN 1 RECORD (data/fit_drag_circuit.txt) -- NOT ADOPTED
 Suzuka: grip mu 1.657 / q_l 3.323 (= committed fit; bootstrap CI [-0.45, 2.67] /
 [-37.8, 6.4]). Fit run 22 -> 505 m, n 12 (the run's pre-s=0 part lies in the
 3998-5752 m telemetry hole), 272 -> 321 km/h. q_hat 0.574 +- 0.028; trap q_hi 0.733
@@ -158,12 +211,17 @@ from stresstest.world.openf1 import load_car_data, load_fastest_lap_xy  # noqa: 
 
 HERE = Path(__file__).resolve().parent
 CIRCUITS = ("suzuka", "monza")          # control first
+WINDOW = "line"                         # fit window: "line" = control line -> peak
+                                        # (decision 29f outcome (b), run 3); "pass" =
+                                        # whole pass from before the line (runs 2)
 PAD_S = 15.0                            # s of the previous lap kept before the line
 GAP_MAX_S = 1.0                         # C0: largest time step inside the fit run
 QL_BRACKET = (1.66, 3.32)               # kg/m: q_l^C 0.5x / 1x Suzuka's fit (ASSUMED,
                                         # pending decision 29e: Monza grip unidentified)
 QL_DRAG = QL_BRACKET[1]                 # q_l^C used by the drag fit at BOTH circuits
 N_FIT_MIN = 8                           # C3 halves need >= 4 samples each (2 dof)
+C3_FLOOR_LINE = 0.0261                  # kg/m; DERIVED for WINDOW "line": max |q2 - q1|
+                                        # over 270 clean synthetic line -> peak runs
 C3_FLOOR = 0.0101                       # kg/m; DERIVED: max |q2 - q1| over 72 clean
                                         # synthetic runs (sandbox sweep, docstring)
 GAMMA_SENS = 0.05                       # ASSUMED (no public F1 rotating inertia)
@@ -194,7 +252,9 @@ def pass_run(t, v, onp, t_lap0, t_lap1):
 
 
 # ----------------------------------------------------------------- driver -------
-def fit_circuit(key):
+def build_pass(key, window=None):
+    """Data -> one time-ordered pass (decision 29d), shared by the fit and the
+    implied-deploy diagnostic (decision 29f). Returns a dict (see the return)."""
     circ = get_circuit(key)
     trace = load_fastest_lap_xy(circ.year, circ.country, circ.session,
                                 circuit=circ.openf1_short)
@@ -236,6 +296,10 @@ def fit_circuit(key):
     onp = ((~bad_x) & (thr >= THR_MIN) & (brk <= BRK_MAX) & (v >= V_FIT_FLOOR)
            & (np.abs(kap) <= KAPPA_MAX))
     run, k_pk = pass_run(t, v, onp, t0, t1)
+    if (window or WINDOW) == "line":                   # decision 29f outcome (b)
+        keep = t[run] >= t0
+        k_pk -= int(np.sum(~keep[: k_pk + 1]))
+        run = run[keep]
     if k_pk + 1 < N_FIT_MIN:
         raise ValueError(f"{circ.name}: fit run start -> peak holds {k_pk + 1} samples "
                          f"(< {N_FIT_MIN}); see the held-value note in the docstring")
@@ -245,12 +309,22 @@ def fit_circuit(key):
     def th_of(x):
         return np.interp(s_lap(x), world["s_raw"], world["theta_raw"], period=L)
 
-    out = fit_run(s_x[run], v[run], k_pk, f_full, f_k, th_of, m, QL_DRAG)
-    out["q_ql"] = {ql: fit_run(s_x[run], v[run], k_pk, f_full, f_k, th_of, m, ql)["q"]
-                   for ql in QL_BRACKET}
-    out.update(circ=circ, grip=grip, L=L, p_k_t=float(deploy_dc_at(out["v_t"], 0)),
-               gap=gap, t_before=float(t0 - t_run[0]),
-               s_lap0=float(s_lap(s_x[run][0])), s_lap_pk=float(s_lap(out["s_t"])))
+    return dict(circ=circ, grip=grip, L=L, m=m, t=t, s_x=s_x, v=v, run=run, k_pk=k_pk,
+                t0=t0, t1=t1, gap=gap, f_full=f_full, f_k=f_k, th_of=th_of, s_lap=s_lap,
+                deploy_dc_at=deploy_dc_at)
+
+
+def fit_circuit(key):
+    p = build_pass(key, WINDOW)
+    s_x, v, run, k_pk, m = p["s_x"], p["v"], p["run"], p["k_pk"], p["m"]
+    out = fit_run(s_x[run], v[run], k_pk, p["f_full"], p["f_k"], p["th_of"], m, QL_DRAG)
+    out["q_ql"] = {ql: fit_run(s_x[run], v[run], k_pk, p["f_full"], p["f_k"], p["th_of"],
+                               m, ql)["q"] for ql in QL_BRACKET}
+    out.update(circ=p["circ"], grip=p["grip"], L=p["L"],
+               p_k_t=float(p["deploy_dc_at"](out["v_t"], 0)), gap=p["gap"],
+               t_before=float(p["t0"] - p["t"][run][0]),
+               s_lap0=float(p["s_lap"](s_x[run][0])),
+               s_lap_pk=float(p["s_lap"](out["s_t"])))
     return out
 
 
@@ -278,7 +352,8 @@ def halves(s, v, g, m):
     h = len(s) // 2
     q1, e1, _, _ = energy_ols(s[:h], v[:h], g[:h], m, 0.0)
     q2, e2, _, _ = energy_ols(s[h:], v[h:], g[h:], m, 0.0)
-    return q2 - q1, max(2.0 * float(np.hypot(e1, e2)), C3_FLOOR)
+    floor = C3_FLOOR if WINDOW == "pass" else C3_FLOOR_LINE
+    return q2 - q1, max(2.0 * float(np.hypot(e1, e2)), floor)
 
 
 def fit_run(s_run, v_run, k_pk, f_full, f_k, th_of, m, q_l):
@@ -330,9 +405,10 @@ def report(res):
         print(f"grip (live): mu {g.mu:.3f} [{g.mu_lo:.3f}, {g.mu_hi:.3f}]  q_l^C {g.q_l:.3f} "
               f"[{g.q_l_lo:.3f}, {g.q_l_hi:.3f}] kg/m  ({g.n} corners, R2 {g.r2:.3f}); "
               f"drag fit uses q_l^C {QL_DRAG:g} (Suzuka's committed fit, decision 29d)")
-        print(f"pass (one continuous run in time): lap s {d['s_lap0']:.0f} -> peak "
-              f"{d['s_lap_pk']:.0f} m, starts {d['t_before']:+.1f} s before the lap start "
-              f"({'crosses the line' if d['t_before'] > 0 else 'inside the lap'}); fit = "
+        when = (f"starts {d['t_before']:.1f} s before the line" if d["t_before"] > 0 else
+                f"first sample {-d['t_before']:.2f} s after the line")
+        print(f"pass (one continuous run in time, window '{WINDOW}'): lap s {d['s_lap0']:.0f} "
+              f"-> peak {d['s_lap_pk']:.0f} m, {when}; fit = "
               f"start -> peak: n {d['n_fit']}, {d['v_run'][0]*3.6:.0f} -> {d['v_t']*3.6:.0f} "
               f"km/h over {sr[d['k_pk']] - sr[0]:.0f} m; after the peak "
               f"{len(sr) - d['k_pk'] - 1} samples to {d['v_run'][-1]*3.6:.0f} km/h")
