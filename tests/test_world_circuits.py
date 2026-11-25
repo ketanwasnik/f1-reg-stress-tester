@@ -104,3 +104,27 @@ def test_monza_world_brackets_registered():
     assert c.q_d is None                          # no point value: bracket only
     s = get_circuit("suzuka")
     assert s.grip_fixed is None and s.mu_scale_bracket is None and s.q_d_bracket is None
+
+
+def test_bracket_worlds_are_the_two_extremes():
+    # decision 29g: fast = (q_lo, mu x high), slow = (q_hi, mu x low)
+    from stresstest.world.circuits import bracket_world
+    m = get_circuit("monza")
+    assert bracket_world(m, "fast") == dict(name="fast", q_d=0.3518, mu_scale=1.1)
+    assert bracket_world(m, "slow") == dict(name="slow", q_d=0.4163, mu_scale=0.9)
+    with pytest.raises(ValueError, match="world must be"):
+        bracket_world(m, None)
+    s = get_circuit("suzuka")
+    assert bracket_world(s) == dict(name="nominal", q_d=0.73, mu_scale=1.0)
+    with pytest.raises(ValueError, match="no bracket worlds"):
+        bracket_world(s, "fast")
+
+
+def test_world_folders_and_guard(tmp_path):
+    m = get_circuit("monza")
+    assert results_root(tmp_path, m, "fast") == tmp_path / "monza" / "fast"
+    check_results_dir(tmp_path / "monza" / "fast" / "R26-x", tmp_path, m, "fast")
+    with pytest.raises(ValueError, match="outside"):            # the other world
+        check_results_dir(tmp_path / "monza" / "slow" / "R26-x", tmp_path, m, "fast")
+    with pytest.raises(ValueError, match="no world folders"):
+        results_root(tmp_path, get_circuit("suzuka"), "fast")

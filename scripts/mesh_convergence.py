@@ -31,7 +31,7 @@ Two modes, so the long fine-mesh solves can run in separate sittings:
   report : load all saved results, print the pre-registered judge lines, and write
            Figure A (validation: v(s) per ds vs measured, residual vs finest mesh) and
            Figure B (engineering: lap time and D-C sensitivity vs ds with noise bars)
-           into scripts.
+           into scripts/ (gitignored).
 
 D-C continuation (open item after 5e: the D-C step ds 6 -> 4 was 101 ms > 74 ms while
 each lap converged -- the 8.5 MJ lap moved -36 ms, the 4 MJ lap +65 ms). Question: is
@@ -259,14 +259,15 @@ EPS_FIX2 = 0.18                         # = (EPS_COEF / POLISH_RATIO) * 6 m (ds-
 FIX_LABEL = {EPS_FIX: "F", EPS_FIX2: "E"}   # check prefixes as registered per eps
 
 
-def results_dir(version, circuit=None):
+def results_dir(version, circuit=None, world=None):
     """Folder of one rule version's laps for the kernel's CURRENT force model
     (collocation.MODEL_FORM). Shared by the H1 and hazard-window drivers.
     circuit: world/circuits.py key; None = Suzuka, whose folders are the v18 ones
-    (OUT_ROOT/<VERSION>-<FORM>); any other circuit -> OUT_ROOT/<key>/<VERSION>-<FORM>."""
+    (OUT_ROOT/<VERSION>-<FORM>); any other circuit -> OUT_ROOT/<key>/<VERSION>-<FORM>,
+    a bracket world (decision 29g) -> OUT_ROOT/<key>/<world>/<VERSION>-<FORM>."""
     from stresstest.physics.collocation import MODEL_FORM
     from stresstest.world.circuits import get_circuit, results_root
-    return results_root(OUT_ROOT, get_circuit(circuit)) / f"{version}-{MODEL_FORM}"
+    return results_root(OUT_ROOT, get_circuit(circuit), world) / f"{version}-{MODEL_FORM}"
 
 
 def _feps(fixeps):
@@ -320,7 +321,7 @@ def smooth_periodic_noise(n_nodes, h, length_m, seed):
     return w / np.max(np.abs(w))
 
 
-def setup(rule_version=None, circuit=None):
+def setup(rule_version=None, circuit=None, world=None):
     """World, vehicle, three-pass warm start and cap tables -- the same build as
     collocate_gate1.main(), imported, not retyped. rule_version: a rulebook file stem
     (e.g. 'r27', 'r26_l_deploy'); None = plot_gate1_qss.RULE_VERSION (every existing
@@ -332,7 +333,10 @@ def setup(rule_version=None, circuit=None):
     q_d^S; a circuit without a fitted q_d^S is refused here, before any download, and
     so is a non-Suzuka circuit whose output folder OUT is not inside its own subtree
     (callers set OUT = results_dir(version, circuit) first). The grip fit and the
-    gear schedule are re-fitted live from that circuit's telemetry, as for Suzuka."""
+    gear schedule are re-fitted live from that circuit's telemetry, as for Suzuka.
+    world: a bracket world of a bracketed circuit (decision 29g: Monza 'fast' /
+    'slow', world/circuits.py bracket_world): its q_d and mu multiplier, with the
+    circuit's fixed grip (grip_fixed, decision 29e) instead of the live corner fit."""
     from stresstest.physics import qss
     from stresstest.physics.mass import min_mass
     from stresstest.rulebook.loader import load_rulebook
@@ -341,11 +345,14 @@ def setup(rule_version=None, circuit=None):
     from plot_gate1_qss import (DS_MESH, RULE_VERSION, build_gears, build_world,
                                 fit_grip, held_value_mask, make_closures, resample)
     from collocate_gate1 import build_cap_tables, energy_rules
-    from stresstest.world.circuits import check_results_dir, get_circuit
+    from types import SimpleNamespace
+    from stresstest.world.circuits import bracket_world, check_results_dir, get_circuit
 
     circ = get_circuit(circuit)
-    q_d = circ.require_q_d()
-    check_results_dir(OUT, OUT_ROOT, circ)
+    wld = bracket_world(circ, world)      # the ARGUMENT world (a name); the local
+                                          # world below is the built track world
+    q_d = wld["q_d"]
+    check_results_dir(OUT, OUT_ROOT, circ, None if wld["name"] == "nominal" else wld["name"])
     trace = load_fastest_lap_xy(circ.year, circ.country, circ.session,
                                 circuit=circ.openf1_short)
     car = load_car_data(circ.year, circ.country, circ.session, circuit=circ.openf1_short)
@@ -354,7 +361,11 @@ def setup(rule_version=None, circuit=None):
     world = build_world(trace)
     aligned = align_car_data(trace, car)
     bad = held_value_mask(aligned.speed)
-    grip = fit_grip(world, aligned, m)
+    if circ.grip_fixed is None:
+        grip = fit_grip(world, aligned, m)                # live fit (Suzuka, v18)
+    else:
+        grip = SimpleNamespace(mu=circ.grip_fixed[0] * wld["mu_scale"],
+                               q_l=circ.grip_fixed[1])
     sched, shift_rpm = build_gears(car, trace)
     drive_force_at, deploy_dc_at = make_closures(rb, sched)
     s_u, kappa_u, theta_u, v_meas_u, span = resample(world, aligned, bad, DS_MESH)
@@ -367,10 +378,11 @@ def setup(rule_version=None, circuit=None):
     np.savez(OUT / "measured.npz", s=s_u, v_meas=v_meas_u, s_3p=res.s, v_3p=res.v,
              span=np.array(span if span is not None else (np.nan, np.nan)),
              lap_3p=res.lap_time_s, L=world["lap_length"])
-    print(f"=== setup [{circ.name}]: three-pass {res.lap_time_s:.3f} s, mu={grip.mu:.3f}, "
+    print(f"=== setup [{circ.name}, world {wld['name']}: q_d {q_d:.4f}, mu {grip.mu:.3f}, "
+          f"q_l {grip.q_l:.3f}]: three-pass {res.lap_time_s:.3f} s, mu={grip.mu:.3f}, "
           f"N_lim={shift_rpm:.0f} ===", flush=True)
     return dict(world=world, m=m, grip=grip, res=res, q_d=q_d, version=rb.name,
-                circuit=circ.key,
+                circuit=circ.key, world_name=wld["name"],
                 soc=rules["soc_window"], ers=rules["ers_cap"], tables=dict(
                     v_grid=v_grid, pice_max_grid=pice, deploy_cap_grid=dep,
                     torque_cap_dep_grid=tq_dep, torque_cap_har_grid=tq_har))

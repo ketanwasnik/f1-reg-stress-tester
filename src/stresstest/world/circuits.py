@@ -96,20 +96,49 @@ def get_circuit(key: str | None = None) -> Circuit:
     return CIRCUITS[k]
 
 
-def results_root(root, circuit: Circuit) -> Path:
-    """Folder under which one circuit's per-version result folders live: root itself
-    for the legacy circuit (Suzuka), root/<key> for every other."""
+WORLDS = ("fast", "slow")
+
+
+def bracket_world(circuit: Circuit, world: str | None = None) -> dict:
+    """The car of one bracket world (decision 29g): dict(name, q_d, mu_scale).
+    A circuit without brackets (Suzuka) has one world, 'nominal' (world None), with
+    its fitted q_d. A bracketed circuit (Monza) needs world 'fast' (q_lo, mu x high)
+    or 'slow' (q_hi, mu x low): the two extremes that bound the car's speed."""
+    bracketed = circuit.q_d_bracket is not None or circuit.mu_scale_bracket is not None
+    if not bracketed:
+        if world not in (None, "nominal"):
+            raise ValueError(f"{circuit.name} has no bracket worlds (got {world!r})")
+        return dict(name="nominal", q_d=circuit.require_q_d(), mu_scale=1.0)
+    if world not in WORLDS:
+        raise ValueError(f"{circuit.name} is bracketed: world must be one of {WORLDS}, "
+                         f"got {world!r}")
+    qd = circuit.q_d_bracket or (circuit.require_q_d(),) * 2
+    ms = circuit.mu_scale_bracket or (1.0, 1.0)
+    if world == "fast":
+        return dict(name="fast", q_d=float(min(qd)), mu_scale=float(max(ms)))
+    return dict(name="slow", q_d=float(max(qd)), mu_scale=float(min(ms)))
+
+
+def results_root(root, circuit: Circuit, world: str | None = None) -> Path:
+    """Folder under which one circuit's (and world's) per-version result folders live:
+    root itself for the legacy circuit (Suzuka), root/<key> for every other, and
+    root/<key>/<world> for a bracket world."""
     root = Path(root)
-    return root if circuit.legacy_paths else root / circuit.key
+    if circuit.legacy_paths:
+        if world not in (None, "nominal"):
+            raise ValueError(f"{circuit.name}: legacy paths have no world folders")
+        return root
+    base = root / circuit.key
+    return base if world in (None, "nominal") else base / world
 
 
-def check_results_dir(out, root, circuit: Circuit) -> None:
+def check_results_dir(out, root, circuit: Circuit, world: str | None = None) -> None:
     """Refuse to write a non-legacy circuit's files outside its own subtree (a caller
-    that forgot to point the output folder at the circuit would otherwise overwrite
-    Suzuka's laps). Legacy circuit: no constraint (v18 behaviour)."""
+    that forgot to point the output folder at the circuit -- or the world -- would
+    otherwise overwrite another set of laps). Legacy circuit: no constraint (v18)."""
     if circuit.legacy_paths:
         return
     out_r = Path(out).resolve()
-    own = results_root(root, circuit).resolve()
+    own = results_root(root, circuit, world).resolve()
     if own != out_r and own not in out_r.parents:
         raise ValueError(f"{circuit.name}: output folder {out} is outside {own}")
