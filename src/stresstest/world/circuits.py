@@ -20,6 +20,13 @@ What lives here (rule-free inputs only; rule values stay in the rulebook):
                            level (Monza: low-drag package), so a value fitted on one
                            track is not a car constant. None = not fitted yet: any
                            solve refuses to start (require_q_d), the data probe runs.
+  grip_fixed / mu_scale_bracket / q_d_bracket   Monza's world inputs (decisions
+                           29c-29f, 29e): q_d carried as the trap bracket [0.3518,
+                           0.4163] kg/m (fit_drag_circuit.py run 3, recomputed at
+                           the Monza q_l^C by grip_circuit.py); mu 1.657 (Suzuka's
+                           fit, ASSUMED transfer) carried as x0.9 / x1.1; q_l^C 3.895
+                           (one-parameter fit at mu 1.657; a LUMPED parameter, not a
+                           downforce measurement -- grip_circuit.py Q1 missed).
   legacy_paths             True only for Suzuka: its results keep the pre-circuit
                            folders (data/mesh_conv/<VERSION>-<FORM>/), so nothing on
                            disk moves. Every other circuit writes one level down
@@ -45,6 +52,10 @@ class Circuit:
     q_d: float | None
     q_d_note: str
     legacy_paths: bool
+    grip_fixed: tuple | None = None        # (mu, q_l^C) held fixed; None = the live
+                                           # two-parameter corner fit (Suzuka)
+    mu_scale_bracket: tuple | None = None  # mu multipliers carried as a bracket
+    q_d_bracket: tuple | None = None       # (q_lo, q_hi) kg/m carried as a bracket
 
     def require_q_d(self) -> float:
         """The fitted q_d^S; raises before any solve if this circuit has none yet."""
@@ -68,9 +79,12 @@ CIRCUITS = {
         key="monza", name="Monza", year=2026, country="Italy", session="Qualifying",
         openf1_short=None,
         q_d=None,
-        q_d_note="not fitted (decision 29 build step 3); Suzuka's 0.73 does not "
-                 "transfer (low-drag package)",
-        legacy_paths=False),
+        q_d_note="no point value: carried as q_d_bracket (decision 29f stop rule; "
+                 "fit_drag_circuit.py run 3); Suzuka's 0.73 does not transfer",
+        legacy_paths=False,
+        grip_fixed=(1.657, 3.895),
+        mu_scale_bracket=(0.9, 1.1),
+        q_d_bracket=(0.3518, 0.4163)),
 }
 
 

@@ -93,3 +93,14 @@ def test_session_single_circuit_keeps_first_pick(monkeypatch):
     _sessions(monkeypatch, [dict(session_key=5, circuit_short_name="Suzuka"),
                             dict(session_key=6, circuit_short_name="Suzuka")])
     assert openf1._session(2026, "Japan", "Qualifying") == (5, "Suzuka")
+
+
+def test_monza_world_brackets_registered():
+    # decisions 29c-29f / 29e: one source for Monza's world inputs
+    c = get_circuit("monza")
+    assert c.grip_fixed == (1.657, 3.895)
+    assert c.mu_scale_bracket == (0.9, 1.1)
+    assert c.q_d_bracket == (0.3518, 0.4163)
+    assert c.q_d is None                          # no point value: bracket only
+    s = get_circuit("suzuka")
+    assert s.grip_fixed is None and s.mu_scale_bracket is None and s.q_d_bracket is None

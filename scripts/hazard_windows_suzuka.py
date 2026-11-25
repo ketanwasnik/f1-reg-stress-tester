@@ -39,8 +39,8 @@ from stresstest.world.segment import segment_track
 
 from collocate_gate1 import collo_world
 from mesh_convergence import load_best, results_dir
-from plot_gate1_qss import (COUNTRY, MIN_STRAIGHT, R_CORNER, SESSION, YEAR,
-                            build_world, fit_grip, held_value_mask)
+from plot_gate1_qss import (MIN_STRAIGHT, R_CORNER, build_world, fit_grip,
+                            held_value_mask)
 
 HERE = Path(__file__).resolve().parent
 VERSION = "R26"                                   # rule version of the laps (Rule 21)
@@ -65,17 +65,29 @@ def ok(flag):
     return "PASS" if flag else "FAIL"
 
 
-def build_windows():
+def build_windows(circuit=None, mu_scale=1.0):
     """The committed Group-3 windows on the ds-6 collocation mesh, with the inputs
     they were built from. Shared by this script and envelope_run.py, so the envelope
-    solves use exactly the windows judged here (W1-W6)."""
-    trace = load_fastest_lap_xy(YEAR, COUNTRY, SESSION)
-    car = load_car_data(YEAR, COUNTRY, SESSION)
+    solves use exactly the windows judged here (W1-W6).
+    circuit: world/circuits.py key; None = Suzuka with the live grip fit (every
+    existing caller: identical to v18). A circuit with grip_fixed (Monza, decision
+    29e) uses that (mu, q_l^C), mu multiplied by mu_scale (its mu bracket)."""
+    from types import SimpleNamespace
+    from stresstest.world.circuits import get_circuit
+    circ = get_circuit(circuit)
+    if circ.grip_fixed is None and mu_scale != 1.0:
+        raise ValueError(f"{circ.name}: mu_scale needs a fixed-grip circuit")
+    trace = load_fastest_lap_xy(circ.year, circ.country, circ.session,
+                                circuit=circ.openf1_short)
+    car = load_car_data(circ.year, circ.country, circ.session, circuit=circ.openf1_short)
     m = min_mass("qualifying")
     world = build_world(trace)
     aligned = align_car_data(trace, car)
     bad = held_value_mask(aligned.speed)
-    grip = fit_grip(world, aligned, m)
+    if circ.grip_fixed is None:
+        grip = fit_grip(world, aligned, m)
+    else:
+        grip = SimpleNamespace(mu=circ.grip_fixed[0] * mu_scale, q_l=circ.grip_fixed[1])
     s_meas, v_meas = aligned.s[~bad], aligned.speed[~bad]  # MEASURED, m/s
     geo = world["geo"]
     segs = segment_track(geo.s, geo.kappa, r_corner=R_CORNER,
@@ -86,7 +98,7 @@ def build_windows():
                                    r_detect=R_CORNER, scale=world["scale"])
     return dict(m=m, world=world, grip=grip, s_meas=s_meas, v_meas=v_meas, geo=geo,
                 segs=segs, s_c=s_c, L=L, wins=wins, dropped=dropped,
-                unmeasured=unmeasured)
+                unmeasured=unmeasured, circ=circ, trace=trace, car=car, aligned=aligned)
 
 
 def main():
