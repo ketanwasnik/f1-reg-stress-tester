@@ -1,6 +1,5 @@
 """Gate 1: fixed-policy three-pass QSS vs the measured 2026 Suzuka Q trace.
 
-Runs on the user's device.
 Rebuilds the committed Suzuka world with the SAME knobs as plot_suzuka_aero.py / _segments,
 re-fits grip live (mu, q_l^C), builds the gear schedule as plot_suzuka_gearsel.py
 does, wires the powertrain force from the loaded rulebook (no re-encoding), runs
@@ -117,12 +116,17 @@ def build_world(trace):
                 kappa_on_raw=kappa_on_raw, scale=scale, lap_length=float(s_raw[-1]))
 
 
-def fit_grip(world, aligned, m):
+def corner_samples(world, aligned):
+    """Per-corner speed-minimum samples (one source for fit_grip and the per-circuit
+    grip fit, decision 29e)."""
     corner_bounds = [_scaled_bounds(sg, world["scale"]) for sg in world["corners"]]
-    samples = aero.build_corner_samples(
+    return aero.build_corner_samples(
         corner_bounds, world["s_raw"], world["kappa_on_raw"], world["theta_raw"],
         aligned.s, aligned.speed, aligned.brake, world["lap_length"])
-    return aero.fit_corner_grip(samples, m)
+
+
+def fit_grip(world, aligned, m):
+    return aero.fit_corner_grip(corner_samples(world, aligned), m)
 
 
 def build_gears(car_full, trace):
