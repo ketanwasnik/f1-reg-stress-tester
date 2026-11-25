@@ -53,6 +53,38 @@ Protocol (locked: decision 27; Rule 24 knobs disclosed):
   output    per set: S_c = phi_max - phi_min per cap, R = S_4 / S_8.5, the reference
             W8 peak phi_ref, the reference lap time.
 
+SECOND CIRCUIT. The same protocol runs on another circuit,
+window and bracket world: --circuit monza --window 6 --world fast|slow. Run context
+CIRCUIT / WORLD / WINDOW (module globals; None / None / 8 = the committed Suzuka W8
+ladder: every folder, figure name and prediction unchanged -- sandbox-checked against
+the committed paths).
+  sets      r26, r27 (decision 29a (i)); caps 8.5 / 4 MJ (29b (a): at Monza "8.5" is
+            UNCAPPED, cap_check_circuit.py shadow 0 in both worlds)
+  worlds    fast (q_d 0.3518, mu 1.657 x1.1) / slow (q_d 0.4163, mu x0.9), q_l^C 3.895
+            (world/circuits.py bracket_world); mesh_convergence.setup(set, circuit, world)
+  window    W6 = the main straight, Parabolica -> Rettifilo (5090 -> 882 m, wraps):
+            credible (windows_circuit.py). Named by its index in the NOMINAL (mu x1.0)
+            build and required to be the same apex pair in the world's build -- at mu
+            x0.9 an extra boundary shifts later indices by one (sandbox finding).
+  dT        Suzuka's R26 24.9 ms, held (decision 27 extended to every circuit/world)
+  folders   references data/mesh_conv/monza/<world>/<VER>-<FORM>/ (the cap-check 8.5
+            'base' laps are reused); envelopes data/envelope/ladder_monza_W06/<world>/
+  figures   ladder_monza_w06_<world>_{validation,engineering}.png
+  report    without --world: both worlds, then MZ1-MZ4
+PREDICTIONS (registered before the run; Rule 13), judged at RES_R / RES_S_KMH:
+  MZ1[w]  R(r27) - R(r26) > RES_R (0.20), each world (the Suzuka W8 pattern, 1.83 ->
+          2.34)
+  MZ2[w]  S_4(r27) - S_4(r26) > RES_S_KMH (1.2 km/h), each world
+  MZ3     dR has the same sign in fast and slow: the R26 -> R27 conclusion survives
+          the Monza world brackets (two agreeing extremes = robustness evidence, not
+          proof: the spread need not be monotonic in the world parameters)
+  MZ4[w]  every set's 8.5 MJ reference has shadow <= 0.001 s/MJ (uncapped in r27 too)
+Run (repo root), per world:
+  .venv\\Scripts\\python scripts\\ladder_w8.py plan --circuit monza --window 6 --world fast
+  .venv\\Scripts\\python -u scripts\\ladder_w8.py run --circuit monza --window 6 --world fast > data\\ladder_monza_fast_run.txt 2>&1
+  (then the same with --world slow), and:
+  .venv\\Scripts\\python scripts\\ladder_w8.py report --circuit monza --window 6 > data\\ladder_monza_report.txt 2>&1
+
 Attribution 
   Delta_i = X(rung_i) - X(r26),  Delta = X(r27) - X(r26),  I = Delta - sum_i Delta_i
   for X in {R, S_8.5, S_4, phi_ref(8.5), phi_ref(4)}.
@@ -231,6 +263,29 @@ P4_FRAC = 0.25
 MS_TO_KMH = 3.6
 STATUS_OK = ("Solve_Succeeded", "Solved_To_Acceptable_Level")
 ENV_ROOT = HERE.parent / "data" / "envelope" / "ladder_w8"
+# Run context (decision 29g): None / None / 8 = Suzuka W8, every committed run, folder
+# and figure name unchanged. main() sets it from --circuit / --world / --window.
+CIRCUIT = None
+WORLD = None
+SHADOW_EPS = 1e-3          # s/MJ; MZ4 "uncapped" test (cap_check_circuit.py)
+# Monza predictions (decision 29g, registered before the run; Rule 13)
+MZ_SETS = ("r26", "r27")   # decision 29a (i)
+
+
+def suzuka_ctx():
+    return CIRCUIT is None
+
+
+def ctx_label():
+    if suzuka_ctx():
+        return "W8, Suzuka Q"
+    from stresstest.world.circuits import get_circuit
+    return f"W{WINDOW}, {get_circuit(CIRCUIT).name} Q, world {WORLD}"
+
+
+def file_tag():
+    """Figure-name tag: 'w8' for Suzuka (committed names), else <key>_w<NN>_<world>."""
+    return "w8" if suzuka_ctx() else f"{CIRCUIT}_w{WINDOW:02d}_{WORLD}"
 PUB_ROOT = HERE.parent / "data" / "envelope"
 
 
@@ -453,12 +508,15 @@ def version_of(stem):
 
 def ref_dir(stem):
     import mesh_convergence as mc
-    return mc.results_dir(version_of(stem))
+    return mc.results_dir(version_of(stem), CIRCUIT, WORLD)
 
 
 def env_dir(stem):
     from stresstest.physics.collocation import MODEL_FORM
-    return ENV_ROOT / f"{version_of(stem)}-{MODEL_FORM}"
+    if suzuka_ctx():
+        return ENV_ROOT / f"{version_of(stem)}-{MODEL_FORM}"
+    root = HERE.parent / "data" / "envelope" / f"ladder_{CIRCUIT}_W{WINDOW:02d}"
+    return root / str(WORLD) / f"{version_of(stem)}-{MODEL_FORM}"
 
 
 def ref_file(stem, cap, start):
@@ -476,7 +534,10 @@ def caps_of(stem):
 
 
 def common_dt():
-    """2 x min over caps of the R26 ds-6 noise-floor sigma (decision 9 value, held)."""
+    """2 x min over caps of the R26 ds-6 noise-floor sigma (decision 9 value, held).
+    Always SUZUKA's R26 value (24.9 ms), whatever the run context: decision 27 holds
+    one lap-time budget for every set -- extended to every circuit and world (29g),
+    so a spread is compared at one tolerance."""
     import mesh_convergence as mc
     import noise_floor as nf
     old = mc.OUT
@@ -502,7 +563,8 @@ def load_ref_lite(stem, cap, start, nodes8):
                 form_ok=str(d.get("model_form", "")) == MODEL_FORM,
                 j_reg=float(d["j_reg"]), phi_w8=float(np.max(np.asarray(d["v"])[nodes8])),
                 v_w8=np.asarray(d["v"], float)[nodes8],
-                eps_nominal=mc.EPS_COEF * float(d["h"]) / mc.POLISH_RATIO)
+                eps_nominal=mc.EPS_COEF * float(d["h"]) / mc.POLISH_RATIO,
+                shadow=float(d.get("shadow", np.nan)))
 
 
 def load_env_lite(stem, cap, side, start):
@@ -522,8 +584,11 @@ def load_env_lite(stem, cap, side, start):
 
 
 def load_published(nodes8):
-    """R26 ds-6 W8 headline files (envelope_run, common dT): phi and reference start."""
+    """R26 ds-6 W8 headline files (envelope_run, common dT): phi and reference start.
+    Suzuka only (no published headline elsewhere): {} in any other run context."""
     from stresstest.physics.collocation import MODEL_FORM
+    if not suzuka_ctx():
+        return {}
     folder = PUB_ROOT / f"{version_of(BASE)}-{MODEL_FORM}"
     pub = {}
     for cap, tag in PUBLISHED_TAG.items():
@@ -550,8 +615,30 @@ def gather(sets, nodes8, dT):
 
 
 def w8_window():
+    """The run's window (name kept: every caller). Suzuka: build_windows() exactly as
+    committed. Other circuits: build_windows(circuit, the world's mu multiplier) --
+    the window the world's car is solved in (windows_circuit.py M3: the credible
+    Monza windows are identical across the mu bracket)."""
     from hazard_windows_suzuka import build_windows
-    b = build_windows()
+    if suzuka_ctx():
+        b = build_windows()
+    else:
+        # The window is named by its index in the NOMINAL (mu x1.0) build and must be
+        # the SAME stretch (apex pair) in the world's own build: at mu x0.9 an extra
+        # boundary (2nd Roggia apex) shifts every later index by one, so an index taken
+        # from the world's build would pick the wrong window (found in the sandbox).
+        from stresstest.world.circuits import bracket_world, get_circuit
+        nom = build_windows(CIRCUIT, 1.0)
+        w_nom = {w.index: w for w in nom["wins"]}[WINDOW]
+        b = build_windows(CIRCUIT, bracket_world(get_circuit(CIRCUIT), WORLD)["mu_scale"])
+        match = [w for w in b["wins"] if np.isclose(w.apex_in, w_nom.apex_in)
+                 and np.isclose(w.apex_out, w_nom.apex_out)]
+        if len(match) != 1:
+            raise ValueError(f"W{WINDOW} ({w_nom.apex_in:.0f} -> {w_nom.apex_out:.0f} m) "
+                             f"is not a window of world {WORLD}")
+        if not np.array_equal(match[0].nodes, w_nom.nodes):
+            raise ValueError(f"W{WINDOW}: nodes differ between the nominal and {WORLD} builds")
+        return match[0], b["s_c"]
     win = {w.index: w for w in b["wins"]}[WINDOW]
     return win, b["s_c"]
 
@@ -577,7 +664,8 @@ def plan(sets):
     win, _ = w8_window()
     nodes8 = np.asarray(win.nodes, int)
     tot_r = tot_e = 0
-    print(f"=== ladder W8 plan: second start '{SECOND_START}', dT {common_dt()*1e3:.1f} ms ===")
+    print(f"=== ladder {ctx_label()} plan: second start '{SECOND_START}', dT "
+          f"{common_dt()*1e3:.1f} ms ===")
     for st in sets:
         rj, ej = pending(st, nodes8)
         tot_r += len(rj)
@@ -597,7 +685,7 @@ def run(sets, verbose=False):
     win, s_win = w8_window()
     nodes8 = np.asarray(win.nodes, int)
     dT = common_dt()
-    print(f"=== ladder W8: dT {dT*1e3:.2f} ms (R26 common, held), second start "
+    print(f"=== ladder {ctx_label()}: dT {dT*1e3:.2f} ms (R26 common, held), second start "
           f"'{SECOND_START}', sets {list(sets)} ===", flush=True)
     for st in sets:
         ref_jobs, env_jobs = pending(st, nodes8)
@@ -606,7 +694,7 @@ def run(sets, verbose=False):
             continue
         mc.OUT = ref_dir(st)
         mc.OUT.mkdir(parents=True, exist_ok=True)
-        ctx = mc.setup(st)
+        ctx = mc.setup(st, CIRCUIT, WORLD)
         print(f"--- {st} [{ctx['version']}]: soc {ctx['soc']:g} MJ, ers {ctx['ers']:g} kW",
               flush=True)
         s_c, kappa_c, theta_c, _ = collo_world(ctx["world"], DS)
@@ -679,7 +767,7 @@ def run(sets, verbose=False):
 # --------------------------------------------------------------- report -------
 def print_report(res, inp):
     caps = tuple(inp["caps_ref"])
-    print(f"=== ladder W8 report: dT {inp['dT']*1e3:.2f} ms (R26 common, held), "
+    print(f"=== ladder {ctx_label()} report: dT {inp['dT']*1e3:.2f} ms (R26 common, held), "
           f"second start '{SECOND_START}' ===")
     for key in ("L0", "L1", "L2", "L3"):
         flag, det = res["checks"][key]
@@ -734,6 +822,10 @@ def print_report(res, inp):
     print(f"  resolution: R {RES_R:.2f}, S {RES_S_KMH:.1f} km/h, phi {RES_PHI_KMH:.1f} "
           f"km/h; a single change below it is 'below resolution'")
     gate = all(res["checks"][k][0] for k in ("L0", "L1", "L2", "L3"))
+    if not suzuka_ctx():
+        print("(P1-P6, Q1-Q3 are Suzuka W8's registered predictions: not judged here; "
+              "the Monza predictions MZ1-MZ4 follow)")
+        return
     for k in ("P1", "P2", "P3", "P4", "P5", "P6", "Q1", "Q2", "Q3"):
         if k not in res["preds"]:
             print(f"{k}: n/a (rows incomplete)")
@@ -794,10 +886,10 @@ def make_figures(res, inp):
     ax[1].set_ylabel(f"'{SECOND_START}' gain over 'ref' start [km/h] (+ = more extreme)")
     ax[1].set_title("A2  second envelope start vs the first, per side")
     ax[1].legend(fontsize=7, ncol=2)
-    fig.suptitle(f"Ladder W8 validation -- Suzuka Q, T2, ds {DS:g}, dT "
+    fig.suptitle(f"Ladder validation -- {ctx_label()}, T2, ds {DS:g}, dT "
                  f"{inp['dT']*1e3:.1f} ms (R26 common)")
     fig.tight_layout()
-    fa = HERE / "ladder_w8_validation.png"
+    fa = HERE / f"ladder_{file_tag()}_validation.png"
     fig.savefig(fa, dpi=130)
     plt.close(fig)
     # Figure B -- engineering
@@ -843,9 +935,10 @@ def make_figures(res, inp):
     top = np.nanmax([rows[st]["S"].get(c, np.nan) for st in sets for c in caps] + [1.0])
     ax[1].set_ylim(0.0, 1.25 * top)
     ax[1].legend(fontsize=8, loc="upper left", ncol=2)
-    fig.suptitle("Ladder W8 engineering -- which R27 rule moves the energy-cap effect")
+    fig.suptitle(f"Ladder engineering -- {ctx_label()}: which R27 rule moves the "
+                 f"energy-cap effect")
     fig.tight_layout()
-    fb = HERE / "ladder_w8_engineering.png"
+    fb = HERE / f"ladder_{file_tag()}_engineering.png"
     fig.savefig(fb, dpi=130)
     plt.close(fig)
     print(f"figures: {fa.name}, {fb.name} in scripts/")
@@ -858,21 +951,107 @@ def report(sets):
     res = analyse(inp)
     print_report(res, inp)
     make_figures(res, inp)
+    return res, inp
+
+
+# ---------------------------------------------- second circuit (decision 29g) --
+def world_summary(res, inp):
+    """Per-world Monza quantities (pure): R, S per cap for r26 / r27, and the 8.5 MJ
+    reference shadow of every set (MZ4)."""
+    caps = tuple(inp["caps_ref"])
+    hi, lo = max(caps), min(caps)
+    rows = res["rows"]
+    out = dict(R={}, S={}, complete={}, shadow={})
+    for st in MZ_SETS:
+        r = rows.get(st)
+        out["complete"][st] = bool(r and r["complete"] and r["R"] is not None)
+        out["R"][st] = r["R"] if r else None
+        out["S"][st] = dict(r["S"]) if r else {}
+        refs = inp["sets"].get(st, {}).get("refs", {}).get(hi, {})
+        rk = r["starts"].get(hi, []) if r else []
+        out["shadow"][st] = (float(refs[rk[0][0]]["shadow"]) if rk else np.nan)
+    out["caps"] = (hi, lo)
+    return out
+
+
+def monza_preds(summ):
+    """MZ1-MZ4 (registered, decision 29g) from {world: world_summary}. Pure.
+    Returns {key: True / False / None (n/a)}."""
+    p = {}
+    dR = {}
+    for w, sm in summ.items():
+        hi, lo = sm["caps"]
+        if sm["complete"]["r26"] and sm["complete"]["r27"]:
+            dR[w] = sm["R"]["r27"] - sm["R"]["r26"]
+            p[f"MZ1[{w}]"] = dR[w] > RES_R
+            p[f"MZ2[{w}]"] = (sm["S"]["r27"][lo] - sm["S"]["r26"][lo]) > RES_S_KMH
+        else:
+            p[f"MZ1[{w}]"] = p[f"MZ2[{w}]"] = None
+        sh = [sm["shadow"][st] for st in MZ_SETS]
+        p[f"MZ4[{w}]"] = (all(np.isfinite(x) and x <= SHADOW_EPS for x in sh)
+                          if all(np.isfinite(sh)) else None)
+    p["MZ3"] = (np.sign(dR["fast"]) == np.sign(dR["slow"])
+                if {"fast", "slow"} <= set(dR) else None)
+    return p, dR
+
+
+def report_bracketed(sets):
+    """Both worlds of a bracketed circuit, then MZ1-MZ4."""
+    global WORLD
+    from stresstest.world.circuits import WORLDS
+    summ = {}
+    for w in WORLDS:
+        WORLD = w
+        print()
+        res, inp = report(sets)
+        summ[w] = world_summary(res, inp)
+    p, dR = monza_preds(summ)
+    print(f"\n=== {CIRCUIT} W{WINDOW}: R26 -> R27 across the bracket worlds ===")
+    for w, sm in summ.items():
+        hi, lo = sm["caps"]
+        f = (lambda v: f"{v:6.2f}" if v is not None and np.isfinite(v) else "   n/a")
+        print(f"  {w:5s}: R r26 {f(sm['R']['r26'])} -> r27 {f(sm['R']['r27'])}"
+              f" (dR {f(dR.get(w))});  S_{lo:g} r26 {f(sm['S']['r26'].get(lo))} -> r27 "
+              f"{f(sm['S']['r27'].get(lo))} km/h;  {hi:g} MJ ref shadow r26 "
+              f"{sm['shadow']['r26']:.4f}, r27 {sm['shadow']['r27']:.4f} s/MJ")
+    for k, v in p.items():
+        print(f"{k}: {'n/a (rows incomplete)' if v is None else pred(bool(v))}")
 
 
 def main():
+    global CIRCUIT, WORLD, WINDOW
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("mode", choices=("plan", "run", "report"))
-    ap.add_argument("--sets", nargs="+", choices=SETS, default=list(SETS),
-                    help="rule sets (default: all, in run order)")
+    ap.add_argument("--sets", nargs="+", choices=SETS, default=None,
+                    help="rule sets (default: all Suzuka sets; r26 r27 elsewhere)")
+    ap.add_argument("--circuit", default=None,
+                    help="world/circuits.py key (default: Suzuka, the committed W8 run)")
+    ap.add_argument("--world", default=None, help="bracket world (fast / slow)")
+    ap.add_argument("--window", type=int, default=None, help="window index")
     ap.add_argument("--verbose", action="store_true", help="print the IPOPT log")
     a = ap.parse_args()
-    if a.mode == "plan":
-        plan(a.sets)
-    elif a.mode == "run":
-        run(a.sets, a.verbose)
+    if a.circuit not in (None, "suzuka"):
+        from stresstest.world.circuits import bracket_world, get_circuit
+        CIRCUIT = get_circuit(a.circuit).key
+        if a.window is None:
+            raise SystemExit("--window is required off Suzuka")
+        WINDOW = a.window
+        sets = a.sets or list(MZ_SETS)
+        if a.mode == "report" and a.world is None:
+            report_bracketed(sets)
+            return
+        bracket_world(get_circuit(CIRCUIT), a.world)    # validates the world
+        WORLD = a.world
     else:
-        report(a.sets)
+        if a.world is not None or a.window not in (None, 8):
+            raise SystemExit("Suzuka runs W8 with no world (the committed ladder)")
+        sets = a.sets or list(SETS)
+    if a.mode == "plan":
+        plan(sets)
+    elif a.mode == "run":
+        run(sets, a.verbose)
+    else:
+        report(sets)
 
 
 if __name__ == "__main__":
