@@ -27,6 +27,11 @@ What lives here (rule-free inputs only; rule values stay in the rulebook):
                            fit, ASSUMED transfer) carried as x0.9 / x1.1; q_l^C 3.895
                            (one-parameter fit at mu 1.657; a LUMPED parameter, not a
                            downforce measurement -- grip_circuit.py Q1 missed).
+  v_grid_hi                top of the cap-table speed grid; Suzuka the committed
+                           100 m/s; Monza 120 m/s (decision 29h): the R27 three-pass
+                           reaches 406.7 km/h there (flat 300 kW quali cap, no
+                           taper), beyond 100 m/s, and every R27 reference failed
+                           (Maximum_Iterations_Exceeded) on the 100 m/s grid.
   legacy_paths             True only for Suzuka: its results keep the pre-circuit
                            folders (data/mesh_conv/<VERSION>-<FORM>/), so nothing on
                            disk moves. Every other circuit writes one level down
@@ -56,6 +61,8 @@ class Circuit:
                                            # two-parameter corner fit (Suzuka)
     mu_scale_bracket: tuple | None = None  # mu multipliers carried as a bracket
     q_d_bracket: tuple | None = None       # (q_lo, q_hi) kg/m carried as a bracket
+    v_grid_hi: float = 100.0               # m/s; top of the solver's cap-table speed
+                                           # grid (collocate_gate1.cap_grid)
 
     def require_q_d(self) -> float:
         """The fitted q_d^S; raises before any solve if this circuit has none yet."""
@@ -84,7 +91,8 @@ CIRCUITS = {
         legacy_paths=False,
         grip_fixed=(1.657, 3.895),
         mu_scale_bracket=(0.9, 1.1),
-        q_d_bracket=(0.3518, 0.4163)),
+        q_d_bracket=(0.3518, 0.4163),
+        v_grid_hi=120.0),
 }
 
 

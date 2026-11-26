@@ -25,13 +25,12 @@ PRE-REGISTERED (Rules 13, 25)
   P-B Monza: 8.5 MJ NOT binding in either world
   P-S Suzuka control: 8.5 MJ binding on the best-of lap
 
-FIGURES
+FIGURES (Rule 14; scripts/, never committed)
   cap_check_<key>_validation.png   T2 v(s) of each world's 8.5 MJ lap
   cap_check_<key>_engineering.png  cumulative harvest vs s, each world + Suzuka, with
                                    the 8.5 MJ cap
 
-RUN RECORD (data/cap_check_run.txt). R26, ds 6, 'base',
-8.5 MJ. Both Solve_Succeeded (cv 4e-8).
+RUN RECORD: R26, ds 6, 'base', 8.5 MJ. Both Solve_Succeeded (cv 4e-8).
   Monza fast (q_d 0.3518, mu 1.823): lap 75.122 s, harvest 4.414 MJ, shadow 0.000
      (777 iterations, 32.1 min)
   Monza slow (q_d 0.4163, mu 1.491): lap 79.030 s, harvest 6.838 MJ, shadow 0.000
@@ -50,8 +49,14 @@ measured pole 81.786 s (Suzuka's T2 is slower than measured). Expected direction
 measured lap ran under a reported 5 MJ cap with deploy held to the line; these are
 effectively uncapped. Monza realism (build step 4) stays open.
 These two laps are the first 8.5 MJ reference starts of the Monza ladder (same files).
+CORRECTION (26 Nov 2026, from the ladder's K = 8 starts and grid_check_circuit.py): the
+fast world's 'base' lap above (75.122 s) is a slow LOCAL optimum; the best-of R26 fast
+8.5 MJ lap is 74.203 s with harvest 5.44 MJ (shadow 0 in every start). The conclusion
+stands (8.5 MJ slack in both worlds); the fast-world optimal harvest is 5.44, not 4.41
+MJ, so a 5 MJ cap WOULD bind in the fast world too. Lesson: a single start is not the
+optimum -- read caps off the best-of.
 
-Run
+Run (repo root; each solve ~5-27 min):
   .venv\\Scripts\\python -u scripts\\cap_check_circuit.py run    > data\\cap_check_run.txt 2>&1
   .venv\\Scripts\\python scripts\\cap_check_circuit.py report     > data\\cap_check_report.txt 2>&1
 """

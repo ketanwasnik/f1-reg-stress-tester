@@ -1,7 +1,6 @@
 """Gate 1 step 5: free-optimal MGU-K deploy via direct collocation (2026 Suzuka Q).
 
-Runs on the user's device (OpenF1 reachable there, not from the sandbox). Reuses
-the three-pass driver's world-build VERBATIM (import from plot_gate1_qss), builds
+Reuses the three-pass driver's world-build VERBATIM (import from plot_gate1_qss), builds
 the true speed-dependent regulation caps from the fitted gears + loaded rulebook,
 then solves the minimum-lap-time OCP (physics/collocation.py) with the deploy power
 free -- the Pontryagin optimum the three-pass only reported against. The recharge
@@ -61,6 +60,8 @@ MGUK_TORQUE_MAX_NM = 500.0          # C5.2.11 REG (R26/R27 identical); mech torq
                                     # crank-referenced. Not in the rulebook YAML
                                     # (candidate to move in; cf. eff_corr note).
 V_GRID_HI = 100.0                   # m/s; above the Suzuka top speed (~89 m/s)
+V_GRID_LO, V_GRID_N = 5.0, 400       # the committed grid: 400 points, 5 -> 100 m/s
+V_GRID_STEP = (V_GRID_HI - V_GRID_LO) / (V_GRID_N - 1)    # 0.2381 m/s, held
 
 # a-priori (Rule 13/25): pre-registered BEFORE the run.
 LAP_BAND_S = (92.1, 93.3)           # optimal lap: slower than the three-pass once
@@ -83,7 +84,18 @@ def energy_rules(rb):
                 version=rb.name)
 
 
-def build_cap_tables(rb, sched, eff_corr=pt.EFF_CORR_C5_2_21):
+def cap_grid(v_grid_hi=V_GRID_HI):
+    """Speed grid of the cap tables. v_grid_hi = V_GRID_HI gives the committed grid
+    exactly (linspace(5, 100, 400)); a higher limit (decision 29h: Monza 120 m/s, the
+    R27 three-pass top speed 406.7 km/h + 6 %) keeps the SAME STEP, so every grid
+    point below 100 m/s is unchanged."""
+    n = int(round((v_grid_hi - V_GRID_LO) / V_GRID_STEP)) + 1
+    if not np.isclose((v_grid_hi - V_GRID_LO) / (n - 1), V_GRID_STEP, rtol=1e-9):
+        raise ValueError(f"v_grid_hi {v_grid_hi} is not on the {V_GRID_STEP:.6f} m/s step")
+    return np.linspace(V_GRID_LO, v_grid_hi, n)
+
+
+def build_cap_tables(rb, sched, eff_corr=pt.EFF_CORR_C5_2_21, v_grid_hi=V_GRID_HI):
     """Speed-dependent regulation caps for the collocation interpolants, from the
     loaded rulebook + fitted gears (so the solver stays rulebook-free, Rule 23).
 
@@ -107,7 +119,7 @@ def build_cap_tables(rb, sched, eff_corr=pt.EFF_CORR_C5_2_21):
     fuel_ceil = rb.values["C5.2.3"].value["fuel_energy_flow_max"]
     deploy_curve = quali_deploy_curve(rb)
     ers_cap = rb.values["C5.2.7"].value
-    v_grid = np.linspace(5.0, V_GRID_HI, 400)
+    v_grid = cap_grid(v_grid_hi)
     pice = np.array([float(pt.ice_power(engine_speed_geared(sched, v)[1],
                                         fuel_curve, fuel_ceil, eta_th=ETA_TH))
                      for v in v_grid])

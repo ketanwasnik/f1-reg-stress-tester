@@ -128,3 +128,20 @@ def test_world_folders_and_guard(tmp_path):
         check_results_dir(tmp_path / "monza" / "slow" / "R26-x", tmp_path, m, "fast")
     with pytest.raises(ValueError, match="no world folders"):
         results_root(tmp_path, get_circuit("suzuka"), "fast")
+
+
+def test_cap_grid_extends_on_the_same_step():
+    # decision 29h: Suzuka keeps the committed grid exactly; Monza extends to 120 m/s
+    # on the same step, so every point below 100 m/s is unchanged
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import numpy as np
+    from collocate_gate1 import cap_grid
+    g100 = cap_grid(get_circuit("suzuka").v_grid_hi)
+    np.testing.assert_array_equal(g100, np.linspace(5.0, 100.0, 400))
+    g120 = cap_grid(get_circuit("monza").v_grid_hi)
+    assert len(g120) == 484 and g120[-1] == 120.0
+    np.testing.assert_allclose(g120[:400], g100, rtol=0, atol=1e-12)
+    with pytest.raises(ValueError, match="step"):
+        cap_grid(101.0)

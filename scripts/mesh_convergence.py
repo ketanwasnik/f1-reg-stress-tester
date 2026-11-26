@@ -140,7 +140,7 @@ for continuation along one local branch it is a prediction).
 Risk disclosed: at ds 6, eps / h = 0.015 is half the nominal ratio that was chosen
 to suppress chatter; a chatter diagnostic (total variation of P_k, fixed / nominal)
 is printed for every lap.
-A-priori (registered before the fixeps run):
+A-priori 
   F1 (correctness) all 6 converge (ok / acc), eps_final == EPS_FIX, constr_viol
      <= 1e-7
   F2 (correctness, identity) ds 3: eps 0.09 IS the nominal there, so
@@ -373,7 +373,8 @@ def setup(rule_version=None, circuit=None, world=None):
                         q_d, drive_force_at, deploy_dc_at,
                         lap_length=world["lap_length"])
     rules = energy_rules(rb)
-    v_grid, pice, dep, tq_dep, tq_har = build_cap_tables(rb, sched)
+    v_grid, pice, dep, tq_dep, tq_har = build_cap_tables(rb, sched,
+                                                         v_grid_hi=circ.v_grid_hi)
     OUT.mkdir(parents=True, exist_ok=True)
     np.savez(OUT / "measured.npz", s=s_u, v_meas=v_meas_u, s_3p=res.s, v_3p=res.v,
              span=np.array(span if span is not None else (np.nan, np.nan)),

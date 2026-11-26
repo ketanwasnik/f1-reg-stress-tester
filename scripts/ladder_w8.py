@@ -53,7 +53,7 @@ Protocol (locked: decision 27; Rule 24 knobs disclosed):
   output    per set: S_c = phi_max - phi_min per cap, R = S_4 / S_8.5, the reference
             W8 peak phi_ref, the reference lap time.
 
-SECOND CIRCUIT. The same protocol runs on another circuit,
+SECOND CIRCUI. The same protocol runs on another circuit,
 window and bracket world: --circuit monza --window 6 --world fast|slow. Run context
 CIRCUIT / WORLD / WINDOW (module globals; None / None / 8 = the committed Suzuka W8
 ladder: every folder, figure name and prediction unchanged -- sandbox-checked against
@@ -714,6 +714,11 @@ def run(sets, verbose=False):
             laps_ok = {k: d["lap"] for k, d in lite.items() if ref_ok(d)}
             need, _ = starts_used(laps_ok, {k for k, d in lite.items() if d is not None})
             rk = ranked(laps_ok, need)
+            if not rk:                                     # every reference failed:
+                print(f"   {st} {cap:g} MJ {side} {est}: skipped (no successful "
+                      f"reference at {cap:g} MJ; see the reference failures above)",
+                      flush=True)
+                continue                                   # recorded, not retried
             ref = er.result_from_npz(refs[rk[0][0]])
             if est == "ref":
                 warm, warm_name = ref, rk[0][0]
