@@ -53,7 +53,7 @@ Protocol (locked: decision 27; Rule 24 knobs disclosed):
   output    per set: S_c = phi_max - phi_min per cap, R = S_4 / S_8.5, the reference
             W8 peak phi_ref, the reference lap time.
 
-SECOND CIRCUI. The same protocol runs on another circuit,
+SECOND CIRCUIT. The same protocol runs on another circuit,
 window and bracket world: --circuit monza --window 6 --world fast|slow. Run context
 CIRCUIT / WORLD / WINDOW (module globals; None / None / 8 = the committed Suzuka W8
 ladder: every folder, figure name and prediction unchanged -- sandbox-checked against
@@ -84,6 +84,34 @@ Run (repo root), per world:
   .venv\\Scripts\\python -u scripts\\ladder_w8.py run --circuit monza --window 6 --world fast > data\\ladder_monza_fast_run.txt 2>&1
   (then the same with --world slow), and:
   .venv\\Scripts\\python scripts\\ladder_w8.py report --circuit monza --window 6 > data\\ladder_monza_report.txt 2>&1
+
+MONZA W6 RUN RECORD. Cap tables to 120 m/s (decision 29h); R26 + R27 both on
+that grid (G1 outcome). First attempt (100 m/s grid): every R27 reference failed
+(Maximum_Iterations_Exceeded), kept in *_failed_grid100 folders.
+Checks: L0-L3 PASS both worlds, L4 n/a. G2 PASS (R27 references 3/3 per cap converged,
+both worlds). Prediction "R27 W6 peak > 360 km/h": PASS (reference peak fast 399.6,
+slow 383.9 km/h).
+            S_8.5   S_4    R     ref peak 8.5 MJ   lap 8.5 / 4 MJ [s]
+  fast r26   1.5    3.8   2.52     344.6            74.203 / 74.620
+  fast r27   9.8   27.3   2.77     399.6            72.685 / 73.803
+  slow r26   1.8   15.1   8.40     342.0            79.020 / 80.022
+  slow r27   9.4   28.9   3.07     383.9            77.757 / 79.195
+MZ1 fast PASS (dR +0.26), slow PREDICTION MISSED (dR -5.34). MZ2 PASS both (S_4 +23.5 /
++13.9 km/h). MZ3 PREDICTION MISSED (dR changes sign across the worlds). MZ4 fast PASS,
+slow PREDICTION MISSED (R27 slow 8.5 MJ reference harvests 8.50 MJ, shadow 0.067 s/MJ:
+the faster R27 car recovers more braking energy; "8.5" is no longer uncapped there).
+Reading. The ratio R does not survive the bracket worlds: R26's 8.5 MJ spread is tiny
+(1.5-1.8 km/h) because R26's W6 top speed is pinned by its deploy cut-off (345 km/h),
+so R swings with a near-zero denominator (v18 metric note: never quote R alone). The
+SPREADS do survive: R27 widens S_4 to 27-29 km/h in both worlds (world-independent at
+R27; registered, MZ2) and S_8.5 about 6x in both (observation). With Suzuka W8 (S_4
+23.0 -> 34.7): R27 widens the 4 MJ near-optimal peak-speed spread on the headline
+window at both circuits and both Monza extremes.
+Regulator reading (T2 legal bound; primary R27 reading = flat 300 kW quali cap, no
+DOC-111 taper; bracketed Monza car; gearing extrapolated above the measured top gear):
+the R27 car reaches 384-402 km/h at the end of Monza's main straight (+42 to +55 km/h
+over R26). Whether that is real depends entirely on the unpublished FIA-F1-DOC-111
+curve (r27_a5 bracket: not yet run at Monza).
 
 Attribution 
   Delta_i = X(rung_i) - X(r26),  Delta = X(r27) - X(r26),  I = Delta - sum_i Delta_i
