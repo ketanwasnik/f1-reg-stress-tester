@@ -113,6 +113,48 @@ the R27 car reaches 384-402 km/h at the end of Monza's main straight (+42 to +55
 over R26). Whether that is real depends entirely on the unpublished FIA-F1-DOC-111
 curve (r27_a5 bracket: not yet run at Monza).
 
+R27_A5 MONZA W6 RUN RECORD (decision 29i (a): r27_a5 on W6, both worlds, same
+protocol, 120 m/s grid). PREDICTIONS registered 27 Nov 2026, before the run (Rule 13):
+  A5M1[w]  the r27_a5 W6 reference peak (8.5 MJ) is <= 350 km/h. Basis: the taper
+           restores R26's 345 km/h deploy cut-off; R27's +5 % fuel flow (C5.2.3, 3150
+           vs 3000 MJ/h) may carry the car slightly past 345 on the ICE alone.
+  A5M2[w]  S_4(r26) < S_4(a5) < S_4(r27): fast 3.8 < S_4 < 27.3, slow 15.1 < S_4 < 28.9
+           km/h (Suzuka W8 precedent 23.0 < 32.4 < 34.7).
+Run: data/ladder_monza_{fast,slow}_a5.txt, report data/ladder_monza_report_a5.txt
+(--sets r26 r27 r27_a5). Checks: L0-L3 PASS both worlds, L4 n/a. Every 'xs' envelope
+equals its 'ref' start (no gain on any side, both worlds).
+  Escalation: fast fired at both caps (8.5 MJ best two 73.927 / 73.940 s, 13 ms; 4 MJ
+  73.968 / 73.975 s, 7 ms) -> K = 8, 16 references + 8 envelopes. Fast 4 MJ: 3 of 8
+  starts (pert1, pert2, pert5) ended ~0.7 s slower at eps 1.8, harvest 3.54 MJ, shadow
+  0 -- a separate solution, not selected. Slow did not escalate: 6 references + 8
+  envelopes; 4 MJ best two 79.243 / 79.248 s print 5 ms apart, judged <= ESC_GAP_S by
+  the code (BORDERLINE, recorded; all three starts in one cluster, harvest 3.99 MJ,
+  shadow 0.416-0.422 s/MJ). 8.5 MJ uncapped for a5 in both worlds (harvest 4.21 /
+  5.78 MJ, shadow 0).
+            S_8.5   S_4    R     ref peak 8.5 MJ   lap 8.5 / 4 MJ [s]
+  fast a5    2.0    2.2   1.09     347.0            73.927 / 73.968
+  slow a5    1.5    6.3   4.10     342.8            78.720 / 79.243
+A5M1 PASS both worlds (fast 347.0, slow 342.8 km/h). A5M2 PREDICTION MISSED both
+worlds, on the LOW side: S_4(a5) is below S_4(r26) (fast 2.2 < 3.8, slow 6.3 < 15.1;
+-1.6 / -8.8 km/h, both beyond RES_S_KMH). The Suzuka precedent did not transfer.
+Reading. The DOC-111 taper removes the R27 Monza top speed entirely: reference peak
+r26 -> r27 -> a5 is 344.6 -> 399.6 -> 347.0 (fast) and 342.0 -> 383.9 -> 342.8 km/h
+(slow), i.e. +2.4 / +0.8 km/h over R26. Lap time: the share of the R26 -> R27 gain
+that a5 keeps is 18 % (fast) / 24 % (slow) at 8.5 MJ but 80 % / 94 % at 4 MJ -- at
+8.5 MJ R27's Monza gain is top speed (removed by the taper), at 4 MJ it is energy
+(fuel flow, SoC window, 375 kW: kept). INFERRED (not tested): the taper pins the
+peak at the cut-off from above, and the stronger R27 ICE brings even low-energy laps
+near it, so near-optimal laps have little peak speed left to trade -> S_4 narrows
+below R26. R stays non-robust (1.09 / 4.10; S_8.5 ~2 km/h again).
+Regulator reading (T2 legal bound, bracketed Monza car): the cross-circuit headline
+"R27 widens S_4 at both circuits and both Monza extremes" holds under the primary R27
+reading only. Under the a5 bracket it REVERSES at Monza (S_4 narrows below R26 in both
+worlds), while Suzuka W8 widens under both readings (a5 32.4 > r26 23.0). The R27
+Monza top speed (384-402 km/h flat cap; 343-347 km/h with an R26-shaped taper) and
+the direction of the Monza S_4 change both depend on the unpublished FIA-F1-DOC-111
+curve. Cosmetic, not fixed: the Monza report and the B2 axis label still say "over
+W8"; the empty attribution panel is expected off Suzuka.
+
 Attribution 
   Delta_i = X(rung_i) - X(r26),  Delta = X(r27) - X(r26),  I = Delta - sum_i Delta_i
   for X in {R, S_8.5, S_4, phi_ref(8.5), phi_ref(4)}.
