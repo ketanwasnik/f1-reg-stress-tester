@@ -9,7 +9,7 @@ A's headline is a peak speed on the long straights (W8, W10, W14), so it is cred
 only if the model's straights look like the real car's and the deficit lives where the
 point mass is known to be wrong (the tyre-limited arcs). No solve is run here.
 
-Design (locked: decision 21b; Rule 24 knobs disclosed):
+Design
   laps      measured: data/mesh_conv/R26-<form>/measured.npz (written by
             mesh_convergence.setup(): the flatline-guarded measured speed on the ds-2
             grid, NaN over the excluded span, and the three-pass on the same grid);
@@ -24,7 +24,7 @@ Design (locked: decision 21b; Rule 24 knobs disclosed):
             ds-4 mesh -- the same stretches of track as output A. A window is CLEAN if
             all its nodes are clean, PARTIAL if some are, UNMEASURED if none.
 
-Derivation (Rule 10).
+Derivation
   Lap-time gap. With t = int ds / v (dt/ds = 1/v; Casanova 2000, Cranfield PhD, ch. 3),
   the time gap of a model lap to the measured one over an arc set S is
       dT(S) = int_S (1/v_model - 1/v_meas) ds  ~=  sum_{i in S} h (1/v_mod,i - 1/v_meas,i)
@@ -65,7 +65,7 @@ Correctness (PASS / FAIL), registered before the run:
   A failed check blocks the verdicts, not the data (Debug #34): tables and figures are
   still produced, labelled PARTIAL.
 
-A-priori (Rule 13), registered before the run:
+A-priori, registered before the run:
   P1 clean-arc gap, three-pass - measured, in CLEAN_GAP_3P_S (full lap 3.00 s; the
      excluded span is 30 % of the distance)
   P2 clean-arc gap, optimal 8.5 - three-pass (the energy cost; 1.18 s full lap), in
@@ -87,13 +87,13 @@ A-priori (Rule 13), registered before the run:
   was closed (Gate-1 step 4), so the three-pass peak there agrees BY CONSTRUCTION; it
   is labelled, never counted as validation.
 
-Two graphs (Rule 14), into scripts/:
+Two graphs, into scripts/:
   gate1_step6_validation.png   v(s): measured, three-pass, optimal 8.5 / 4, span and
                                windows marked; residuals to measured below
   gate1_step6_engineering.png  cumulative clean-arc gap vs measured with tyre-limited
                                arcs shaded; per-window peak-speed difference to measured
 
-RESULTS (R26 Suzuka Q, ds 4; recorded, Rule 17)
+RESULTS (R26 Suzuka Q, ds 4; recorded)
   Run 1 (19 Nov 2026). C1-C5 PASS. P2, P4, P6, P7 PASS; P1, P3, P5, P8, P9 MISSED.
   Two faults found from its figures, fixed before run 2 (predictions unchanged):
     (i)  measured mask: the ds-2 resample's linear bridge across the flatline leaked
@@ -189,6 +189,8 @@ def load_inputs():
 
     res_dir = results_dir(VERSION)
     meas = dict(np.load(res_dir / "measured.npz", allow_pickle=False))
+    from stresstest.physics.setup_stamp import check_stamp
+    check_stamp(meas, "measured.npz")
     b = build_windows()
     s4, kappa4, theta4, L = collo_world(b["world"], DS)
     laps = {}

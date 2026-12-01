@@ -193,6 +193,8 @@ def _load(w, side, cap, tag):
     if not f.exists():
         return None
     d = dict(np.load(f, allow_pickle=False))
+    from stresstest.physics.setup_stamp import check_stamp
+    check_stamp(d, f.name)                # a stale lap raises, failed or not
     return {k: (v.item() if np.ndim(v) == 0 else v) for k, v in d.items()}
 
 
@@ -239,7 +241,7 @@ def run(windows, caps, force, sides=SIDES, tags=DEFAULT_TAGS, verbose=False,
                               f"cap -- d2 is used", flush=True)
                         continue
                     f = _fname(wi, side, cap, tag, diag)
-                    if f.exists() and not (force or diag):
+                    if mc.stamped_exists(f) and not (force or diag):
                         continue
                     if verbose:
                         print(f"\n##### W{wi} {side} {cap:g} MJ {tag} -- IPOPT log #####",
@@ -263,7 +265,7 @@ def run(windows, caps, force, sides=SIDES, tags=DEFAULT_TAGS, verbose=False,
                                 ref_lap=ref.lap_time_s, ref_jreg=ref.j_reg,
                                 warm_tag=warm_tag or "ref",
                                 nodes=np.asarray(win.nodes, int),
-                                model_form=co.MODEL_FORM)
+                                model_form=co.MODEL_FORM, **ctx["stamp"])
                     t0 = time.perf_counter()
                     try:
                         r = co.solve_collocation(

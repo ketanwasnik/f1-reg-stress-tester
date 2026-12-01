@@ -18,14 +18,14 @@ The collocation reports harvest_mj (= int max(-P_k, 0) / (1000 v) ds) and
 recharge_shadow_s_per_mj (the shadow price of the C5.2.10 constraint: lap time saved per
 extra MJ of allowance; > 0 when the cap binds, ~0 when slack).
 
-PRE-REGISTERED (Rules 13, 25)
+PRE-REGISTERD
   BINDING iff shadow > SHADOW_EPS (0.001 s/MJ) AND harvest >= cap - HARV_TOL (0.05 MJ)
   C1  harvest integrated from the saved P_k(s) matches the solver's harvest within
       C1_TOL (0.1 MJ: trapezoid vs the solver's Simpson + smooth max)
   P-B Monza: 8.5 MJ NOT binding in either world
   P-S Suzuka control: 8.5 MJ binding on the best-of lap
 
-FIGURES (Rule 14; scripts/, never committed)
+FIGURES
   cap_check_<key>_validation.png   T2 v(s) of each world's 8.5 MJ lap
   cap_check_<key>_engineering.png  cumulative harvest vs s, each world + Suzuka, with
                                    the 8.5 MJ cap
@@ -56,7 +56,7 @@ stands (8.5 MJ slack in both worlds); the fast-world optimal harvest is 5.44, no
 MJ, so a 5 MJ cap WOULD bind in the fast world too. Lesson: a single start is not the
 optimum -- read caps off the best-of.
 
-Run (repo root; each solve ~5-27 min):
+Run
   .venv\\Scripts\\python -u scripts\\cap_check_circuit.py run    > data\\cap_check_run.txt 2>&1
   .venv\\Scripts\\python scripts\\cap_check_circuit.py report     > data\\cap_check_report.txt 2>&1
 """
@@ -100,7 +100,7 @@ def lap_file(world):
 def run():
     for w in WORLDS:
         f = lap_file(w)
-        if f.exists():
+        if mc.stamped_exists(f):
             print(f"--- {KEY}/{w}: {f.name} on disk, not re-solved", flush=True)
             continue
         mc.OUT = mc.results_dir(VERSION, KEY, w)
@@ -110,7 +110,9 @@ def run():
 
 
 def load(f):
+    from stresstest.physics.setup_stamp import check_stamp
     d = dict(np.load(f, allow_pickle=False))
+    check_stamp(d, f.name)                # a stale lap raises
     if bool(d["failed"]):
         return dict(failed=True, name=f.name)
     cum = cumulative_harvest(d["s"], d["v"], d["p_k"])

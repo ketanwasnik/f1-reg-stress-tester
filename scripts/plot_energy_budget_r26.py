@@ -54,7 +54,7 @@ def main() -> None:
     ax.bar_label(bars, fmt="%.1f MJ", padding=3)
     # +0.5 Overtake bonus stacked on the base bar
     ax.bar(["Base\n8.5"], [rc["overtake_bonus_iii"]], bottom=[rc["base"]],
-           color="#1a7f37", alpha=0.85, label="+0.5 Overtake bonus (iii)")
+           color="#1a7f37", alpha=0.85, label="+0.5 (iii): TTCS laps only, B7.2.1 b v")
     ax.axhline(window, color="#8b949e", ls="--", lw=1.2,
                label=f"C5.2.9 ES window {window:.0f} MJ")
     ax.set_ylabel("Per-lap recharge limit (MJ)")

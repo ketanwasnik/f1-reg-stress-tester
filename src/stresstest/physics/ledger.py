@@ -11,15 +11,19 @@ Deploy depletes, recharge replenishes; energy per lap W = int P dt = int (P/v) d
 
 Constraints (all REG, read from the rulebook -- not re-encoded here):
   1. SoC window (C5.2.9):   max_s E - min_s E <= window_mj  (4 R26 / 4.5 R27)
-  2. Recharge budget (C5.2.10): W_rec <= recharge_mj  (8.5/7/4 swept + 0.5 OT bonus)
+  2. Recharge budget (C5.2.10): W_rec <= recharge_mj  (8.5/7/4 swept; +0.5 TTCS only)
   3. Rate cap (C5.2.7):     P_rec, P_dep <= 350 kW (375 R27); recharge under braking
   5. Periodicity (model):   E(L) = E(0)  =>  W_dep = W_rec  (representative lap)
 (4, the deploy cap, lives in powertrain.mguk_deploy_dc.)
 
 Provenance: window_mj, recharge_mj, ersk_cap_kw are REG (from the rulebook); the
-integrator and feasibility logic are DERIVED. Overtake bonus (+0.5 MJ, C5.2.10
-iii) applies in Qualifying because quali is an LTCS with Overtake enabled at all
-times (B7.2.2). References: regulation clauses C5.2.7/9/10; optimal-control
+integrator and feasibility logic are DERIVED. The additional Recharge (+0.5 MJ,
+C5.2.10 iii, "subject to the conditions specified in Article B7.2") does NOT
+apply in Qualifying: B7.2.1 b v grants it only on a TTCS lap with Overtake enabled
+and activated at the Control Line, and B7.2.1 b iii sets one per-lap maximum for
+sessions other than TTCS. Qualifying is an LTCS (Section B, B4 / B4.3). The
+earlier note here ("applies in Qualifying ... B7.2.2") is withdrawn (decision 32,
+v20). References: regulation clauses C5.2.7/9/10; optimal-control
 framing Perantoni & Limebeer 2014 (Veh. Sys. Dyn. 52(5)); Limebeer & Rao 2015.
 """
 from __future__ import annotations
@@ -40,13 +44,15 @@ class EnergyLedger:
     overtake_bonus: bool    # whether the +0.5 MJ (iii) is included
 
 
-def resolve_ledger(rb, recharge_case="base", overtake_bonus=True):
+def resolve_ledger(rb, recharge_case="base", overtake_bonus=False):
     """Read the ledger constants from a loaded rulebook (no re-encoding).
 
     recharge_case : 'base' (8.5), 'reduced_i' (7), or 'quali_floor_ii' (4) MJ
                     -- the per-event figure is unavailable (A6/D8), so it is
-                    swept. overtake_bonus adds C5.2.10 iii (+0.5 MJ); True for a
-                    quali lap (LTCS, Overtake enabled, B7.2.2).
+                    swept. overtake_bonus adds C5.2.10 iii (+0.5 MJ): only on a
+                    TTCS (Race / Sprint) lap with Overtake enabled and activated at
+                    the Control Line (B7.2.1 b v). False (default) for qualifying,
+                    an LTCS (B4 / B4.3; one per-lap cap, B7.2.1 b iii).
     Raises ValueError on an unknown recharge_case.
     """
     if recharge_case not in RECHARGE_CASES:

@@ -94,7 +94,7 @@ files are kept as the record.
        340 <= v < 345 km/h is >= 5 % on the warm-started R26 Monza free lap (each
        world) and <= 1 % on every Suzuka free lap.
 
-RUN RECORD -- v19 BASELINE (run 30 Nov - 1 Dec 2026). SUPERSEDED BY DECISION 32.
+RUN RECORD -- v19 BASELINE (run 30 Nov - 1 Dec 2026).
 These runs used the v19 world: R26 qualifying on the Overtake-NOT-active C5.2.8 i curve
 (A2, since withdrawn: Qualifying is an LTCS, B4 / B4.3, so B7.2.2 a + B7.2.3 b i make
 Overtake active and R26 quali runs on C5.2.8 ii) and NTM 44 kg. A2 also entered every
@@ -277,10 +277,14 @@ def lap_file(folder, cap, start):
 
 
 def _load(f):
+    """A saved lap as a dict, or None if absent. A lap without the current setup
+    stamp raises (physics.setup_stamp): never counted as done, never reported."""
     if not f.exists():
         return None
-    return {k: (v.item() if np.ndim(v) == 0 else v)
-            for k, v in dict(np.load(f, allow_pickle=False)).items()}
+    from stresstest.physics.setup_stamp import check_stamp
+    d = dict(np.load(f, allow_pickle=False))
+    check_stamp(d, f.name)
+    return {k: (v.item() if np.ndim(v) == 0 else v) for k, v in d.items()}
 
 
 def lap_ok(d):
@@ -332,7 +336,7 @@ def warm_source(stem):
 
 def pending_free(stem):
     _, need, _ = free_ranked(stem)
-    return [k for k in need if not lap_file(free_dir(stem), R_RELAX, k).exists()]
+    return [k for k in need if _load(lap_file(free_dir(stem), R_RELAX, k)) is None]
 
 
 # ----------------------------------------------------------- per-set geometry ----

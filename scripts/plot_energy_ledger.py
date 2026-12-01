@@ -8,7 +8,7 @@ Reads the ledger constants from the rulebook (resolve_ledger) and draws (Rule 14
                    constraint logic correctly passes the managed strategy and
                    flags the full-deploy one for blowing the window.
   B (engineering): sustainable full-deploy seconds per lap vs recharge case
-                   {8.5, 7, 4}+0.5 MJ, against the ~89 s lap -- the H2 headroom:
+                   {8.5, 7, 4} MJ (qualifying: no +0.5, an LTCS), against the ~89 s lap -- the H2 headroom:
                    the car can deploy full for only a fraction of the lap.
 
 No telemetry load; v(s) is synthetic and the lap time is the measured 2026 Japan
@@ -40,7 +40,7 @@ def _synthetic_vs(n=600):
 
 
 def main():
-    L = ledger.resolve_ledger(load_rulebook("r26"))   # quali: base + OT bonus
+    L = ledger.resolve_ledger(load_rulebook("r26"))   # quali (LTCS): base, no C5.2.10 iii bonus
     s, v = _synthetic_vs()
 
     # braking = where speed is dropping; straights = where it is high and steady

@@ -339,6 +339,7 @@ def setup(rule_version=None, circuit=None, world=None):
     circuit's fixed grip (grip_fixed, decision 29e) instead of the live corner fit."""
     from stresstest.physics import qss
     from stresstest.physics.mass import min_mass
+    from stresstest.physics.setup_stamp import make_stamp
     from stresstest.rulebook.loader import load_rulebook
     from stresstest.world.align import align_car_data
     from stresstest.world.openf1 import load_car_data, load_fastest_lap_xy
@@ -375,15 +376,16 @@ def setup(rule_version=None, circuit=None, world=None):
     rules = energy_rules(rb)
     v_grid, pice, dep, tq_dep, tq_har = build_cap_tables(rb, sched,
                                                          v_grid_hi=circ.v_grid_hi)
+    stamp = make_stamp(rb, m, q_d=q_d, mu=grip.mu, q_l=grip.q_l)
     OUT.mkdir(parents=True, exist_ok=True)
     np.savez(OUT / "measured.npz", s=s_u, v_meas=v_meas_u, s_3p=res.s, v_3p=res.v,
              span=np.array(span if span is not None else (np.nan, np.nan)),
-             lap_3p=res.lap_time_s, L=world["lap_length"])
+             lap_3p=res.lap_time_s, L=world["lap_length"], **stamp)
     print(f"=== setup [{circ.name}, world {wld['name']}: q_d {q_d:.4f}, mu {grip.mu:.3f}, "
           f"q_l {grip.q_l:.3f}]: three-pass {res.lap_time_s:.3f} s, mu={grip.mu:.3f}, "
           f"N_lim={shift_rpm:.0f} ===", flush=True)
     return dict(world=world, m=m, grip=grip, res=res, q_d=q_d, version=rb.name,
-                circuit=circ.key, world_name=wld["name"],
+                circuit=circ.key, world_name=wld["name"], stamp=stamp,
                 soc=rules["soc_window"], ers=rules["ers_cap"], tables=dict(
                     v_grid=v_grid, pice_max_grid=pice, deploy_cap_grid=dep,
                     torque_cap_dep_grid=tq_dep, torque_cap_har_grid=tq_har))
@@ -430,12 +432,15 @@ def start_seed(start):
 def load_best(res_dir, ds, cap):
     """Best-of-K reference at one mesh: the fastest comparable lap over EVERY saved
     start (base, pert, pertK) for one cap. Returns (dict of the .npz, start name).
-    Laps of another force model raise (never paired); failed / unsuccessful solves
+    Laps of another force model, or without the current setup stamp
+    (physics.setup_stamp), raise (never paired); failed / unsuccessful solves
     and laps at a non-nominal eps are skipped. Shared by the H1 and window drivers."""
     from stresstest.physics.collocation import MODEL_FORM
+    from stresstest.physics.setup_stamp import check_stamp
     best = None
     for f in sorted(res_dir.glob(f"ds{ds:g}_r{cap:g}_*.npz")):
         d = dict(np.load(f, allow_pickle=False))
+        check_stamp(d, f.name)            # a stale lap raises, failed or not
         if bool(d["failed"]):
             continue
         form = str(d["model_form"]) if "model_form" in d else None
@@ -541,7 +546,7 @@ def solve_one(ctx, ds, rcap, start, strict=False, tight=False, fixeps=False,
     except RuntimeError as e:          # recorded, NOT retried at another eps
         wall = time.perf_counter() - t0
         np.savez(_fname(ds, rcap, start, strict, fixeps), failed=True, wall_s=wall, h=h,
-                 msg=str(e)[:500])
+                 msg=str(e)[:500], **ctx["stamp"])
         print(f"   ds={ds:g} R={rcap:g} {start}: FAILED after {wall/60:.1f} min",
               flush=True)
         return
@@ -558,7 +563,7 @@ def solve_one(ctx, ds, rcap, start, strict=False, tight=False, fixeps=False,
              iters=r.iters, success=r.success, status=r.return_status,
              constr_viol=r.constr_viol, inf_du=r.inf_du,
              term_policy="strict" if (strict and not tight and _feps(fixeps) is None)
-             else "tight", **cont_meta)
+             else "tight", **cont_meta, **ctx["stamp"])
     tag = (f"{start} fixeps {fe:g}" if fe is not None else
            f"{start} {'tight' if tight else 'strict'}" if strict else start)
     print(f"   ds={ds:g} R={rcap:g} {tag}: lap {r.lap_time_s:.3f} s  "
@@ -569,7 +574,7 @@ def solve_one(ctx, ds, rcap, start, strict=False, tight=False, fixeps=False,
 
 def run(ds_list, caps, force, starts=STARTS):
     todo = [(ds, rc, st) for ds in ds_list for rc in caps for st in starts
-            if force or not _fname(ds, rc, st).exists()]
+            if not stamped_exists(_fname(ds, rc, st)) or force]
     if not todo:
         print("nothing to run (all results present; --force to redo)")
         return
@@ -605,7 +610,7 @@ def run_fixeps(caps, force, eps=EPS_FIX):
     """Fixed-eps chain at eps (resumable)."""
     _fixdir(eps).mkdir(parents=True, exist_ok=True)
     todo = [(ds, rc, st) for rc in caps for ds, st in fixeps_chain(rc)
-            if force or not _fname(ds, rc, st, fixeps=eps).exists()]
+            if not stamped_exists(_fname(ds, rc, st, fixeps=eps)) or force]
     print(f"fixed-eps chain (eps {eps:g}): {len(todo)} solves to run: {todo}",
           flush=True)
     if not todo:
@@ -621,6 +626,8 @@ def _load(ds, rcap, start, strict=False, fixeps=False):
         return None
     d = dict(np.load(f, allow_pickle=False))
     d = {k: (v.item() if np.ndim(v) == 0 else v) for k, v in d.items()}
+    from stresstest.physics.setup_stamp import check_stamp
+    check_stamp(d, f.name)                # a stale lap raises, failed or not
     if not d["failed"]:
         from stresstest.physics.collocation import MODEL_FORM
         fe = _feps(fixeps)
@@ -630,12 +637,24 @@ def _load(ds, rcap, start, strict=False, fixeps=False):
     return d
 
 
+def stamped_exists(f):
+    """True if the result file f exists and carries the current setup stamp; False
+    if it does not exist. A file without the stamp, or with another one, raises
+    (setup_stamp.StaleLapError): a planner never counts it as done and never
+    overwrites it, even with --force."""
+    if not f.exists():
+        return False
+    from stresstest.physics.setup_stamp import check_stamp
+    check_stamp(dict(np.load(f, allow_pickle=False)), f.name)
+    return True
+
+
 def _ok(d):
     return d is not None and not d["failed"] and d["success"] and d["comparable"]
 
 
 def report(caps):
-    print(f"=== mesh convergence ({VERSION}, Suzuka Q, inactive deploy, point mass) ===")
+    print(f"=== mesh convergence ({VERSION}, Suzuka Q, quali deploy, point mass) ===")
     R = {(ds, rc, st): _load(ds, rc, st) for ds in DS_LIST for rc in caps
          for st in STARTS}
     print(f"{'ds':>4} {'R':>4} {'start':>5} {'lap [s]':>9} {'iters':>6} "
@@ -1263,6 +1282,8 @@ def make_figures(R, caps, sigma):
         print("no measured.npz (run mode writes it) -- figures skipped")
         return
     M = dict(np.load(meas_f))
+    from stresstest.physics.setup_stamp import check_stamp
+    check_stamp(M, meas_f.name)
     span = M["span"]
     rc0 = caps[0]
     colors = {10.0: "tab:orange", 6.0: "tab:green", 4.0: "tab:red"}

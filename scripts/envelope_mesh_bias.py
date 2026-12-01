@@ -7,7 +7,7 @@ headline (the spread of near-optimal peak speeds on the long straights, 4 MJ vs 
 was not measured. This script re-solves the three long-straight windows of the headline
 at ds 4 and compares.
 
-Design (locked: decision 18a; Rule 24 knobs disclosed):
+Design
   windows   W8, W10, W14 -- the headline windows (X2 set). A window is its apex
             interval (hazard.windows.window_nodes), so the ds-4 window is the SAME
             stretch of track as at ds 6: indices cannot shift.
@@ -35,7 +35,7 @@ Correctness (PASS / FAIL), registered before the run:
   K4 every b2 solve converged (ok / acc), within budget (J_reg <= budget + 1e-5 s),
      at least as extreme as its reference (to within the LSE bias, 0.1 m/s)
 
-A-priori (Rule 13), registered before the run (the ds-6 values are read from disk):
+A-priori, registered before the run (the ds-6 values are read from disk):
   M1 headline holds: R(W) > 1 at ds 4 in all three windows
   M2 8.5 MJ spread moves by <= 20 % (ds 6 -> ds 4) in each window
      (the 8.5 MJ long straights sit at the C5.2.8 taper ceiling, a regulatory limit
@@ -47,7 +47,7 @@ A-priori (Rule 13), registered before the run (the ds-6 values are read from dis
   Likeliest miss: W10 at 4 MJ (G3 chord test: a structure jump between 1 and 2 sigma;
   v15: the 4 MJ W10 peak moves with the eps choice).
 
-RESULT (18 Nov 2026): K1-K4 PASS, M1-M4 PASS; likeliest miss wrong (W10 4 MJ moved
+RESULT: K1-K4 PASS, M1-M4 PASS; likeliest miss wrong (W10 4 MJ moved
 +5 %). R ds 6 -> 4: W10 2.64 -> 2.56, W14 2.41 -> 3.43, W8 1.80 -> 1.73. Max sides move
 <= 0.9 km/h; min sides 0.5-1.7 km/h deeper, except W14 4 MJ min 297.2 -> 287.2 km/h,
 which carries the whole W14 change.
@@ -75,7 +75,7 @@ Registered before the run:
   -> both contribute, split reported. Any phi_dg below the d2 value is a legal ds-6 lap
   in the same budget, so the more extreme of the two is the ds-6 2-sigma min (the
   option-b logic of decision 10), and the ds-6 W14 4 MJ spread / R are restated.
-RESULT (19 Nov 2026): D0 PASS (287.190 reproduced exactly, 1443 iters); D1 PASS;
+RESULT: D0 PASS (287.190 reproduced exactly, 1443 iters); D1 PASS;
 D2 PREDICTION MISSED -- phi_dg 289.68 km/h (d2 297.18; ds-4 b2 287.19). VERDICT: BOTH
 contribute -- of the 10.0 km/h ds 6 -> 4 change, 7.5 is a ds-6 local optimum (the d2
 min was a loose inner bound) and 2.5 is mesh / eps. The diagnostic lands in a
@@ -169,11 +169,7 @@ def _fname(w, side, cap):
 
 
 def _load(w, side, cap):
-    f = _fname(w, side, cap)
-    if not f.exists():
-        return None
-    d = dict(np.load(f, allow_pickle=False))
-    return {k: (v.item() if np.ndim(v) == 0 else v) for k, v in d.items()}
+    return _npz(_fname(w, side, cap))
 
 
 def common_dt(caps):
@@ -217,7 +213,9 @@ def _solve(ctx, s, kappa, theta, cap, spec, warm, verbose):
 def _solve_save(f, ctx, s, kappa, theta, cap, spec, warm, meta, verbose, label):
     """One envelope solve; every field the kernel's warm path and result_from_npz read
     is saved (the first b2 run saved too few for a warm start -- fixed here). A failed
-    solve is recorded, not retried. Returns the saved dict or None."""
+    solve is recorded, not retried. Returns the saved dict or None. The setup stamp
+    (physics.setup_stamp) is added to meta here, for every save."""
+    meta = dict(meta, **ctx["stamp"])
     t0 = time.perf_counter()
     try:
         r = _solve(ctx, s, kappa, theta, cap, spec, warm, verbose)
@@ -289,7 +287,7 @@ def run(caps, force, verbose=False):
                 continue
             for side in SIDES:
                 f = _fname(wi, side, cap)
-                if f.exists() and not force:
+                if mc.stamped_exists(f) and not force:
                     continue
                 spec = co.EnvelopeSpec(nodes=idx4, sense=side, j_budget=ref.j_reg + d_t,
                                        eps=ref.eps_final)
@@ -316,9 +314,13 @@ def _fname_dg():
 
 
 def _npz(f):
+    """A saved lap as a dict, or None if absent; a lap without the current setup
+    stamp raises (physics.setup_stamp)."""
     if not f.exists():
         return None
+    from stresstest.physics.setup_stamp import check_stamp
     d = dict(np.load(f, allow_pickle=False))
+    check_stamp(d, f.name)
     return {k: (v.item() if np.ndim(v) == 0 else v) for k, v in d.items()}
 
 
@@ -346,7 +348,7 @@ def diag(caps, force, verbose=False):
         return
     # step 1: the ds-4 repeat, every field saved (original record untouched)
     f1 = _fname_full()
-    if force or not f1.exists():
+    if not mc.stamped_exists(f1) or force:
         d, start = mc.load_best(mc.OUT, DS_FINE, cap)
         ref4 = er.result_from_npz(d)
         spec4 = co.EnvelopeSpec(nodes=idx4, sense=side, j_budget=ref4.j_reg + d_t,
@@ -369,7 +371,7 @@ def diag(caps, force, verbose=False):
         return
     # step 2: ds 6, everything as d2 but the warm start
     f2 = _fname_dg()
-    if force or not f2.exists():
+    if not mc.stamped_exists(f2) or force:
         ref6, start6 = er.reference(cap)
         d2 = er._load(wi, side, cap, "d2")
         spec6 = co.EnvelopeSpec(nodes=np.asarray(win.nodes, int), sense=side,
@@ -464,7 +466,7 @@ def run_ms(caps, force, verbose=False):
     refs = {c: er.reference(c) for c in caps}
     for w, cap, side in ms_jobs(caps):
         f = _fname_ms(w, side, cap)
-        if f.exists() and not force:
+        if mc.stamped_exists(f) and not force:
             continue
         label = f"W{w} {side} {cap:g} MJ ms"
         base = er._load(w, side, cap, tag_of[cap])

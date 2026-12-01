@@ -2,7 +2,7 @@
 
 resolve_* tests read the REAL rulebook via the loader; the integrator and
 feasibility tests use constant-power cases with hand-derived, pre-registered
-values (Rule 25).
+values.
 """
 
 import numpy as np
@@ -14,31 +14,40 @@ from stresstest.rulebook.loader import load_rulebook
 
 
 def _ledger(window=4.0, recharge=9.0, cap=350.0):
+    # synthetic ledger: arbitrary values for the integrator / feasibility tests
     return EnergyLedger(window_mj=window, recharge_mj=recharge, ersk_cap_kw=cap,
                         recharge_case="base", overtake_bonus=True)
 
 
 # --- resolve_ledger (real rulebook) ----------------------------------------
 
-def test_resolve_r26_base_plus_bonus():
+def test_resolve_r26_quali_default_no_bonus():
+    # Qualifying is an LTCS: no C5.2.10 iii bonus (B7.2.1 b iii / b v)
     L = ledger.resolve_ledger(load_rulebook("r26"))
     assert L.window_mj == pytest.approx(4.0)       # C5.2.9 R26
-    assert L.recharge_mj == pytest.approx(9.0)      # 8.5 base + 0.5 OT bonus
+    assert L.recharge_mj == pytest.approx(8.5)      # C5.2.10 base, no +0.5
+    assert L.overtake_bonus is False
     assert L.ersk_cap_kw == pytest.approx(350.0)    # C5.2.7 R26
+
+
+def test_resolve_ttcs_bonus_explicit():
+    # the +0.5 MJ stays available for a TTCS lap with Overtake activated (b v)
+    L = ledger.resolve_ledger(load_rulebook("r26"), overtake_bonus=True)
+    assert L.recharge_mj == pytest.approx(9.0)
 
 
 def test_resolve_r27_window_and_cap():
     L = ledger.resolve_ledger(load_rulebook("r27"))
     assert L.window_mj == pytest.approx(4.5)        # C5.2.9 R27
-    assert L.recharge_mj == pytest.approx(9.0)      # base 8.5 + 0.5 (unchanged)
+    assert L.recharge_mj == pytest.approx(8.5)      # base 8.5, no quali bonus
     assert L.ersk_cap_kw == pytest.approx(375.0)    # C5.2.7 R27
 
 
 def test_resolve_recharge_cases():
     rb = load_rulebook("r26")
-    assert ledger.resolve_ledger(rb, "reduced_i").recharge_mj == pytest.approx(7.5)
-    assert ledger.resolve_ledger(rb, "quali_floor_ii").recharge_mj == pytest.approx(4.5)
-    assert ledger.resolve_ledger(rb, overtake_bonus=False).recharge_mj == pytest.approx(8.5)
+    assert ledger.resolve_ledger(rb, "reduced_i").recharge_mj == pytest.approx(7.0)
+    assert ledger.resolve_ledger(rb, "quali_floor_ii").recharge_mj == pytest.approx(4.0)
+    assert ledger.resolve_ledger(rb, overtake_bonus=True).recharge_mj == pytest.approx(9.0)
 
 
 def test_resolve_bad_case_raises():
@@ -100,9 +109,9 @@ def test_full_deploy_aprioiri_cases_from_rulebook():
     rb = load_rulebook("r26")
     secs = {c: ledger.full_deploy_seconds(ledger.resolve_ledger(rb, c))
             for c in ledger.RECHARGE_CASES}
-    assert secs["base"] == pytest.approx(9000.0 / 350.0, abs=0.1)          # ~25.7
-    assert secs["reduced_i"] == pytest.approx(7500.0 / 350.0, abs=0.1)     # ~21.4
-    assert secs["quali_floor_ii"] == pytest.approx(4500.0 / 350.0, abs=0.1)  # ~12.9
+    assert secs["base"] == pytest.approx(8500.0 / 350.0, abs=0.1)          # ~24.3
+    assert secs["reduced_i"] == pytest.approx(7000.0 / 350.0, abs=0.1)     # 20.0
+    assert secs["quali_floor_ii"] == pytest.approx(4000.0 / 350.0, abs=0.1)  # ~11.4
 
 
 # --- feasibility diagnostics (Rule 12) -------------------------------------

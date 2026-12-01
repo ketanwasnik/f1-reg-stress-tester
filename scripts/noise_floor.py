@@ -21,7 +21,7 @@ lap times per cap; dT = 2 sigma (D-A 2a). The distribution of local optima is on
 beside sigma. The reference for both outputs is the best-of-K lap (mesh_convergence.
 load_best, used by the H1 and window drivers).
 
-A-priori (Rule 13), registered before the run:
+A-priori, registered before the run:
   N1  all 12 new solves succeed
   N2  sigma(8.5 MJ) in [2, 40] ms; sigma(4 MJ) in [1, 20] ms   (ds-6 pairs: 3 / 1 ms;
       the 5e ds-4 pair at 8.5 MJ was 61 ms before the fix -> wide bands)
@@ -79,10 +79,10 @@ def lap_sigma(cap):
 
 def run(caps, force):
     todo = [(rc, st) for rc in caps for st in STARTS[2:]
-            if force or not mc._fname(DS, rc, st).exists()]
+            if not mc.stamped_exists(mc._fname(DS, rc, st)) or force]
     for rc in caps:                      # base / pert come from 5e, never re-solved here
         for st in STARTS[:2]:
-            if not mc._fname(DS, rc, st).exists():
+            if not mc.stamped_exists(mc._fname(DS, rc, st)):
                 print(f"missing 5e start ds{DS:g} {rc:g} MJ {st}: run mesh_convergence "
                       f"--ds {DS:g} first")
                 return

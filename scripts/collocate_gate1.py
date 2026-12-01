@@ -52,7 +52,7 @@ RUN_VALIDATION_LEG = False  # the synthetic de-risk already validated the transc
 # and the quali floor (ii). Values: energy_rules(rb).
 RECHARGE_SWEEP_KEYS = ("base", "quali_floor_ii")
 # Session -> C5.2.8 deploy curve: one source, stresstest.rulebook.session
-# (R26 quali = overtake_inactive, A2; R27 quali = power_limited_quali over the
+# (R26 quali = overtake_active, C5.2.8 ii, A2 withdrawn; R27 quali = power_limited_quali over the
 # whole lap, decision 25a). An unknown C5.2.8 structure raises there.
 # The a-priori bands below were registered for R26 only; other versions print n/a.
 APRIORI_VERSION = "R26"

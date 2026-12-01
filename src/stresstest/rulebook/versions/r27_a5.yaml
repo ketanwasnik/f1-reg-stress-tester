@@ -1,6 +1,6 @@
 # R27 variant A5 — C5.2.8 deploy caps, shaped reading (base: r27).
 # ---------------------------------------------------------------------------
-# Ambiguity A5 (handover): the R27 TR states only a single flat cap per mode
+# the R27 TR states only a single flat cap per mode
 # (350/300/300/250); the actual speed-dependent deploy curves were moved to
 # FIA-F1-DOC-111, which is NOT available. The r27 baseline reads the gap as
 # "pure flat caps at all speeds" (A5=a). This variant is the alternative
@@ -21,6 +21,14 @@
 # from the r27 flat baseline — e.g. OT-active at 350 kph: A5 = 7100-20*350 =
 # 100 kW (the R26 cutoff) vs baseline 350 kW held flat. A5 tests whether the
 # hazard ranking survives DOC-111 bringing back that cutoff.
+#
+# v20 note (decision 32, A2 withdrawn): R26 QUALIFYING runs on overtake_active
+# (C5.2.8 ii, cut-off 355 kph), so A5's quali curve (power_limited_quali, shaped
+# as R26 overtake_inactive: 300 kW to 300 kph, 0 at 345) is NOT the R26 quali
+# curve. A5 stands as a DOC-111 bracket on its own basis: R27 qualifying is
+# capped at 300 kW, the same level as R27's race Overtake-not-active cap, and A5
+# gives that level the R26 Overtake-not-active taper. Earlier wording ("restores
+# R26's quali cut-off") is withdrawn; the v19 records keep it as written.
 #
 # Whole-article tag is ASSUMED: every number is REG-sourced, but the entry
 # embodies the unverifiable DOC-111-shape hypothesis, so it is NOT read-from-

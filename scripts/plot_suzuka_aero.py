@@ -66,7 +66,7 @@ def build_world_and_fit(trace, car):
     kappa_on_raw = np.interp(s_raw, geo.s * scale, geo.kappa)
     lap_length = float(s_raw[-1])
 
-    m = min_mass("qualifying")   # 770 kg (C4.1 + NTM)
+    m = min_mass("qualifying")   # 772 kg (C4.1 726 + NTM 46)
 
     samples = aero.build_corner_samples(
         [_scaled_bounds(sg, scale) for sg in corners],

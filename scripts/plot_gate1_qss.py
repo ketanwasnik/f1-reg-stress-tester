@@ -140,7 +140,7 @@ def build_gears(car_full, trace):
 def make_closures(rb, sched):
     fuel_curve = rb.values["C5.2.4"].value
     fuel_ceil = rb.values["C5.2.3"].value["fuel_energy_flow_max"]
-    deploy_curve = quali_deploy_curve(rb)   # one source: R26 -> overtake_inactive (A2); R27 -> power_limited_quali (25a)
+    deploy_curve = quali_deploy_curve(rb)   # one source: R26 -> overtake_active (C5.2.8 ii; A2 withdrawn, decision 32); R27 -> power_limited_quali (25a)
     ers_cap = rb.values["C5.2.7"].value
 
     def drive_force_at(v_ms, i):
@@ -181,7 +181,7 @@ def report(trace, grip, shift_rpm, m, res, v_meas_u, span, rb):
     t_meas, t_mod = float(trace.lap_duration), res.lap_time_s
     d = (t_meas - t_mod) / t_meas
     lo, hi = LAP_OPTIMISM
-    ledger = resolve_ledger(rb, recharge_case="base", overtake_bonus=True)
+    ledger = resolve_ledger(rb, recharge_case="base")   # quali (LTCS): no C5.2.10 iii bonus
     w_dep = deploy_energy_mj(res.deploy_kw, res.v, res.s)
     k = int(np.nanargmax(v_meas_u))                     # clean measured straight peak
     v_meas_pk, s_pk, v_mod_pk = v_meas_u[k] * 3.6, res.s[k], res.v[k] * 3.6

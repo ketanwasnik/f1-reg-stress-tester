@@ -19,7 +19,7 @@ reproduction check, L4):
   r27_a5                           bracket: DOC-111 restores the R26 taper (ASSUMED)
   r27_a7                           bracket: literal C5.2.8 ii, 375 kW quali (DERIVED, A7)
 
-Protocol (locked: decision 27; Rule 24 knobs disclosed):
+Protocol
   window    W8 only (the credible headline window, v17), the committed window
             (hazard_windows_suzuka.build_windows) -- the SAME stretch of track for
             every rule set (windows are rule-free: geometry, grip, measured speed).
@@ -71,7 +71,7 @@ the committed paths).
             'base' laps are reused); envelopes data/envelope/ladder_monza_W06/<world>/
   figures   ladder_monza_w06_<world>_{validation,engineering}.png
   report    without --world: both worlds, then MZ1-MZ4
-PREDICTIONS (registered before the run; Rule 13), judged at RES_R / RES_S_KMH:
+PREDICTIONS, judged at RES_R / RES_S_KMH:
   MZ1[w]  R(r27) - R(r26) > RES_R (0.20), each world (the Suzuka W8 pattern, 1.83 ->
           2.34)
   MZ2[w]  S_4(r27) - S_4(r26) > RES_S_KMH (1.2 km/h), each world
@@ -372,7 +372,14 @@ def _scalar(d):
 
 
 def _npz(f):
-    return _scalar(dict(np.load(f, allow_pickle=False))) if f.exists() else None
+    """A saved lap as a dict, or None if absent. A lap without the current setup
+    stamp raises (physics.setup_stamp): never counted as done, never reported."""
+    if not f.exists():
+        return None
+    from stresstest.physics.setup_stamp import check_stamp
+    d = dict(np.load(f, allow_pickle=False))
+    check_stamp(d, f.name)
+    return _scalar(d)
 
 
 # ------------------------------------------------------------ pure helpers ----
@@ -725,7 +732,7 @@ def pending(stem, nodes8):
         ref_jobs += [(cap, k) for k in need if refs[k] is None]
         for est in ENV_STARTS:
             for side in SIDES:
-                if not env_file(stem, cap, side, est).exists():
+                if _npz(env_file(stem, cap, side, est)) is None:
                     env_jobs.append((cap, side, est))
     return ref_jobs, env_jobs
 
@@ -807,7 +814,7 @@ def run(sets, verbose=False):
                         delta_t=dT, budget=spec.j_budget, eps_spec=ref.eps_final,
                         ref_start=rk[0][0], ref_lap=ref.lap_time_s, ref_jreg=ref.j_reg,
                         warm_start=warm_name, nodes=nodes8, rules=version_of(st),
-                        model_form=co.MODEL_FORM)
+                        model_form=co.MODEL_FORM, **ctx["stamp"])
             f = env_file(st, cap, side, est)
             t0 = time.perf_counter()
             try:
