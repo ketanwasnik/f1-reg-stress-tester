@@ -94,6 +94,86 @@ files are kept as the record.
        340 <= v < 345 km/h is >= 5 % on the warm-started R26 Monza free lap (each
        world) and <= 1 % on every Suzuka free lap.
 
+RUN RECORD -- v19 BASELINE (run 30 Nov - 1 Dec 2026). SUPERSEDED BY DECISION 32.
+These runs used the v19 world: R26 qualifying on the Overtake-NOT-active C5.2.8 i curve
+(A2, since withdrawn: Qualifying is an LTCS, B4 / B4.3, so B7.2.2 a + B7.2.3 b i make
+Overtake active and R26 quali runs on C5.2.8 ii) and NTM 44 kg. A2 also entered every
+drag fit (make_closures), so the v20 re-baseline (decision 32 (b)) re-fits the world and
+re-runs every set. Nothing below is quoted as a result; it is kept as the record.
+
+Suzuka (nominal world). Time shares over Omega_P; dT_EM in s.
+  set           cap   lap [s]  flat   part   super  lift   dT_EM
+  r26           8.5   92.992   0.438  0.300  0.262  0.000  1.650
+  r26           4     94.865   0.216  0.645  0.137  0.002  3.523
+  r26_l_fuel    8.5   92.463   0.464  0.282  0.251  0.002    -
+  r26_l_fuel    4     94.236   0.226  0.630  0.145  0.000    -
+  r26_l_deploy  8.5   93.253   0.468  0.279  0.250  0.002    -
+  r26_l_deploy  4     95.001   0.260  0.591  0.146  0.003    -
+  r26_l_soc     8.5   92.799   0.472  0.276  0.248  0.004    -
+  r26_l_soc     4     94.576   0.235  0.610  0.153  0.002    -
+  r26_l_ers     8.5   92.854   0.419  0.331  0.250  0.000    -
+  r26_l_ers     4     94.802   0.182  0.673  0.143  0.002    -
+  r27           8.5   92.528   0.515  0.255  0.230  0.000  1.139
+  r27           4     94.131   0.296  0.558  0.145  0.000  2.741
+  r27_a5        8.5   92.589   0.568  0.223  0.209  0.000  0.899
+  r27_a5        4     94.130   0.305  0.549  0.145  0.000  2.440
+  r27_a7        8.5   92.020   0.376  0.370  0.252  0.002  2.108
+  r27_a7        4     93.910   0.201  0.657  0.142  0.000  3.999
+  Free laps (K = 3, identical, no escalation): r26 91.342, r27 91.389, r27_a5 91.690,
+  r27_a7 89.911 s; min E 6.3-14.0 MJ, shadow 0; three-pass deviation 0.48-0.49 %.
+  f_flat attribution: 8.5 MJ Delta +0.077 = fuel +0.027, deploy +0.031, soc +0.035,
+  ers -0.019, I +0.003; 4 MJ Delta +0.080 = fuel +0.010, deploy +0.044, soc +0.019,
+  ers -0.034, I +0.042.
+  C0 C1 C2 C3 PASS. V1 FAIL. V2 PASS. S1 worst 1.91 pp -> RES_F_eff 2.00 pp. LS PASS
+  (worst 1.82 pp). B1 PASS (worst lift 0.37 %). B2 PASS both caps (1.650 -> 1.139,
+  3.523 -> 2.741 s). B3 PASS both caps (0.438 -> 0.515, 0.216 -> 0.296). B4 PASS both
+  caps (0.899 vs 1.139, 2.440 vs 2.741 s).
+
+Monza (bracket worlds).
+  world set     cap   lap [s]  flat   part   super  lift   dT_EM
+  fast  r26     8.5   74.203   0.682  0.102  0.213  0.003  0.850
+  fast  r26     4     74.620   0.405  0.436  0.157  0.003  1.267
+  fast  r27     8.5   72.685   0.614  0.136  0.250  0.000  1.770
+  fast  r27     4     73.803   0.330  0.514  0.153  0.003  2.888
+  fast  r27_a5  8.5   73.927   0.792  0.047  0.159  0.003  0.417
+  fast  r27_a5  4     73.968   0.762  0.081  0.153  0.003  0.458
+  slow  r26     8.5   79.020   0.697  0.109  0.194  0.000  0.892
+  slow  r26     4     80.022   0.309  0.570  0.121  0.000  1.894
+  slow  r27     8.5   77.757   0.618  0.147  0.230  0.004  1.370
+  slow  r27     4     79.195   0.330  0.551  0.119  0.000  2.809
+  slow  r27_a5  8.5   78.720   0.779  0.071  0.151  0.000  0.389
+  slow  r27_a5  4     79.243   0.472  0.413  0.116  0.000  0.912
+  Free laps: R26 protocol starts 8/8 Maximum_Iterations_Exceeded in both worlds (files
+  kept); decision 31b warm starts 3/3 identical in both worlds, ~1 min each: fast
+  73.353, slow 78.129 s. r27 70.915 / 76.387 s. r27_a5 73.510 / 78.331 s (fast
+  escalated; 5 of its 8 starts ended at eps 1.8, not comparable, best nominal 73.510).
+  Min E >= 17.1 MJ, shadow 0; three-pass deviation 0.38-0.42 %.
+  C0 C1 C2 C3 PASS. V1 FAIL. V2 PASS. S1 worst 1.96 / 1.03 pp -> RES_F_eff 2.00 pp.
+  LS PASS (worst 0.50 / 0.91 pp). B1 PASS both worlds (worst lift 0.38 %).
+  B2 PREDICTION MISSED in all four (fast 0.850 -> 1.770, 1.267 -> 2.888; slow
+  0.892 -> 1.370, 1.894 -> 2.809 s). B3 PREDICTION MISSED fast both caps (0.682 ->
+  0.614, 0.405 -> 0.330) and slow 8.5 MJ (0.697 -> 0.618); PASS slow 4 MJ (0.309 ->
+  0.330, +2.1 pp against 2.0). B4 PASS in all four (a5 0.417 / 0.458 / 0.389 / 0.912 s).
+
+V1 diagnostic. D1 PASS at Suzuka and in both Monza worlds: every free-lap LIFT node is
+1-2 nodes from a BRAKE / GRIP node. Suzuka: corner exits held by grip at the next
+MIDPOINT (u_mid 1.0004-1.0109). Monza: the pre-brake ramp at 342-345 km/h (F_x / F_avail
+0.98-0.99). V1 is recorded as FAIL and as mis-designed: the grip test is node-only and
+ramp_ok excuses PART but not LIFT next to an edge. Lift is therefore a numerical floor
+(<= 0.38 % of power-limited time), not throttle. H31b: Monza PASS (R26 free laps 38.83 /
+28.71 % of distance at 340-345 km/h); Suzuka PREDICTION MISSED (r27_a7 5.10 %; r26,
+r27, r27_a5 0.00 %). The mechanism is not established: the slow a5 free lap spent
+31.84 % in the band and solved in 1.8-3.2 min, while fast a5 (13.26 %) reached the
+nominal eps on only 3 of 8 starts. Band time goes with difficulty but does not explain it.
+
+Reading (v19 world only). R27 made Suzuka qualifying more flat-out (energy management
+0.5-0.8 s cheaper) but Monza less (0.5-1.6 s dearer), while the R26-shaped taper
+(r27_a5) was the most flat-out set at both. On the T2 optimum, backing off was part-
+deploy and super-clip (14-26 % of power-limited time), never lift. A tapered cap of 0
+counts as flat (decision 31), so a5's flat share includes speed-capped running.
+Whether these readings survive the corrected R26 curve, the re-fitted drag and NTM
+46 kg is a v20 question.
+
 Figures, in scripts/:
   flatout_<tag>_validation.png   A1 free-lap class shares (V1: all FLAT but the ramp
                                  floor); A2 per reference S1 and start-to-start |df|
