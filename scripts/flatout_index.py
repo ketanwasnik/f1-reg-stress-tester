@@ -1,0 +1,640 @@
+"""Flat-out index (D-B, hazard H2; decision 31 (a) + (b)): where a legal T2 qualifying
+lap is NOT flat out, and how much lap time energy management costs, per circuit,
+world and rule version.
+
+Why. The FIA's stated aim for the 2027 power-unit changes is a more flat-out
+qualifying lap. D-B tests that aim on the T2 legal bound: on the stored best-of-K
+reference laps (no new solves) it measures where the lap backs off, and with one
+energy-free lap per (circuit, world, set) it prices that in seconds.
+
+Method (kernel: stresstest/hazard/flatout.py, whose docstring holds the derivation
+and references):
+  (a) index   every node of the best reference lap at each cap (8.5 / 4 MJ) is
+              BRAKE, GRIP or power-limited (Omega_P); on Omega_P it is FLAT (force
+              and deploy at the LEGAL ceiling -- a tapered cap of 0 counts as flat,
+              decision 31), PART (deploy below the ceiling), SUPER (harvesting at
+              full throttle) or LIFT (force below the C3 ceiling). Shares over
+              Omega_P, by time (primary) and distance. Ceilings are the set's own cap
+              tables: P_ice,max(v) through the solver's own b-spline, the MGU-K
+              ceiling min(C5.2.8 deploy cap, C5.2.7, C5.2.11 torque cap) through
+              np.interp (the solver's linear interpolants, reproduced exactly).
+  (b) dT_EM   T_ref(set, cap) - T_free(set). T_free: the same OCP, the same mesh and
+              starts, with the C5.2.9 window and the C5.2.10 cap set to W_RELAX =
+              R_RELAX = 40 MJ. DERIVED slack bound: no lap can deploy more than the
+              C5.2.7 cap for its whole duration, 375 kW x 95 s = 35.6 MJ. Shown slack
+              by C3, not assumed. T is the t state (lap_time_s), not J_reg.
+  Starts: K = 3 (base, pert, pert1) + the ladder escalation (ladder_w8.starts_used:
+  best two > 5 ms apart or a failed start -> K = 8), for the free laps as for the
+  references. Free laps land in <reference folder>/free/ds6_r40_<start>.npz.
+
+Sets:
+  Suzuka (W8 ladder sets):  index on r26, r26_l_{fuel,deploy,soc,ers}, r27, r27_a5,
+                            r27_a7 (all references exist); free laps on r26, r27,
+                            r27_a5, r27_a7 (dT_EM for the rungs: not in decision 31).
+  Monza (fast / slow):      index and free laps on r26, r27, r27_a5.
+
+Resolutions (flatout.py): RES_F = 2 percentage points, made effective as RES_F_eff
+= max(RES_F, worst S1 over every lap read) -- the index resolution is measured;
+RES_T = 2 sqrt(2) sigma_lap = 35.2 ms (sigma_lap = dT/2 = 12.45 ms, decision 27).
+
+Correctness (PASS / FAIL)
+  C0  every lap read is feasible as read: friction use u <= 1 + 1e-4 at every node
+  C1  the Omega_P class shares sum to 1 (both weightings), every lap
+  C2  removing a constraint cannot slow the lap: T_free <= T_ref(8.5) + RES_T and
+      T_ref(8.5) <= T_ref(4) + RES_T, per set
+  C3  every free lap is relaxed: min E > 0.5 MJ and recharge shadow < 0.001 s/MJ
+  V1  structural: on every free lap LIFT = SUPER = 0 and every PART node lies within
+      2 nodes of a BRAKE / GRIP node (the eps-penalty ramp at a switch; its share is
+      printed as the index floor)
+  V2  |T_free - T_three-pass| / T_three-pass <= 2.5 % (the QSS budget R3; the same
+      full-deploy policy on two transcriptions)
+  S1  per lap, the largest time-share change when both tolerances are scaled x0.5
+      and x2 (printed; sets RES_F_eff)
+  LS  start-to-start: |f_flat^t(best) - f_flat^t(second start)| < RES_F_eff for every
+      reference with a second successful start
+
+PREDICTIONS, judged at RES_F_eff /
+RES_T, per circuit and world:
+  B1  f_lift^t <= RES_F_eff on EVERY reference lap. Basis: in qualifying the ICE has
+      a flow limit but no per-lap energy limit, so lifting saves nothing the model
+      counts; harvesting is done by SUPER with the throttle open. If it holds, the
+      lift-and-coast seen in real 2026 qualifying is a T1 behaviour, not a T2 optimum.
+  B2  dT_EM(r27) < dT_EM(r26) - RES_T at each cap (the FIA's stated 2027 aim). Likeliest
+      miss: Monza slow at 8.5 MJ (R27 binds the cap there, R26 does not).
+  B3  f_flat^t(r27) > f_flat^t(r26) + RES_F_eff at each cap.
+  B4  dT_EM(r27_a5) <= dT_EM(r27) + RES_T at each cap (the taper removes deploy that
+      the energy-free a5 lap loses too: it costs top speed, not energy-management time).
+
+V1 DIAGNOSTIC (decision 31a, registered 1 Dec 2026 after the Suzuka V1 FAIL, before
+the diagnostic run): the kernel enforces grip at interval MIDPOINTS as well as nodes,
+the classifier tests nodes only.
+  D1  every LIFT node of every free lap lies within N_RAMP nodes of a BRAKE / GRIP node,
+      or next to a midpoint with friction use >= 1 - tol_g.
+  Stop rule: one diag run. D1 holds -> V1 FAIL recorded as a check-design flaw (node-
+  only grip test), lift shares reported as a floor, registered verdicts unchanged.
+  D1 fails -> the free-lap lift is recorded as unexplained.
+
+DECISION 31b (after the first Monza run, before any re-solve): all 8
+protocol starts of the R26 energy-free lap failed (Maximum_Iterations_Exceeded) in BOTH
+Monza worlds; r27 / r27_a5 free laps solved in 1-3 min, Suzuka's in ~2 min. Failed
+files are kept as the record.
+  H31b (inferred mechanism): with unlimited energy the R26 optimum sits on the steep
+       last C5.2.8 segment (6900 - 20 v, 340 -> 345 km/h; linear-table kinks at 340 and
+       345) along Monza's long straights, a non-smooth region the NLP cycles in. r27_a5
+       escapes (its ICE alone passes 345, A5M1), the capped references ration energy.
+  Fix (b): ONE attempt per world, K = 3 starts warm-started from the R26 8.5 MJ
+       best reference (feasible for the relaxed problem; E shifted so E(0) = W_RELAX):
+       'wref' (as given), 'wpert', 'wpert1' (the registered +-2 % perturbation, seeds as
+       'pert' / 'pert1'); mesh_convergence.solve_one(warm_src=...), the 'cont' path:
+       one stage at the nominal eps. No escalation. A start only seeds the solve, so
+       dT_EM stays comparable; the departure from the start protocol is disclosed.
+  Stop rule: if all three fail, outcome (a) is recorded: B2 not judged at Monza,
+       dT_EM there for r27 / r27_a5 only. No further tuning.
+  H31b test (judged by diag, registered now): the share of free-lap DISTANCE at
+       340 <= v < 345 km/h is >= 5 % on the warm-started R26 Monza free lap (each
+       world) and <= 1 % on every Suzuka free lap.
+
+Figures, in scripts/:
+  flatout_<tag>_validation.png   A1 free-lap class shares (V1: all FLAT but the ramp
+                                 floor); A2 per reference S1 and start-to-start |df|
+                                 against RES_F
+  flatout_<tag>_engineering.png  B1 time shares FLAT / PART / SUPER / LIFT per set and
+                                 cap; B2 dT_EM per set and cap with the RES_T band
+  <tag> = suzuka, or <circuit>_<world>.
+
+Modes (repo root):
+  plan    list pending free solves (no solve)
+  run     solve the pending free laps, resumable (one .npz per solve; a failed solve
+          is recorded, not retried); one terminal per world
+  diag    read-only V1 diagnostic (D1): every LIFT node of each free lap and best
+          reference, with its friction use at the node and both midpoints
+  report  judge C0-C3, V1, V2, S1, LS, B1-B4, print the tables, draw the figures.
+          Rebuilds each set's world and cap tables (mc.setup), ~1 min per set.
+  .venv\\Scripts\\python scripts\\flatout_index.py plan
+  .venv\\Scripts\\python -u scripts\\flatout_index.py run > data\\flatout_suzuka_run.txt 2>&1
+  .venv\\Scripts\\python -u scripts\\flatout_index.py run --circuit monza --world fast > data\\flatout_monza_fast_run.txt 2>&1
+  .venv\\Scripts\\python -u scripts\\flatout_index.py run --circuit monza --world slow > data\\flatout_monza_slow_run.txt 2>&1
+  .venv\\Scripts\\python scripts\\flatout_index.py diag > data\\flatout_suzuka_diag.txt 2>&1
+  .venv\\Scripts\\python scripts\\flatout_index.py report > data\\flatout_suzuka_report.txt 2>&1
+  .venv\\Scripts\\python scripts\\flatout_index.py report --circuit monza > data\\flatout_monza_report.txt 2>&1
+"""
+import argparse
+import inspect
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+from stresstest.hazard import flatout as fo  # noqa: E402
+
+# ---------------------------------------------------------------- protocol ----
+DS = 6.0
+CAPS = (8.5, 4.0)
+W_RELAX = R_RELAX = 40.0          # MJ, DERIVED slack bound (docstring)
+U_FEAS = 1e-4                     # C0 friction-use feasibility margin
+E_MARGIN_MJ, SHADOW_EPS = 0.5, 1e-3   # C3
+N_RAMP = 2                        # V1 ramp width [nodes]
+QSS_BUDGET = 0.025                # V2 (R3)
+SUZUKA_INDEX = ("r26", "r26_l_fuel", "r26_l_deploy", "r26_l_soc", "r26_l_ers", "r27",
+                "r27_a5", "r27_a7")
+SUZUKA_FREE = ("r26", "r27", "r27_a5", "r27_a7")
+SUZUKA_RUNGS = ("r26_l_fuel", "r26_l_deploy", "r26_l_soc", "r26_l_ers")
+MONZA_SETS = ("r26", "r27", "r27_a5")
+CLASSES_P = ("flat", "part", "super", "lift")
+WARM_SETS = {"monza": ("r26",)}   # decision 31b: free laps warm-started from a reference
+WARM_STARTS = ("wref", "wpert", "wpert1")
+WARM_CAP = 8.5                    # MJ: the reference the warm start is taken from
+TAPER_BAND_KMH = (340.0, 345.0)   # REG C5.2.8 i (R26): the 6900 - 20 v segment
+H31B_MIN, H31B_SUZUKA_MAX = 0.05, 0.01
+CIRCUIT = None                    # None = Suzuka (legacy paths)
+WORLD = None
+
+
+def ok(flag):
+    return "PASS" if flag else "FAIL"
+
+
+def pred(flag):
+    return "PASS" if flag else "PREDICTION MISSED (recorded)"
+
+
+def suzuka_ctx():
+    return CIRCUIT is None
+
+
+def tag():
+    return "suzuka" if suzuka_ctx() else f"{CIRCUIT}_{WORLD}"
+
+
+def index_sets():
+    return SUZUKA_INDEX if suzuka_ctx() else MONZA_SETS
+
+
+def free_sets():
+    return SUZUKA_FREE if suzuka_ctx() else MONZA_SETS
+
+
+# ------------------------------------------------------------------ files ----
+def version_of(stem):
+    from stresstest.rulebook.loader import load_rulebook
+    return load_rulebook(stem).name
+
+
+def ref_dir(stem):
+    import mesh_convergence as mc
+    return mc.results_dir(version_of(stem), CIRCUIT, WORLD)
+
+
+def free_dir(stem):
+    return ref_dir(stem) / "free"
+
+
+def lap_file(folder, cap, start):
+    return folder / f"ds{DS:g}_r{cap:g}_{start}.npz"
+
+
+def _load(f):
+    if not f.exists():
+        return None
+    return {k: (v.item() if np.ndim(v) == 0 else v)
+            for k, v in dict(np.load(f, allow_pickle=False)).items()}
+
+
+def lap_ok(d):
+    """The mesh_convergence.load_best rule: solved, successful, current force model,
+    nominal eps."""
+    import mesh_convergence as mc
+    from stresstest.physics.collocation import MODEL_FORM
+    if d is None or bool(d["failed"]) or not bool(d["success"]):
+        return False
+    if str(d.get("model_form", "")) != MODEL_FORM:
+        return False
+    return bool(np.isclose(float(d["eps_final"]),
+                           mc.EPS_COEF * float(d["h"]) / mc.POLISH_RATIO))
+
+
+def ranked_laps(folder, cap, starts=None):
+    """[(start, lap dict)] fastest first, over the pre-registered start set
+    (ladder_w8.starts_used; or exactly `starts`, no escalation), and the set itself."""
+    from ladder_w8 import STARTS_K8, starts_used
+    laps = {k: _load(lap_file(folder, cap, k)) for k in (starts or STARTS_K8)}
+    attempted = {k for k, d in laps.items() if d is not None}
+    good = {k: float(d["lap"]) for k, d in laps.items() if lap_ok(d)}
+    if starts:
+        need, esc = list(starts), False
+    else:
+        need, esc = starts_used(good, attempted)
+    order = sorted((k for k in need if k in good), key=lambda k: good[k])
+    return [(k, laps[k]) for k in order], need, esc
+
+
+def warm_set(stem):
+    return (not suzuka_ctx()) and stem in WARM_SETS.get(CIRCUIT, ())
+
+
+def free_ranked(stem):
+    return ranked_laps(free_dir(stem), R_RELAX, WARM_STARTS if warm_set(stem) else None)
+
+
+def warm_source(stem):
+    """The 8.5 MJ best reference with E shifted so E(0) = W_RELAX (decision 31b)."""
+    rk, _, _ = ranked_laps(ref_dir(stem), WARM_CAP)
+    if not rk:
+        raise FileNotFoundError(f"{stem}: no {WARM_CAP:g} MJ reference to warm from")
+    k, d = rk[0]
+    d = dict(d)
+    d["E"] = np.asarray(d["E"], float) + (W_RELAX - float(d["E"][0]))
+    return d, dict(warm_from_cap=WARM_CAP, warm_from_start=k, warm_from_lap=float(d["lap"]))
+
+
+def pending_free(stem):
+    _, need, _ = free_ranked(stem)
+    return [k for k in need if not lap_file(free_dir(stem), R_RELAX, k).exists()]
+
+
+# ----------------------------------------------------------- per-set geometry ----
+def geometry(stem):
+    """World on the ds-6 mesh, vehicle and the ceiling functions for one set."""
+    import mesh_convergence as mc
+    from stresstest.physics import collocation as co
+    from collocate_gate1 import collo_world
+    mc.OUT = free_dir(stem)
+    mc.OUT.mkdir(parents=True, exist_ok=True)
+    ctx = mc.setup(stem, CIRCUIT, WORLD)
+    s_c, kappa_c, theta_c, _ = collo_world(ctx["world"], DS)
+    tb = ctx["tables"]
+    pice = co._interp("pice_max", tb["v_grid"], tb["pice_max_grid"], "bspline")
+    sig = inspect.signature(co.solve_collocation).parameters
+
+    def p_ice_max(v):
+        return np.array(pice(np.asarray(v, float))).ravel()
+
+    def p_ceil(v):
+        v = np.asarray(v, float)
+        c = np.minimum(np.interp(v, tb["v_grid"], tb["deploy_cap_grid"]), ctx["ers"])
+        if tb.get("torque_cap_dep_grid") is not None:
+            c = np.minimum(c, np.interp(v, tb["v_grid"], tb["torque_cap_dep_grid"]))
+        return c
+
+    return dict(ctx=ctx, s=s_c, kappa=kappa_c, theta=theta_c, m=ctx["m"],
+                mu=ctx["grip"].mu, q_l=ctx["grip"].q_l, p_ice_max=p_ice_max,
+                p_ceil=p_ceil, eta_dt=sig["eta_dt"].default,
+                eff_corr=sig["eff_corr"].default, t3p=float(ctx["res"].lap_time_s))
+
+
+def lap_args(d, geo):
+    s = np.asarray(d["s"], float)
+    if len(s) != len(geo["s"]) or not np.allclose(s, geo["s"], atol=1e-6):
+        raise ValueError("lap mesh and geometry mesh differ")
+    v = np.asarray(d["v"], float)
+    return dict(s=s, v=v, f_x=np.asarray(d["f_x"], float),
+                p_k_kw=np.asarray(d["p_k"], float), kappa=geo["kappa"],
+                theta=geo["theta"], m=geo["m"], mu=geo["mu"], q_l=geo["q_l"],
+                p_ice_max_w=geo["p_ice_max"](v), p_ceil_kw=geo["p_ceil"](v),
+                eta_dt=geo["eta_dt"], eff_corr=geo["eff_corr"])
+
+
+def analyse_lap(d, geo):
+    """Pure judgement of one lap: codes, shares, S1, C0, C1."""
+    a = lap_args(d, geo)
+    kw = {k: v for k, v in a.items() if k != "s"}
+    codes = fo.classify(**kw)
+    sh = fo.shares(codes, a["s"], a["v"])
+    s1, _ = fo.sensitivity(a)
+    u = fo.friction_use(a["v"], a["f_x"], a["kappa"], a["theta"], a["m"], a["mu"],
+                        a["q_l"])
+    return dict(codes=codes, sh=sh, s1=s1, c0=bool(np.max(u) <= 1.0 + U_FEAS),
+                c1=fo.partition_ok(sh), lap=float(d["lap"]))
+
+
+# ---------------------------------------------------------------- analyse ----
+def analyse_context(geos):
+    """Everything for one (circuit, world). geos: {stem: geometry}. Pure apart from
+    reading the saved laps."""
+    out = {"ref": {}, "free": {}, "notes": []}
+    for st in index_sets():
+        for cap in CAPS:
+            rk, _, esc = ranked_laps(ref_dir(st), cap)
+            if not rk:
+                out["notes"].append(f"{st} {cap:g} MJ: no successful reference")
+                continue
+            best = analyse_lap(rk[0][1], geos[st])
+            best.update(start=rk[0][0], esc=esc)
+            if len(rk) > 1:
+                sec = analyse_lap(rk[1][1], geos[st])
+                best["ls"] = abs(best["sh"]["time"]["flat"] - sec["sh"]["time"]["flat"])
+            else:
+                best["ls"] = np.nan
+            out["ref"][(st, cap)] = best
+    for st in free_sets():
+        rk, _, esc = free_ranked(st)
+        if warm_set(st):
+            out["notes"].append(f"{st} free: protocol starts failed; warm-started from "
+                                f"the {WARM_CAP:g} MJ reference (decision 31b)")
+        if not rk:
+            out["notes"].append(f"{st} free: no successful free lap"
+                                + (" -- decision 31b outcome (a)" if warm_set(st) else ""))
+            continue
+        miss = pending_free(st)
+        if miss:
+            out["notes"].append(f"{st} free: INCOMPLETE, starts still pending {miss} "
+                                f"(run again before judging)")
+        d = rk[0][1]
+        fr = analyse_lap(d, geos[st])
+        v1, bad = fo.ramp_ok(fr["codes"], N_RAMP)
+        fr.update(start=rk[0][0], esc=esc, v1=v1, v1_bad=bad,
+                  c3=fo.relaxed_ok(d["E"], float(d["shadow"]), E_MARGIN_MJ, SHADOW_EPS),
+                  floor=fr["sh"]["time"]["part"],
+                  v2=abs(fr["lap"] - geos[st]["t3p"]) / geos[st]["t3p"],
+                  e_min=float(np.min(d["E"])), shadow=float(d["shadow"]))
+        out["free"][st] = fr
+    s1s = [r["s1"] for r in list(out["ref"].values()) + list(out["free"].values())]
+    out["res_f"] = max(fo.RES_F, max(s1s)) if s1s else fo.RES_F
+    out["dtem"] = {(st, cap): fo.dt_em(out["ref"][(st, cap)]["lap"], out["free"][st]["lap"])
+                   for st in out["free"] for cap in CAPS if (st, cap) in out["ref"]}
+    return out
+
+
+def judge(res):
+    """C2, C3, V1, V2, LS, B1-B4 verdict lines (strings)."""
+    L, rf, rt = [], res["res_f"], fo.RES_T_S
+    ref, free, dtem = res["ref"], res["free"], res["dtem"]
+    L.append(f"C0: {ok(all(r['c0'] for r in list(ref.values()) + list(free.values())))}")
+    L.append(f"C1: {ok(all(r['c1'] for r in list(ref.values()) + list(free.values())))}")
+    c2 = [(st, free[st]["lap"] <= ref[(st, 8.5)]["lap"] + rt
+           and ref[(st, 8.5)]["lap"] <= ref[(st, 4.0)]["lap"] + rt)
+          for st in free if (st, 8.5) in ref and (st, 4.0) in ref]
+    L.append(f"C2: {ok(all(f for _, f in c2)) if c2 else 'n/a'}  {c2 if not all(f for _, f in c2) else ''}")
+    L.append(f"C3: {ok(all(f['c3'] for f in free.values())) if free else 'n/a'}")
+    L.append(f"V1: {ok(all(f['v1'] for f in free.values())) if free else 'n/a'}  "
+             f"(ramp floor, PART time share on free laps: "
+             f"{ {st: round(f['floor'], 4) for st, f in free.items()} })")
+    L.append(f"V2: {ok(all(f['v2'] <= QSS_BUDGET for f in free.values())) if free else 'n/a'}"
+             f"  { {st: f'{100 * f['v2']:.2f} %' for st, f in free.items()} }")
+    ls = [r["ls"] for r in ref.values() if np.isfinite(r["ls"])]
+    L.append(f"S1: worst {100 * max(r['s1'] for r in list(ref.values()) + list(free.values())):.2f} pp"
+             f" -> RES_F_eff {100 * rf:.2f} pp")
+    L.append(f"LS: {ok(all(x < rf for x in ls)) if ls else 'n/a'}  "
+             f"(worst {100 * max(ls):.2f} pp)" if ls else "LS: n/a")
+    L.append(f"B1: {pred(all(r['sh']['time']['lift'] <= rf for r in ref.values()))}  "
+             f"(worst lift {100 * max(r['sh']['time']['lift'] for r in ref.values()):.2f} %)")
+    for cap in CAPS:
+        if ("r26", cap) in dtem and ("r27", cap) in dtem:
+            a, b = dtem[("r26", cap)], dtem[("r27", cap)]
+            L.append(f"B2[{cap:g}]: {pred(b < a - rt)}  (dT_EM r26 {a:.3f} -> r27 {b:.3f} s)")
+        else:
+            L.append(f"B2[{cap:g}]: not judged (free lap or reference missing)")
+        if ("r26", cap) in ref and ("r27", cap) in ref:
+            a, b = (ref[(s, cap)]["sh"]["time"]["flat"] for s in ("r26", "r27"))
+            L.append(f"B3[{cap:g}]: {pred(b > a + rf)}  (f_flat r26 {a:.3f} -> r27 {b:.3f})")
+        if ("r27", cap) in dtem and ("r27_a5", cap) in dtem:
+            a, b = dtem[("r27", cap)], dtem[("r27_a5", cap)]
+            L.append(f"B4[{cap:g}]: {pred(b <= a + rt)}  (dT_EM r27 {a:.3f}, a5 {b:.3f} s)")
+        else:
+            L.append(f"B4[{cap:g}]: not judged (free lap or reference missing)")
+    return L
+
+
+def table(res):
+    L = ["  set            cap   ref     lap [s]  Omega_P [m]  flat   part   super  lift"
+         "   S1[pp]  LS[pp]  dT_EM [s]"]
+    for (st, cap), r in res["ref"].items():
+        t = r["sh"]["time"]
+        dt = res["dtem"].get((st, cap), np.nan)
+        L.append(f"  {st:<14} {cap:>4g}  {r['start']:<6} {r['lap']:8.3f}  "
+                 f"{r['sh']['omega_m']:10.0f}  {t['flat']:.3f}  {t['part']:.3f}  "
+                 f"{t['super']:.3f}  {t['lift']:.3f}  {100 * r['s1']:6.2f}  "
+                 f"{100 * r['ls']:6.2f}  {dt:9.3f}")
+    L.append("  free laps (energy limits relaxed to 40 MJ):")
+    for st, f in res["free"].items():
+        L.append(f"  {st:<14} free  {f['start']:<6} {f['lap']:8.3f}  min E {f['e_min']:.1f} MJ"
+                 f"  shadow {f['shadow']:.4f}  flat {f['sh']['time']['flat']:.3f}  "
+                 f"floor {f['floor']:.4f}  three-pass dev {100 * f['v2']:.2f} %  "
+                 f"esc {'Y' if f['esc'] else 'n'}")
+    if suzuka_ctx() and all((s, c) in res["ref"] for s in ("r26", "r27") + SUZUKA_RUNGS
+                            for c in CAPS):
+        L.append("  attribution of f_flat^t (Suzuka rungs; I = interaction):")
+        for cap in CAPS:
+            x = {s: res["ref"][(s, cap)]["sh"]["time"]["flat"]
+                 for s in ("r26", "r27") + SUZUKA_RUNGS}
+            at = fo.attribution(x["r26"], x["r27"], {k: x[k] for k in SUZUKA_RUNGS})
+            rungs = ", ".join(f"{k.split('_')[-1]} {v:+.3f}" for k, v in at["rungs"].items())
+            L.append(f"    {cap:g} MJ: Delta {at['delta']:+.3f} = {rungs}, "
+                     f"I {at['interaction']:+.3f}")
+    return L
+
+
+# ---------------------------------------------------------------- figures ----
+def figures(res):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    rf, title = res["res_f"], ("Suzuka Q" if suzuka_ctx() else f"{CIRCUIT} Q, world {WORLD}")
+    colors = {"flat": "#2a7f62", "part": "#e0a030", "super": "#7b5ea7", "lift": "#c0392b"}
+    keys = list(res["ref"])
+    lab = [f"{s}\n{c:g}" for s, c in keys]
+    # validation
+    fig, ax = plt.subplots(1, 2, figsize=(14, 4.8))
+    fst = list(res["free"])
+    bottom = np.zeros(len(fst))
+    for c in CLASSES_P:
+        val = np.array([res["free"][s]["sh"]["time"][c] for s in fst])
+        ax[0].bar(fst, val, bottom=bottom, color=colors[c], label=c)
+        bottom += val
+    lo = min([0.9] + [res["free"][s]["sh"]["time"]["flat"] - 0.02 for s in fst])
+    ax[0].set_ylim(lo, 1.0 + 1e-3)
+    ax[0].set_ylabel("time share of power-limited distance")
+    ax[0].set_title("A1  energy-free laps: FLAT except the regulariser ramp (V1)")
+    ax[0].legend(fontsize=8)
+    x = np.arange(len(keys))
+    ax[1].bar(x - 0.2, [100 * res["ref"][k]["s1"] for k in keys], 0.4, label="S1 (tol x0.5 / x2)")
+    ax[1].bar(x + 0.2, [100 * np.nan_to_num(res["ref"][k]["ls"]) for k in keys], 0.4,
+              label="best vs second start")
+    ax[1].axhline(100 * rf, ls="--", c="k", lw=1, label=f"RES_F_eff {100 * rf:.1f} pp")
+    ax[1].set_xticks(x, lab, fontsize=7, rotation=60, ha="right")
+    ax[1].set_ylabel("|change of a time share| [pp]")
+    ax[1].set_title("A2  index resolution per reference lap")
+    ax[1].legend(fontsize=8)
+    fig.suptitle(f"Flat-out index validation -- {title}, T2, ds 6")
+    fig.tight_layout()
+    fig.savefig(HERE / f"flatout_{tag()}_validation.png", dpi=130)
+    plt.close(fig)
+    # engineering
+    fig, ax = plt.subplots(1, 2, figsize=(14, 4.8))
+    bottom = np.zeros(len(keys))
+    for c in CLASSES_P:
+        val = np.array([res["ref"][k]["sh"]["time"][c] for k in keys])
+        ax[0].bar(x, val, bottom=bottom, color=colors[c], label=c)
+        bottom += val
+    ax[0].set_xticks(x, lab, fontsize=7, rotation=60, ha="right")
+    ax[0].set_ylabel("time share of power-limited distance")
+    ax[0].set_title("B1  how flat out the legal optimum is, per set and recharge cap")
+    ax[0].legend(fontsize=8, ncol=4)
+    dk = [k for k in keys if k in res["dtem"]]
+    xd = np.arange(len(dk))
+    ax[1].bar(xd, [res["dtem"][k] for k in dk], yerr=fo.RES_T_S, capsize=3,
+              color=["#1f77b4" if k[1] == 8.5 else "#ff7f0e" for k in dk])
+    ax[1].set_xticks(xd, [f"{s}\n{c:g}" for s, c in dk], fontsize=7)
+    ax[1].set_ylabel("dT_EM = T_ref - T_free [s]")
+    ax[1].set_title("B2  lap time energy management costs (error bar = RES_T)")
+    fig.suptitle(f"Flat-out index engineering -- {title}, T2 legal bound")
+    fig.tight_layout()
+    fig.savefig(HERE / f"flatout_{tag()}_engineering.png", dpi=130)
+    plt.close(fig)
+    return [f"flatout_{tag()}_validation.png", f"flatout_{tag()}_engineering.png"]
+
+
+# ------------------------------------------------------------------ diag -----
+def lift_nodes(d, geo):
+    """Every LIFT node of one lap: (k, s, v_kmh, u_node, u_mid_before, u_mid_after,
+    F_x / F_avail, nodes to the nearest BRAKE / GRIP node). Pure."""
+    a = lap_args(d, geo)
+    kw = {k: v for k, v in a.items() if k != "s"}
+    c = fo.classify(**kw)
+    n = len(a["s"]) - 1
+    c = c[:n]
+    u = fo.friction_use(a["v"], a["f_x"], a["kappa"], a["theta"], a["m"], a["mu"], a["q_l"])
+    fav = fo.drive_force_avail(a["v"], a["p_ice_max_w"], a["p_k_kw"], a["eta_dt"],
+                               a["eff_corr"])
+    vm = 0.5 * (a["v"][:-1] + a["v"][1:])
+    um = fo.friction_use(vm, np.asarray(d["f_xm"], float),
+                         0.5 * (a["kappa"][:-1] + a["kappa"][1:]),
+                         0.5 * (a["theta"][:-1] + a["theta"][1:]), a["m"], a["mu"], a["q_l"])
+    edge = np.flatnonzero(np.isin(c, (fo.BRAKE, fo.GRIP)))
+    rows = []
+    for k in np.flatnonzero(c == fo.LIFT):
+        dist = int(np.min(np.minimum(np.abs(edge - k), n - np.abs(edge - k)))) if edge.size else n
+        rows.append((int(k), float(a["s"][k]), 3.6 * float(a["v"][k]), float(u[k]),
+                     float(um[k - 1]), float(um[k % n]), float(a["f_x"][k] / fav[k]), dist))
+    return rows
+
+
+def band_share(d):
+    """Share of lap DISTANCE (uniform mesh) at TAPER_BAND_KMH[0] <= v < [1] (H31b)."""
+    v = 3.6 * np.asarray(d["v"], float)[:-1]
+    return float(np.mean((v >= TAPER_BAND_KMH[0]) & (v < TAPER_BAND_KMH[1])))
+
+
+def d1_holds(rows, tol=fo.Tol()):
+    return all(r[7] <= N_RAMP or max(r[4], r[5]) >= 1.0 - tol.g for r in rows)
+
+
+def diag():
+    print(f"=== V1 diagnostic (D1), {tag()} ===")
+    allrows, band = {}, {}
+    for st in free_sets():
+        geo = geometry(st)
+        laps = [("free", free_ranked(st)[0])]
+        laps += [(f"{cap:g} MJ", ranked_laps(ref_dir(st), cap)[0]) for cap in CAPS]
+        for name, rk in laps:
+            if not rk:
+                continue
+            rows = lift_nodes(rk[0][1], geo)
+            if name == "free":
+                allrows[st] = rows
+                band[st] = band_share(rk[0][1])
+                print(f"    free-lap distance at {TAPER_BAND_KMH[0]:g}-{TAPER_BAND_KMH[1]:g} "
+                      f"km/h: {100 * band[st]:.2f} %")
+            near = sum(r[7] <= N_RAMP for r in rows)
+            mid = sum(max(r[4], r[5]) >= 1.0 - fo.Tol().g for r in rows)
+            print(f"--- {st} {name} ({rk[0][0]}): {len(rows)} LIFT nodes; within {N_RAMP} "
+                  f"nodes of BRAKE/GRIP {near}; next to a grip-limited midpoint {mid}; "
+                  f"D1-type {sum(r[7] <= N_RAMP or max(r[4], r[5]) >= 0.995 for r in rows)}")
+            print("      k       s [m]   v [km/h]  u_node  u_mid-  u_mid+  Fx/Favail  "
+                  "to edge")
+            for r in rows[:40]:
+                print(f"   {r[0]:5d}  {r[1]:8.1f}  {r[2]:8.1f}  {r[3]:.4f}  {r[4]:.4f}  "
+                      f"{r[5]:.4f}  {r[6]:9.4f}  {r[7]:5d}")
+            if len(rows) > 40:
+                print(f"   ... {len(rows) - 40} more")
+    ok_ = all(d1_holds(r) for r in allrows.values())
+    print(f"D1: {pred(ok_)}")
+    if suzuka_ctx():
+        print(f"H31b[suzuka]: {pred(all(b <= H31B_SUZUKA_MAX for b in band.values()))}"
+              f"  (max {100 * max(band.values()):.2f} %)" if band else "H31b[suzuka]: n/a")
+    elif "r26" in band and warm_set("r26"):
+        print(f"H31b[{tag()}]: {pred(band['r26'] >= H31B_MIN)}  "
+              f"({100 * band['r26']:.2f} %)")
+    elif warm_set("r26"):
+        print(f"H31b[{tag()}]: not judged (no R26 free lap: decision 31b outcome (a))")
+
+
+# ------------------------------------------------------------------ modes ----
+def plan():
+    tot = 0
+    for st in free_sets():
+        p = pending_free(st)
+        tot += len(p)
+        print(f"  {st:<8} free laps pending: {p if p else 'none'}  ({free_dir(st)})")
+    print(f"=== {tag()}: {tot} free solves pending (K = 3 first; escalation re-plans) ===")
+
+
+def run():
+    import mesh_convergence as mc
+    print(f"=== flat-out index, free laps, {tag()}: W_RELAX = R_RELAX = {W_RELAX:g} MJ ===",
+          flush=True)
+    for st in free_sets():
+        todo = pending_free(st)
+        if not todo:
+            print(f"--- {st}: complete", flush=True)
+            continue
+        geo = geometry(st)
+        ctx = dict(geo["ctx"], soc=W_RELAX)
+        print(f"--- {st} [{ctx['version']}]: ers {ctx['ers']:g} kW", flush=True)
+        if warm_set(st):
+            src, meta = warm_source(st)
+            print(f"    warm-started from the {WARM_CAP:g} MJ reference "
+                  f"({meta['warm_from_start']}, {meta['warm_from_lap']:.3f} s), "
+                  f"decision 31b", flush=True)
+            for k in todo:
+                mc.solve_one(ctx, DS, R_RELAX, k, warm_src=src, warm_meta=meta)
+            continue                      # one attempt, no escalation (stop rule)
+        while todo:
+            for k in todo:
+                mc.solve_one(ctx, DS, R_RELAX, k)
+            todo = pending_free(st)
+
+
+def report_one():
+    stems = sorted(set(index_sets()) | set(free_sets()), key=list(index_sets()).index)
+    geos = {st: geometry(st) for st in stems}
+    res = analyse_context(geos)
+    print(f"\n=== flat-out index (D-B), {tag()}: T2 qualifying, ds {DS:g}, "
+          f"RES_T {1e3 * fo.RES_T_S:.1f} ms ===")
+    for n in res["notes"]:
+        print("  note:", n)
+    print("\n".join(table(res)))
+    print("\n".join(judge(res)))
+    print("figures:", ", ".join(figures(res)), "in scripts/")
+    return res
+
+
+def main():
+    global CIRCUIT, WORLD
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("mode", choices=("plan", "run", "report", "diag"))
+    ap.add_argument("--circuit", default=None)
+    ap.add_argument("--world", default=None)
+    a = ap.parse_args()
+    if a.circuit in (None, "suzuka"):
+        if a.world is not None:
+            raise SystemExit("Suzuka has no bracket worlds")
+        worlds = [None]
+    else:
+        from stresstest.world.circuits import WORLDS, bracket_world, get_circuit
+        CIRCUIT = get_circuit(a.circuit).key
+        if a.world is None and a.mode == "run":
+            raise SystemExit("run one world per terminal: --world fast | slow")
+        worlds = [a.world] if a.world else list(WORLDS)
+        for w in worlds:
+            bracket_world(get_circuit(CIRCUIT), w)
+    for w in worlds:
+        WORLD = w
+        {"plan": plan, "run": run, "report": report_one, "diag": diag}[a.mode]()
+
+
+if __name__ == "__main__":
+    main()

@@ -48,7 +48,7 @@ D-C definition for this verdict (locked with option c): at each mesh,
 D-C = best-of-all-starts T(4 MJ) - best-of-all-starts T(8.5 MJ) (load_best, the D-A
 reference convention). Tolerance unchanged from the K = 8 record:
 2 * hypot(sigma_8.5, sigma_4) (noise_floor.lap_sigma at ds 6) = 74 ms.
-A-priori (registered before the cont run, Rule 13):
+A-priori (registered before the cont run):
   Q1 (correctness) both cont solves converge, comparable (eps nominal, model form)
   Q2 structure held, mesh shift small: |T_cont(4) - T_best(6)| <= 40 ms per cap (the 5e
      lap step 36 ms bounds the discretisation shift)
@@ -453,10 +453,15 @@ def load_best(res_dir, ds, cap):
     return best
 
 
-def solve_one(ctx, ds, rcap, start, strict=False, tight=False, fixeps=False):
+def solve_one(ctx, ds, rcap, start, strict=False, tight=False, fixeps=False,
+              warm_src=None, warm_meta=None):
     """One lap. strict=True: re-solve the SAVED lap (ds, rcap, start) on its own mesh,
     warm-started from itself, one stage at the nominal eps, acceptable heuristic off
-    (STRICT_OPTS); saved under OUT/strict/ (module docstring)."""
+    (STRICT_OPTS); saved under OUT/strict/ (module docstring).
+    warm_src: a saved lap dict on THIS mesh to warm-start from fully (the 'cont' path:
+    one stage at the nominal eps). Start 'wref' = the lap as given, 'wpert' / 'wpertK'
+    = it with the registered +-2 % v perturbation (seed as 'pert' / 'pertK').
+    flatout_index decision 31b; None (default) changes nothing."""
     from stresstest.physics import collocation as co
     from collocate_gate1 import collo_world
 
@@ -506,6 +511,21 @@ def solve_one(ctx, ds, rcap, start, strict=False, tight=False, fixeps=False):
                      warm=cont_warm(dc_, s_c), ipopt_options=tight_opts)
         cont_meta = dict(cont_from_ds=CONT_FROM[ds], cont_from_start=st_,
                          cont_from_lap=float(dc_["lap"]))
+    elif warm_src is not None:
+        if not np.allclose(np.asarray(warm_src["s"]), s_c, rtol=0.0, atol=1e-9):
+            raise ValueError("warm_src: the source lap is not on this mesh")
+        if start != "wref" and not start.startswith("wpert"):
+            raise ValueError(f"warm_src starts are 'wref' / 'wpert[K]', not {start!r}")
+        w = cont_warm(warm_src, s_c)
+        seed = None if start == "wref" else start_seed(start[1:])
+        if seed is not None:
+            n = smooth_periodic_noise(len(s_c) - 1, h, PERTURB_LEN_M, seed)
+            w.v = w.v * (1.0 + PERTURB_AMP * np.append(n, n[0]))
+            w.t = np.concatenate(([0.0], np.cumsum(0.5 * h * (1.0 / w.v[:-1]
+                                                               + 1.0 / w.v[1:]))))
+        extra = dict(polish=False, eps_coef=EPS_COEF / POLISH_RATIO, warm=w,
+                     ipopt_options=tight_opts)
+        cont_meta = dict(warm_meta or {})
     else:
         seed = start_seed(start)
         if seed is not None:
