@@ -262,12 +262,15 @@ FIX_LABEL = {EPS_FIX: "F", EPS_FIX2: "E"}   # check prefixes as registered per e
 def results_dir(version, circuit=None, world=None):
     """Folder of one rule version's laps for the kernel's CURRENT force model
     (collocation.MODEL_FORM). Shared by the H1 and hazard-window drivers.
-    circuit: world/circuits.py key; None = Suzuka, whose folders are the v18 ones
-    (OUT_ROOT/<VERSION>-<FORM>); any other circuit -> OUT_ROOT/<key>/<VERSION>-<FORM>,
-    a bracket world (decision 29g) -> OUT_ROOT/<key>/<world>/<VERSION>-<FORM>."""
+    circuit: world/circuits.py key (None = Suzuka) -> OUT_ROOT/<key>/<VERSION>-<FORM>;
+    a bracket world (decision 29g) -> OUT_ROOT/<key>/<world>/<VERSION>-<FORM>. Since
+    v20 both circuits are bracketed, so world is required (bracket_world raises
+    without it); v19 Suzuka used OUT_ROOT/<VERSION>-<FORM> (archived as *_v19)."""
     from stresstest.physics.collocation import MODEL_FORM
-    from stresstest.world.circuits import get_circuit, results_root
-    return results_root(OUT_ROOT, get_circuit(circuit), world) / f"{version}-{MODEL_FORM}"
+    from stresstest.world.circuits import bracket_world, get_circuit, results_root
+    circ = get_circuit(circuit)
+    bracket_world(circ, world)            # a bracketed circuit without a world raises
+    return results_root(OUT_ROOT, circ, world) / f"{version}-{MODEL_FORM}"
 
 
 def _feps(fixeps):
@@ -328,8 +331,8 @@ def setup(rule_version=None, circuit=None, world=None):
     caller). Only the rulebook moves with it: world, grip fit, gears and q_d are
     rule-free; the three-pass warm start, the cap tables and the energy rules are
     rebuilt under the given version (deploy curve via rulebook.session).
-    circuit: world/circuits.py key; None = Suzuka (every existing caller; the build
-    is then identical to v18). The circuit sets the OpenF1 session and the fitted
+    circuit: world/circuits.py key; None = Suzuka. Since v20 every circuit is
+    bracketed, so a world is required (an old caller passing none is refused). The circuit sets the OpenF1 session and the fitted
     q_d^S; a circuit without a fitted q_d^S is refused here, before any download, and
     so is a non-Suzuka circuit whose output folder OUT is not inside its own subtree
     (callers set OUT = results_dir(version, circuit) first). The grip fit and the

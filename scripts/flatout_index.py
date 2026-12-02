@@ -191,6 +191,8 @@ Modes (repo root):
   report  judge C0-C3, V1, V2, S1, LS, B1-B4, print the tables, draw the figures.
           Rebuilds each set's world and cap tables (mc.setup), ~1 min per set.
   .venv\\Scripts\\python scripts\\flatout_index.py plan
+  (v19 commands below; since v20 Suzuka needs --world fast | slow as well, and its
+  files are tagged suzuka_<world>)
   .venv\\Scripts\\python -u scripts\\flatout_index.py run > data\\flatout_suzuka_run.txt 2>&1
   .venv\\Scripts\\python -u scripts\\flatout_index.py run --circuit monza --world fast > data\\flatout_monza_fast_run.txt 2>&1
   .venv\\Scripts\\python -u scripts\\flatout_index.py run --circuit monza --world slow > data\\flatout_monza_slow_run.txt 2>&1
@@ -229,8 +231,8 @@ WARM_STARTS = ("wref", "wpert", "wpert1")
 WARM_CAP = 8.5                    # MJ: the reference the warm start is taken from
 TAPER_BAND_KMH = (340.0, 345.0)   # REG C5.2.8 i (R26): the 6900 - 20 v segment
 H31B_MIN, H31B_SUZUKA_MAX = 0.05, 0.01
-CIRCUIT = None                    # None = Suzuka (legacy paths)
-WORLD = None
+CIRCUIT = "suzuka"                # v20: every circuit runs in bracket worlds
+WORLD = None                      # set by main(): fast | slow
 
 
 def ok(flag):
@@ -242,11 +244,13 @@ def pred(flag):
 
 
 def suzuka_ctx():
-    return CIRCUIT is None
+    """Suzuka: the full index set list, the rung attribution, H31b[suzuka]."""
+    return CIRCUIT == "suzuka"
 
 
 def tag():
-    return "suzuka" if suzuka_ctx() else f"{CIRCUIT}_{WORLD}"
+    """<circuit>_<world> (the v19 Suzuka run had no world: tag 'suzuka')."""
+    return f"{CIRCUIT}_{WORLD}"
 
 
 def index_sets():
@@ -516,7 +520,7 @@ def figures(res):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    rf, title = res["res_f"], ("Suzuka Q" if suzuka_ctx() else f"{CIRCUIT} Q, world {WORLD}")
+    rf, title = res["res_f"], f"{CIRCUIT} Q, world {WORLD}"
     colors = {"flat": "#2a7f62", "part": "#e0a030", "super": "#7b5ea7", "lift": "#c0392b"}
     keys = list(res["ref"])
     lab = [f"{s}\n{c:g}" for s, c in keys]
@@ -703,18 +707,13 @@ def main():
     ap.add_argument("--circuit", default=None)
     ap.add_argument("--world", default=None)
     a = ap.parse_args()
-    if a.circuit in (None, "suzuka"):
-        if a.world is not None:
-            raise SystemExit("Suzuka has no bracket worlds")
-        worlds = [None]
-    else:
-        from stresstest.world.circuits import WORLDS, bracket_world, get_circuit
-        CIRCUIT = get_circuit(a.circuit).key
-        if a.world is None and a.mode == "run":
-            raise SystemExit("run one world per terminal: --world fast | slow")
-        worlds = [a.world] if a.world else list(WORLDS)
-        for w in worlds:
-            bracket_world(get_circuit(CIRCUIT), w)
+    from stresstest.world.circuits import WORLDS, bracket_world, get_circuit
+    CIRCUIT = get_circuit(a.circuit or "suzuka").key      # v20: Suzuka bracketed too
+    if a.world is None and a.mode == "run":
+        raise SystemExit("run one world per terminal: --world fast | slow")
+    worlds = [a.world] if a.world else list(WORLDS)
+    for w in worlds:
+        bracket_world(get_circuit(CIRCUIT), w)
     for w in worlds:
         WORLD = w
         {"plan": plan, "run": run, "report": report_one, "diag": diag}[a.mode]()

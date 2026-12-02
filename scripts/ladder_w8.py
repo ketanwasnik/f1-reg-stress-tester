@@ -55,13 +55,18 @@ Protocol
 
 SECOND CIRCUIT. The same protocol runs on another circuit,
 window and bracket world: --circuit monza --window 6 --world fast|slow. Run context
-CIRCUIT / WORLD / WINDOW (module globals; None / None / 8 = the committed Suzuka W8
-ladder: every folder, figure name and prediction unchanged -- sandbox-checked against
-the committed paths).
+CIRCUIT / WORLD / WINDOW (module globals). Since v20 (decision 33 (b)) Suzuka is a
+bracketed circuit too: CIRCUIT "suzuka", WINDOW 8, WORLD fast | slow (q_d 0.4798 /
+0.9347, live grip), with the Suzuka set list, rungs and attribution kept. Folders:
+references data/mesh_conv/suzuka/<world>/, envelopes
+data/envelope/ladder_suzuka_W08/<world>/; figures ladder_suzuka_w08_<world>_*. The
+v19 Suzuka runs used CIRCUIT None (no world) and data/envelope/ladder_w8/ (archived
+as ladder_w8_v19).
   sets      r26, r27 (decision 29a (i)); caps 8.5 / 4 MJ (29b (a): at Monza "8.5" is
             UNCAPPED, cap_check_circuit.py shadow 0 in both worlds)
-  worlds    fast (q_d 0.3518, mu 1.657 x1.1) / slow (q_d 0.4163, mu x0.9), q_l^C 3.895
-            (world/circuits.py bracket_world); mesh_convergence.setup(set, circuit, world)
+  worlds    v19: fast (q_d 0.3518, mu 1.657 x1.1) / slow (q_d 0.4163, mu x0.9), q_l^C
+            3.895. v20: fast 0.3516 / slow 0.6311, q_l^C 3.905 (world/circuits.py
+            bracket_world); mesh_convergence.setup(set, circuit, world)
   window    W6 = the main straight, Parabolica -> Rettifilo (5090 -> 882 m, wraps):
             credible (windows_circuit.py). Named by its index in the NOMINAL (mu x1.0)
             build and required to be the same apex pair in the world's build -- at mu
@@ -332,10 +337,9 @@ RES_PHI_KMH = 0.6
 P4_FRAC = 0.25
 MS_TO_KMH = 3.6
 STATUS_OK = ("Solve_Succeeded", "Solved_To_Acceptable_Level")
-ENV_ROOT = HERE.parent / "data" / "envelope" / "ladder_w8"
-# Run context (decision 29g): None / None / 8 = Suzuka W8, every committed run, folder
-# and figure name unchanged. main() sets it from --circuit / --world / --window.
-CIRCUIT = None
+# Run context (decision 29g; v20: Suzuka bracketed too). main() sets it from
+# --circuit / --world / --window; WORLD is required for plan / run.
+CIRCUIT = "suzuka"
 WORLD = None
 SHADOW_EPS = 1e-3          # s/MJ; MZ4 "uncapped" test (cap_check_circuit.py)
 # Monza predictions (decision 29g, registered before the run; Rule 13)
@@ -343,19 +347,18 @@ MZ_SETS = ("r26", "r27")   # decision 29a (i)
 
 
 def suzuka_ctx():
-    return CIRCUIT is None
+    """Suzuka W8: the full set list, the rungs, the attribution, P1-P6 / Q1-Q3."""
+    return CIRCUIT == "suzuka"
 
 
 def ctx_label():
-    if suzuka_ctx():
-        return "W8, Suzuka Q"
     from stresstest.world.circuits import get_circuit
     return f"W{WINDOW}, {get_circuit(CIRCUIT).name} Q, world {WORLD}"
 
 
 def file_tag():
-    """Figure-name tag: 'w8' for Suzuka (committed names), else <key>_w<NN>_<world>."""
-    return "w8" if suzuka_ctx() else f"{CIRCUIT}_w{WINDOW:02d}_{WORLD}"
+    """Figure-name tag: <key>_w<NN>_<world> (v19 Suzuka figures were 'w8')."""
+    return f"{CIRCUIT}_w{WINDOW:02d}_{WORLD}"
 PUB_ROOT = HERE.parent / "data" / "envelope"
 
 
@@ -590,8 +593,6 @@ def ref_dir(stem):
 
 def env_dir(stem):
     from stresstest.physics.collocation import MODEL_FORM
-    if suzuka_ctx():
-        return ENV_ROOT / f"{version_of(stem)}-{MODEL_FORM}"
     root = HERE.parent / "data" / "envelope" / f"ladder_{CIRCUIT}_W{WINDOW:02d}"
     return root / str(WORLD) / f"{version_of(stem)}-{MODEL_FORM}"
 
@@ -664,7 +665,9 @@ def load_published(nodes8):
     """R26 ds-6 W8 headline files (envelope_run, common dT): phi and reference start.
     Suzuka only (no published headline elsewhere): {} in any other run context."""
     from stresstest.physics.collocation import MODEL_FORM
-    if not suzuka_ctx():
+    if not suzuka_ctx() or WORLD is not None:
+        # v20: Suzuka runs in bracket worlds; the envelope_run headline has no world
+        # (D-A is re-run only by decision), so nothing is paired with it
         return {}
     folder = PUB_ROOT / f"{version_of(BASE)}-{MODEL_FORM}"
     pub = {}
@@ -1078,7 +1081,7 @@ def monza_preds(summ):
 
 
 def report_bracketed(sets):
-    """Both worlds of a bracketed circuit, then MZ1-MZ4."""
+    """Both worlds of a bracketed circuit, then MZ1-MZ4 (Monza only)."""
     global WORLD
     from stresstest.world.circuits import WORLDS
     summ = {}
@@ -1096,6 +1099,9 @@ def report_bracketed(sets):
               f" (dR {f(dR.get(w))});  S_{lo:g} r26 {f(sm['S']['r26'].get(lo))} -> r27 "
               f"{f(sm['S']['r27'].get(lo))} km/h;  {hi:g} MJ ref shadow r26 "
               f"{sm['shadow']['r26']:.4f}, r27 {sm['shadow']['r27']:.4f} s/MJ")
+    if CIRCUIT != "monza":
+        print("(MZ1-MZ4 are Monza's registered predictions: not judged here)")
+        return
     for k, v in p.items():
         print(f"{k}: {'n/a (rows incomplete)' if v is None else pred(bool(v))}")
 
@@ -1125,9 +1131,16 @@ def main():
         bracket_world(get_circuit(CIRCUIT), a.world)    # validates the world
         WORLD = a.world
     else:
-        if a.world is not None or a.window not in (None, 8):
-            raise SystemExit("Suzuka runs W8 with no world (the committed ladder)")
+        from stresstest.world.circuits import bracket_world, get_circuit
+        if a.window not in (None, 8):
+            raise SystemExit("Suzuka runs W8")
+        CIRCUIT, WINDOW = "suzuka", 8
         sets = a.sets or list(SETS)
+        if a.mode == "report" and a.world is None:
+            report_bracketed(sets)
+            return
+        bracket_world(get_circuit(CIRCUIT), a.world)    # validates: fast | slow
+        WORLD = a.world
     if a.mode == "plan":
         plan(sets)
     elif a.mode == "run":

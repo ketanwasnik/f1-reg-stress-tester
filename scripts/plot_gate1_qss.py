@@ -56,7 +56,9 @@ MIN_STRAIGHT = 150.0
 
 DS_MESH = 2.0
 ETA_TH = 0.45
-Q_D_PROVISIONAL = _SUZUKA.q_d   # 0.73, Gate-1 step 4: q_d^S closed (inactive deploy, top-speed equil.)
+Q_D_PROVISIONAL = _SUZUKA.q_d   # v20: None (Suzuka carries a q_d bracket, decision 33 (b));
+                                # v19: 0.73, Gate-1 step 4 (A2 deploy, top-speed equil.).
+                                # Gate-1 scripts using it are superseded (re-run by decision).
 RULE_VERSION = "r26"
 HELD_MIN_RUN = 12              # >= this many identical consecutive speed samples
                                # = a dropped/held telemetry channel, not driving

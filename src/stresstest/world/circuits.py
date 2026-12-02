@@ -15,28 +15,42 @@ What lives here (rule-free inputs only; rule values stay in the rulebook):
                            refuses a lookup that matches two DIFFERENT circuits, so a
                            None here can never silently pick the wrong track.
   q_d                      Straight-Mode drag group q_d^S = 0.5 rho C_D A [kg/m],
-                           FITTED per circuit (fit_gate1_drag.py trap equilibrium).
+                           a FITTED point value per circuit, or None when the circuit
+                           carries a bracket (v20: both circuits, decision 33).
                            Per circuit because teams run a circuit-specific drag
                            level (Monza: low-drag package), so a value fitted on one
                            track is not a car constant. None = not fitted yet: any
                            solve refuses to start (require_q_d), the data probe runs.
-  grip_fixed / mu_scale_bracket / q_d_bracket   Monza's world inputs (decisions
-                           29c-29f, 29e): q_d carried as the trap bracket [0.3518,
-                           0.4163] kg/m (fit_drag_circuit.py run 3, recomputed at
-                           the Monza q_l^C by grip_circuit.py); mu 1.657 (Suzuka's
-                           fit, ASSUMED transfer) carried as x0.9 / x1.1; q_l^C 3.895
-                           (one-parameter fit at mu 1.657; a LUMPED parameter, not a
-                           downforce measurement -- grip_circuit.py Q1 missed).
+  grip_fixed / mu_scale_bracket / q_d_bracket   the world inputs.
+                           v20 (decision 32 (b) re-baseline, decision 33 (b)
+                           outcome; fit_drag_window.py and grip_circuit.py run
+                           records). The drag fit on the full-deploy window failed
+                           its registered checks at both circuits, so q_d^S is the
+                           TRAP BRACKET [q(P_K = 0), q(curve-ii legal deploy)] at the
+                           measured on-power top speed, m 772 kg:
+                             Suzuka [0.4798, 0.9347] (q_l^C 3.32; v* 321 km/h);
+                               grip: the live two-parameter corner fit (no mu
+                               bracket), so its two worlds differ in q_d only;
+                             Monza [0.3516, 0.6311] at q_l^C 3.905 (v* 342 km/h);
+                               grip fixed: mu 1.657 (Suzuka's fit, ASSUMED transfer)
+                               carried as x0.9 / x1.1; q_l^C 3.905 (one-parameter fit
+                               at mu 1.657; a LUMPED parameter, not a downforce
+                               measurement -- grip_circuit.py Q1 missed).
+                           Both brackets assume the ICE model's full power at the trap
+                           (eta_th 0.45, ASSUMED): a lower ICE power lowers both ends.
+                           v19 values (A2, NTM 44): Suzuka q_d 0.73 (point value),
+                           Monza [0.3518, 0.4163] at q_l^C 3.895.
   v_grid_hi                top of the cap-table speed grid; Suzuka the committed
                            100 m/s; Monza 120 m/s (decision 29h): the R27 three-pass
                            reaches 406.7 km/h there (flat 300 kW quali cap, no
                            taper), beyond 100 m/s, and every R27 reference failed
                            (Maximum_Iterations_Exceeded) on the 100 m/s grid.
-  legacy_paths             True only for Suzuka: its results keep the pre-circuit
-                           folders (data/mesh_conv/<VERSION>-<FORM>/), so nothing on
-                           disk moves. Every other circuit writes one level down
-                           (data/mesh_conv/<key>/<VERSION>-<FORM>/), so two circuits
-                           never share or overwrite a folder.
+  legacy_paths             False for every circuit since v20 (Suzuka's v19 folders
+                           at data/mesh_conv/<VERSION>-<FORM>/ were archived as *_v19).
+                           Every circuit writes one level down, and each bracket world
+                           one more (data/mesh_conv/<key>/<world>/<VERSION>-<FORM>/), so
+                           two circuits or worlds never share or overwrite a folder.
+                           The field and its branch are kept for the record.
 """
 from __future__ import annotations
 
@@ -77,21 +91,23 @@ CIRCUITS = {
     "suzuka": Circuit(
         key="suzuka", name="Suzuka", year=2026, country="Japan", session="Qualifying",
         openf1_short=None,
-        q_d=0.73,
-        q_d_note="FITTED: Gate-1 step 4 (fit_gate1_drag.py, v10), q_d^S closed on "
-                 "the clean 2026 Suzuka Q straight (inactive deploy, top-speed "
-                 "equilibrium); = plot_gate1_qss.Q_D_PROVISIONAL",
-        legacy_paths=True),
+        q_d=None,
+        q_d_note="no point value: carried as q_d_bracket (decision 33 (b): "
+                 "fit_drag_window.py failed C1-C3 on 6 samples); trap bracket under "
+                 "C5.2.8 ii at 321 km/h, m 772 kg, q_l^C 3.32. v19: 0.73 (A2)",
+        legacy_paths=False,
+        q_d_bracket=(0.4798, 0.9347)),
     "monza": Circuit(
         key="monza", name="Monza", year=2026, country="Italy", session="Qualifying",
         openf1_short=None,
         q_d=None,
-        q_d_note="no point value: carried as q_d_bracket (decision 29f stop rule; "
-                 "fit_drag_circuit.py run 3); Suzuka's 0.73 does not transfer",
+        q_d_note="no point value: carried as q_d_bracket (decision 33 (b): "
+                 "fit_drag_window.py failed C2-C4); trap bracket under C5.2.8 ii at "
+                 "342 km/h, m 772 kg, q_l^C 3.905 (grip_circuit.py v20 run)",
         legacy_paths=False,
-        grip_fixed=(1.657, 3.895),
+        grip_fixed=(1.657, 3.905),
         mu_scale_bracket=(0.9, 1.1),
-        q_d_bracket=(0.3518, 0.4163),
+        q_d_bracket=(0.3516, 0.6311),
         v_grid_hi=120.0),
 }
 
@@ -109,9 +125,10 @@ WORLDS = ("fast", "slow")
 
 def bracket_world(circuit: Circuit, world: str | None = None) -> dict:
     """The car of one bracket world (decision 29g): dict(name, q_d, mu_scale).
-    A circuit without brackets (Suzuka) has one world, 'nominal' (world None), with
-    its fitted q_d. A bracketed circuit (Monza) needs world 'fast' (q_lo, mu x high)
-    or 'slow' (q_hi, mu x low): the two extremes that bound the car's speed."""
+    A circuit without brackets has one world, 'nominal' (world None), with its fitted
+    q_d (none since v20). A bracketed circuit (both, v20) needs world 'fast' (q_lo,
+    mu x high) or 'slow' (q_hi, mu x low): the two extremes that bound the car's
+    speed. Suzuka has no mu bracket, so its worlds differ in q_d only."""
     bracketed = circuit.q_d_bracket is not None or circuit.mu_scale_bracket is not None
     if not bracketed:
         if world not in (None, "nominal"):
