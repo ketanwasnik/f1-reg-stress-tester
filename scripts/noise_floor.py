@@ -35,9 +35,33 @@ Two modes:
            (validation: lap time per start with best-of-K and +-2 sigma) and Figure B
            (engineering: speed spread across the K laps along the lap) into scripts/.
 
-Run:
-  .venv\\Scripts\\python -u scripts\\noise_floor.py run > data\\noise_floor_run.txt 2>&1
+The block above is the v19 design (one Suzuka world, base / pert from step 5e).
+
+v20 (decision 34 (a), registered 2 Dec 2026 BEFORE the run). The car changed (C5.2.8
+ii, NTM 46 kg, both circuits bracketed, decision 33 (b)), so sigma is re-measured on
+it. R26, Suzuka, BOTH bracket worlds (fast q_d 0.4798 / slow 0.9347), ds 6, the same
+K = 8 starts per cap, all 8 solved here (no v20 step-5e laps exist). The starts are
+the ladder's 8-start set (ladder_w8.STARTS_K8, same names, same folder), so the R26
+references of the Suzuka ladder come out of this run.
+dT rule (decision 27, held for every set, circuit and world):
+    dT = 2 x min over caps AND worlds of sigma          (common_dt below)
+Registered checks / predictions (per world unless stated):
+  N1  all 16 solves succeed (8 starts x 2 caps)
+  N2  sigma(8.5 MJ) in [2, 40] ms; sigma(4 MJ) in [1, 20] ms (the v19 bands, kept;
+      v19 measured 34.7 / 12.4 ms)
+  N3  best-of-2 (base, pert) - best-of-K <= 2 sigma, each cap
+  N4  max speed spread across the K laps >= 10 km/h, each cap
+  W1  (check, both worlds) the two worlds' sigma agree within a factor of 2 per cap
+      (0.5 <= sigma_fast / sigma_slow <= 2). FAIL -> recorded; dT still follows the
+      rule (min), and the spread between worlds is disclosed with it
+  D1  (prediction) the v20 dT is within a factor of 2 of v19's 24.9 ms: [12.5, 50] ms
+
+Run (repo root), one world per terminal:
+  .venv\\Scripts\\python -u scripts\\noise_floor.py run --world fast > data\\noise_floor_fast_run.txt 2>&1
+  .venv\\Scripts\\python -u scripts\\noise_floor.py run --world slow > data\\noise_floor_slow_run.txt 2>&1
   .venv\\Scripts\\python scripts\\noise_floor.py report > data\\noise_floor_report.txt 2>&1
+  (report with no --world: both worlds, then W1, the common dT and D1)
+v19 commands (no world): noise_floor.py run / report.
 """
 import argparse
 import sys
@@ -56,6 +80,10 @@ K = len(STARTS)
 SIGMA_BAND_S = {8.5: (0.002, 0.040), 4.0: (0.001, 0.020)}   # N2
 SPREAD_MIN_KMH = 10.0                                         # N4
 MS_TO_KMH = 3.6
+CIRCUIT = "suzuka"            # decision 27: the tolerance is measured at Suzuka (R26)
+W1_RATIO = 2.0                # W1: sigma_fast / sigma_slow within [1/2, 2] per cap
+D1_BAND_S = (0.0125, 0.050)   # D1: v20 dT within a factor 2 of v19's 24.9 ms
+WORLD = None                  # set by main() / use_world()
 
 
 def pred(flag):
@@ -77,25 +105,48 @@ def lap_sigma(cap):
     return float(np.std(np.array(list(laps.values())), ddof=1)), laps
 
 
+def use_world(world):
+    """Point mesh_convergence at one Suzuka world's R26 folder (v20)."""
+    global WORLD
+    from stresstest.rulebook.loader import load_rulebook
+    from plot_gate1_qss import RULE_VERSION
+    WORLD = world
+    mc.VERSION = load_rulebook(RULE_VERSION).name
+    mc.OUT = mc.results_dir(mc.VERSION, CIRCUIT, world)
+
+
+def common_dt(caps):
+    """Decision 27 / 34 (a): dT = 2 x min over caps and Suzuka worlds of sigma [s].
+    Returns (dT, {(world, cap): sigma}). Restores mc.OUT, mc.VERSION and WORLD."""
+    global WORLD
+    from stresstest.world.circuits import WORLDS
+    old = (mc.OUT, mc.VERSION, WORLD)
+    sig = {}
+    try:
+        for w in WORLDS:
+            use_world(w)
+            for rc in caps:
+                sig[(w, rc)] = lap_sigma(rc)[0]
+    finally:
+        mc.OUT, mc.VERSION, WORLD = old
+    return 2.0 * min(sig.values()), sig
+
+
 def run(caps, force):
-    todo = [(rc, st) for rc in caps for st in STARTS[2:]
+    """v20: all K starts per cap in the current world (base and pert included)."""
+    todo = [(rc, st) for rc in caps for st in STARTS
             if not mc.stamped_exists(mc._fname(DS, rc, st)) or force]
-    for rc in caps:                      # base / pert come from 5e, never re-solved here
-        for st in STARTS[:2]:
-            if not mc.stamped_exists(mc._fname(DS, rc, st)):
-                print(f"missing 5e start ds{DS:g} {rc:g} MJ {st}: run mesh_convergence "
-                      f"--ds {DS:g} first")
-                return
     if not todo:
         print("nothing to run (all results present; --force to redo)")
         return
-    ctx = mc.setup()
+    ctx = mc.setup(None, CIRCUIT, WORLD)
     for rc, st in todo:
         mc.solve_one(ctx, DS, rc, st)
 
 
 def report(caps):
-    print(f"=== noise floor ({mc.VERSION}, ds {DS:g} m, K = {K} starts per cap) ===")
+    print(f"=== noise floor ({mc.VERSION}, {CIRCUIT} world {WORLD}, ds {DS:g} m, "
+          f"K = {K} starts per cap) ===")
     laps, prof = {}, {}
     n_new_ok, n_new = 0, 0
     for rc in caps:
@@ -112,7 +163,8 @@ def report(caps):
             n_new_ok += new
             laps[rc][st] = float(d["lap"])
             prof[rc][st] = (d["s"], d["v"])
-    print(f"N1 new solves ok {n_new_ok}/{n_new}: {pred(n_new_ok == n_new)}")
+    n_all = sum(len(laps[rc]) for rc in caps)
+    print(f"N1 solves ok {n_all}/{K * len(caps)}: {pred(n_all == K * len(caps))}")
 
     out = {}
     for rc in caps:
@@ -145,6 +197,40 @@ def report(caps):
               f"(>= {SPREAD_MIN_KMH:.0f}): {pred(spread[i] >= SPREAD_MIN_KMH)}")
         out[rc] = dict(names=names, t=t, sig=sig, s=s0, spread=spread)
     make_figures(out)
+    return out
+
+
+def report_all(caps):
+    """Both Suzuka worlds, then W1, the common dT and D1."""
+    from stresstest.world.circuits import WORLDS
+    res = {}
+    for w in WORLDS:
+        use_world(w)
+        print()
+        res[w] = report(caps)
+    print("\n=== v20 tolerance (decision 34 (a)) ===")
+    ok_all = True
+    for rc in caps:
+        sf, ss = (res[w].get(rc, {}).get("sig") for w in WORLDS)
+        if sf is None or ss is None:
+            print(f"W1 [{rc:g}]: n/a (a world has < 3 laps)")
+            ok_all = False
+            continue
+        r = sf / ss
+        ok = 1.0 / W1_RATIO <= r <= W1_RATIO
+        ok_all &= ok
+        print(f"W1 [{rc:g}] sigma fast {sf*1e3:.1f} / slow {ss*1e3:.1f} ms = {r:.2f} in "
+              f"[{1/W1_RATIO:.1f}, {W1_RATIO:.0f}]: {'PASS' if ok else 'FAIL'}")
+    try:
+        dt, sig = common_dt(caps)
+    except ValueError as e:
+        print(f"common dT: not available ({e})")
+        return
+    w_min, c_min = min(sig, key=sig.get)
+    print(f">>> dT = 2 x min sigma = {dt*1e3:.1f} ms (min at world {w_min}, {c_min:g} MJ)")
+    lo, hi = D1_BAND_S
+    print(f"D1 dT {dt*1e3:.1f} ms in [{lo*1e3:.1f}, {hi*1e3:.0f}] ms: "
+          f"{pred(lo <= dt <= hi)}")
 
 
 def make_figures(out):
@@ -166,12 +252,13 @@ def make_figures(out):
         ax.set_xticks(range(len(dt_ms)))
         ax.set_xticklabels(o["names"], rotation=45, ha="right")
         ax.set_ylabel("lap time - best-of-K [ms]")
-        ax.set_title(f"{mc.VERSION} {rc:g} MJ, ds {DS:g} m: best {o['t'][0]:.3f} s")
+        ax.set_title(f"{mc.VERSION} {CIRCUIT} {WORLD} {rc:g} MJ, ds {DS:g} m: "
+                     f"best {o['t'][0]:.3f} s")
         ax.grid(alpha=0.3)
         ax.legend(loc="upper left", fontsize=8)
     figA.suptitle("Noise floor (validation): lap time per warm start, sorted")
     figA.tight_layout()
-    fa = HERE / "noise_floor_validation.png"
+    fa = HERE / f"noise_floor_{CIRCUIT}_{WORLD}_validation.png"
     figA.savefig(fa, dpi=130)
 
     figB, ax = plt.subplots(figsize=(11, 4.2))
@@ -188,7 +275,7 @@ def make_figures(out):
     ax.grid(alpha=0.3)
     ax.legend(loc="upper right", fontsize=8)
     figB.tight_layout()
-    fb = HERE / "noise_floor_engineering.png"
+    fb = HERE / f"noise_floor_{CIRCUIT}_{WORLD}_engineering.png"
     figB.savefig(fb, dpi=130)
     print(f"figures: {fa.name}, {fb.name} in scripts/")
 
@@ -200,14 +287,20 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("mode", choices=("run", "report"))
     ap.add_argument("--force", action="store_true", help="redo the seeded starts")
+    ap.add_argument("--world", default=None, help="Suzuka bracket world: fast | slow "
+                    "(run: required; report: omit for both worlds + the common dT)")
     a = ap.parse_args()
     rules = energy_rules(load_rulebook(RULE_VERSION))
-    mc.VERSION = rules["version"]
-    mc.OUT = mc.results_dir(mc.VERSION)
     caps = rules["recharge_caps"]
     for rc in caps:
         if rc not in SIGMA_BAND_S:
             ap.error(f"no pre-registered N2 band for cap {rc:g} MJ")
+    if a.world is None:
+        if a.mode == "run":
+            ap.error("run one world per terminal: --world fast | slow")
+        report_all(caps)
+        return
+    use_world(a.world)
     print(f"[{mc.VERSION}] results folder: {mc.OUT}  caps {caps} MJ")
     if a.mode == "run":
         run(caps, a.force)

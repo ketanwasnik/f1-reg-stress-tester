@@ -612,18 +612,12 @@ def caps_of(stem):
 
 
 def common_dt():
-    """2 x min over caps of the R26 ds-6 noise-floor sigma (decision 9 value, held).
-    Always SUZUKA's R26 value (24.9 ms), whatever the run context: decision 27 holds
-    one lap-time budget for every set -- extended to every circuit and world (29g),
-    so a spread is compared at one tolerance."""
-    import mesh_convergence as mc
+    """One lap-time budget for every set, circuit and world (decision 27, extended by
+    29g). v20 (decision 34 (a)): 2 x min over caps AND both Suzuka worlds of the R26
+    ds-6 noise-floor sigma (noise_floor.common_dt). v19: 24.9 ms from the world-less
+    Suzuka noise floor."""
     import noise_floor as nf
-    old = mc.OUT
-    mc.OUT = mc.results_dir(version_of(BASE))
-    try:
-        return 2.0 * min(nf.lap_sigma(c)[0] for c in caps_of(BASE))
-    finally:
-        mc.OUT = old
+    return nf.common_dt(caps_of(BASE))[0]
 
 
 def load_ref_lite(stem, cap, start, nodes8):
