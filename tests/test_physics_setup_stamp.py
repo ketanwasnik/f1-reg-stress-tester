@@ -175,7 +175,9 @@ def _fake_ctx():
     res = SimpleNamespace(s=s_raw, v=np.full_like(s_raw, 60.0),
                           deploy_kw=np.zeros_like(s_raw))
     return dict(world=world, m=772.0, grip=SimpleNamespace(mu=1.657, q_l=3.323), res=res,
-                q_d=0.73, soc=4.0, ers=350.0, tables={}, stamp=_stamp("r26"))
+                q_d=0.73, soc=4.0, ers=350.0,
+                tables=dict(v_grid=np.linspace(5.0, 100.0, 400)),   # as setup builds it
+                stamp=_stamp("r26"))
 
 
 def _fake_result(s):
@@ -214,3 +216,22 @@ def test_solve_one_failed_save_is_stamped(tmp_path, monkeypatch):
     mc.solve_one(_fake_ctx(), 6.0, 4.0, "pert")
     d = dict(np.load(mc._fname(6.0, 4.0, "pert"), allow_pickle=False))
     assert bool(d["failed"]) and stamp_problem(d) is None
+
+def test_grid_top_is_recorded_not_checked():
+    # decision 37 (b): stamp_v_grid_hi is provenance only. A lap without it (saved
+    # before decision 37) or on another grid is NOT refused by the stamp guard; the
+    # grid is protected by mesh_convergence.check_grid and the T1 table check.
+    rb = load_rulebook("r26")
+    s = make_stamp(rb, min_mass("qualifying"), v_grid_hi=112.142857142857)
+    assert s["stamp_v_grid_hi"] == pytest.approx(112.142857142857)
+    assert "stamp_v_grid_hi" not in CHECKED_KEYS
+    assert stamp_problem(s) is None
+    assert stamp_problem(dict(s, stamp_v_grid_hi=100.0)) is None
+    old = {k: v for k, v in s.items() if k != "stamp_v_grid_hi"}
+    assert stamp_problem(old) is None
+    assert np.isnan(make_stamp(rb, min_mass("qualifying"))["stamp_v_grid_hi"])
+
+
+def test_setup_records_the_circuit_grid_top():
+    src = (Path(__file__).resolve().parents[1] / "scripts" / "mesh_convergence.py").read_text()
+    assert "v_grid_hi=float(v_grid[-1])" in src

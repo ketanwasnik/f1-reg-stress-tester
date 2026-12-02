@@ -62,6 +62,11 @@ MGUK_TORQUE_MAX_NM = 500.0          # C5.2.11 REG (R26/R27 identical); mech torq
 V_GRID_HI = 100.0                   # m/s; above the Suzuka top speed (~89 m/s)
 V_GRID_LO, V_GRID_N = 5.0, 400       # the committed grid: 400 points, 5 -> 100 m/s
 V_GRID_STEP = (V_GRID_HI - V_GRID_LO) / (V_GRID_N - 1)    # 0.2381 m/s, held
+# Decision 36: headroom below the grid top. Above the last grid point the CasADi
+# interpolants extrapolate instead of refusing, so a lap must stay at least this far
+# below v_grid_hi (covers the ICE b-spline end segment and the QSS step bias; the QSS
+# lap is already an upper bound on every solved lap). DERIVED knob, disclosed.
+GRID_MARGIN_MS = 1.0                # m/s (3.6 km/h); about 4 grid steps
 
 # a-priori (Rule 13/25): pre-registered BEFORE the run.
 LAP_BAND_S = (92.1, 93.3)           # optimal lap: slower than the three-pass once
@@ -93,6 +98,14 @@ def cap_grid(v_grid_hi=V_GRID_HI):
     if not np.isclose((v_grid_hi - V_GRID_LO) / (n - 1), V_GRID_STEP, rtol=1e-9):
         raise ValueError(f"v_grid_hi {v_grid_hi} is not on the {V_GRID_STEP:.6f} m/s step")
     return np.linspace(V_GRID_LO, v_grid_hi, n)
+
+
+def grid_headroom_ok(v_peak, v_grid_hi, margin=GRID_MARGIN_MS):
+    """Decision 36: True when a lap's peak speed [m/s] sits at least `margin` below
+    the cap-table grid top, i.e. every cap the lap uses is interpolated, never
+    extrapolated. Shared by the G0 preflight (on the QSS peak) and the after-solve
+    guard (mesh_convergence.check_grid, on every solved lap)."""
+    return bool(float(v_peak) <= float(v_grid_hi) - float(margin))
 
 
 def build_cap_tables(rb, sched, eff_corr=pt.EFF_CORR_C5_2_21, v_grid_hi=V_GRID_HI):

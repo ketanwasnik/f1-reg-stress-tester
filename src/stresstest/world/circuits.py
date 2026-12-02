@@ -40,11 +40,20 @@ What lives here (rule-free inputs only; rule values stay in the rulebook):
                            (eta_th 0.45, ASSUMED): a lower ICE power lowers both ends.
                            v19 values (A2, NTM 44): Suzuka q_d 0.73 (point value),
                            Monza [0.3518, 0.4163] at q_l^C 3.895.
-  v_grid_hi                top of the cap-table speed grid; Suzuka the committed
-                           100 m/s; Monza 120 m/s (decision 29h): the R27 three-pass
-                           reaches 406.7 km/h there (flat 300 kW quali cap, no
-                           taper), beyond 100 m/s, and every R27 reference failed
-                           (Maximum_Iterations_Exceeded) on the 100 m/s grid.
+  v_grid_hi                top of the cap-table speed grid, always on the committed
+                           step (collocate_gate1.cap_grid). Monza 120 m/s (decision
+                           29h): the R27 three-pass reaches 406.7 km/h there (flat
+                           300 kW quali cap, no taper), beyond 100 m/s, and every R27
+                           reference failed (Maximum_Iterations_Exceeded) on the 100
+                           m/s grid. Suzuka 100 m/s up to v20; 112.1429 m/s (403.7
+                           km/h, 451 points) since decision 36: the G0 pre-flight
+                           (grid_preflight.py) found the flat-cap sets in the fast
+                           world above the 356.4 km/h pass line (QSS peaks r27 368.4,
+                           r26_l_deploy 365.2, r27_a7 380.5 km/h); the registered rule
+                           gives the first grid point >= 1.06 x 380.5 km/h. Every grid
+                           point below 100 m/s is unchanged, and the T1 table check
+                           found the R26 Suzuka references unaffected (|dP_ice| <=
+                           6e-12 kW, linear caps identical), so they stand.
   legacy_paths             False for every circuit since v20 (Suzuka's v19 folders
                            at data/mesh_conv/<VERSION>-<FORM>/ were archived as *_v19).
                            Every circuit writes one level down, and each bracket world
@@ -96,7 +105,8 @@ CIRCUITS = {
                  "fit_drag_window.py failed C1-C3 on 6 samples); trap bracket under "
                  "C5.2.8 ii at 321 km/h, m 772 kg, q_l^C 3.32. v19: 0.73 (A2)",
         legacy_paths=False,
-        q_d_bracket=(0.4798, 0.9347)),
+        q_d_bracket=(0.4798, 0.9347),
+        v_grid_hi=5.0 + 450 * 95.0 / 399.0),   # 112.1429 m/s, decision 36 (G0)
     "monza": Circuit(
         key="monza", name="Monza", year=2026, country="Italy", session="Qualifying",
         openf1_short=None,

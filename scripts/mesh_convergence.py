@@ -379,7 +379,8 @@ def setup(rule_version=None, circuit=None, world=None):
     rules = energy_rules(rb)
     v_grid, pice, dep, tq_dep, tq_har = build_cap_tables(rb, sched,
                                                          v_grid_hi=circ.v_grid_hi)
-    stamp = make_stamp(rb, m, q_d=q_d, mu=grip.mu, q_l=grip.q_l)
+    stamp = make_stamp(rb, m, q_d=q_d, mu=grip.mu, q_l=grip.q_l,
+                       v_grid_hi=float(v_grid[-1]))      # recorded only (decision 37 (b))
     OUT.mkdir(parents=True, exist_ok=True)
     np.savez(OUT / "measured.npz", s=s_u, v_meas=v_meas_u, s_3p=res.s, v_3p=res.v,
              span=np.array(span if span is not None else (np.nan, np.nan)),
@@ -554,6 +555,7 @@ def solve_one(ctx, ds, rcap, start, strict=False, tight=False, fixeps=False,
               flush=True)
         return
     wall = time.perf_counter() - t0
+    check_grid(r.v, ctx, f"ds{ds:g} R{rcap:g} {start}")     # decision 36 (c)
     np.savez(_fname(ds, rcap, start, strict, fixeps), failed=False, wall_s=wall, h=h,
              model_form=co.MODEL_FORM,
              s=r.s, v=r.v, E=r.E, p_k=r.p_k, lap=r.lap_time_s,
@@ -650,6 +652,30 @@ def stamped_exists(f):
     from stresstest.physics.setup_stamp import check_stamp
     check_stamp(dict(np.load(f, allow_pickle=False)), f.name)
     return True
+
+
+class GridBreachError(ValueError):
+    """A solved lap reached the top of the cap-table speed grid (decision 36 (c))."""
+
+
+def check_grid(v, ctx, where):
+    """Decision 36 (c): refuse a solved lap whose peak speed is inside the headroom
+    below the cap-table grid top (collocate_gate1.grid_headroom_ok). Above the last
+    grid point the CasADi interpolants extrapolate silently, so such a lap ran on caps
+    that were never tabulated. Called after every solve and BEFORE the save: the lap
+    is not written, so a planner still lists it as pending once the grid is raised.
+    Raising stops the run (the solve loops catch RuntimeError only): a breach is a
+    stop-and-decide event, never a silent re-grid."""
+    from collocate_gate1 import GRID_MARGIN_MS, grid_headroom_ok
+    v_hi = float(ctx["tables"]["v_grid"][-1])
+    v_pk = float(np.max(np.asarray(v, float)))
+    if not grid_headroom_ok(v_pk, v_hi):
+        raise GridBreachError(
+            f"{where}: lap peak {v_pk:.2f} m/s ({3.6*v_pk:.1f} km/h) is within "
+            f"{GRID_MARGIN_MS:g} m/s of the cap-table grid top {v_hi:g} m/s "
+            f"({ctx.get('version', '?')}, {ctx.get('circuit', '?')}, world "
+            f"{ctx.get('world_name', '?')}). Not saved. Stop and decide on the grid "
+            f"(grid_preflight.py failure rule).")
 
 
 def _ok(d):

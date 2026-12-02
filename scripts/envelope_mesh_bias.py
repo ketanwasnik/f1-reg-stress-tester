@@ -225,6 +225,7 @@ def _solve_save(f, ctx, s, kappa, theta, cap, spec, warm, meta, verbose, label):
         print(f"   {label}: FAILED after {wall/60:.1f} min", flush=True)
         return None
     wall = time.perf_counter() - t0
+    mc.check_grid(r.v, ctx, label)                              # decision 36 (c)
     out = dict(failed=False, wall_s=wall, s=r.s, v=r.v, E=r.E, t=r.t, p_k=r.p_k,
                p_ice=r.p_ice, f_x=r.f_x, p_km=r.p_km, f_xm=r.f_xm, lap=r.lap_time_s,
                j_reg=r.j_reg, reg_penalty=r.reg_penalty, eps_final=r.eps_final,

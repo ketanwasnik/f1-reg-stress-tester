@@ -22,6 +22,13 @@ Stamp fields:
   stamp_q_d, stamp_mu, stamp_q_l   the fitted world (recorded only: the loaders do not
                      know the circuit / world, and the world registry is re-fitted in
                      v20 step 3)
+  stamp_v_grid_hi    top of the cap-table speed grid the lap was solved on [m/s]
+                     (recorded only, decision 37 (b)). Not checked: no saved lap can
+                     have used extrapolated caps (mesh_convergence.check_grid refuses
+                     it before the save), so a grid change can only reach an old lap
+                     through the interpolant shape below the old top, which the grid
+                     change's own registered table check measures (grid_preflight.py
+                     T1). Laps saved before decision 37 carry no such field.
 
 Pure (no I/O). The rulebook load per rule name is cached.
 """
@@ -42,11 +49,13 @@ class StaleLapError(ValueError):
     """A saved lap was solved under a different setup from the current code."""
 
 
-def make_stamp(rb, m, q_d=float("nan"), mu=float("nan"), q_l=float("nan")) -> dict:
-    """The stamp for a lap solved under rulebook rb with car mass m [kg]."""
+def make_stamp(rb, m, q_d=float("nan"), mu=float("nan"), q_l=float("nan"),
+               v_grid_hi=float("nan")) -> dict:
+    """The stamp for a lap solved under rulebook rb with car mass m [kg] on a cap
+    grid topping out at v_grid_hi [m/s] (recorded only)."""
     return dict(stamp_rules=str(rb.name), quali_deploy_key=quali_deploy_key(rb),
                 mass_kg=float(m), stamp_q_d=float(q_d), stamp_mu=float(mu),
-                stamp_q_l=float(q_l))
+                stamp_q_l=float(q_l), stamp_v_grid_hi=float(v_grid_hi))
 
 
 @lru_cache(maxsize=None)

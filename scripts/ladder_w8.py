@@ -828,6 +828,7 @@ def run(sets, verbose=False):
                       flush=True)
                 continue
             wall = time.perf_counter() - t0
+            mc.check_grid(r.v, ctx, f"{st} {cap:g} MJ {side} {est}")   # decision 36 (c)
             np.savez(f, failed=False, wall_s=wall, s=r.s, v=r.v, E=r.E, t=r.t,
                      p_k=r.p_k, p_ice=r.p_ice, f_x=r.f_x, p_km=r.p_km, f_xm=r.f_xm,
                      lap=r.lap_time_s, j_reg=r.j_reg, reg_penalty=r.reg_penalty,
