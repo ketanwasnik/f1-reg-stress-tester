@@ -62,8 +62,12 @@ references data/mesh_conv/suzuka/<world>/, envelopes
 data/envelope/ladder_suzuka_W08/<world>/; figures ladder_suzuka_w08_<world>_*. The
 v19 Suzuka runs used CIRCUIT None (no world) and data/envelope/ladder_w8/ (archived
 as ladder_w8_v19).
-  sets      r26, r27 (decision 29a (i)); caps 8.5 / 4 MJ (29b (a): at Monza "8.5" is
-            UNCAPPED, cap_check_circuit.py shadow 0 in both worlds)
+  sets      r26, r27 (decision 29a (i)); caps 8.5 / 4 MJ (29b (a), kept by decision
+            40 (a)). v19: "8.5" was UNCAPPED at Monza (cap_check_circuit.py shadow 0 in
+            both worlds). v20 (cap_check_circuit.py v20 record): the R26 8.5 MJ lap is
+            uncapped in the fast world (harvest 6.56 MJ, shadow 0) and BINDING in the
+            slow world (8.50 MJ, shadow 0.146 s/MJ) -- so the Monza ladder compares
+            "uncapped vs 4 MJ" in the fast world and two capped laps in the slow world.
   worlds    v19: fast (q_d 0.3518, mu 1.657 x1.1) / slow (q_d 0.4163, mu x0.9), q_l^C
             3.895. v20: fast 0.3516 / slow 0.6311, q_l^C 3.905 (world/circuits.py
             bracket_world); mesh_convergence.setup(set, circuit, world)
@@ -83,7 +87,12 @@ PREDICTIONS, judged at RES_R / RES_S_KMH:
   MZ3     dR has the same sign in fast and slow: the R26 -> R27 conclusion survives
           the Monza world brackets (two agreeing extremes = robustness evidence, not
           proof: the spread need not be monotonic in the world parameters)
-  MZ4[w]  every set's 8.5 MJ reference has shadow <= 0.001 s/MJ (uncapped in r27 too)
+  MZ4[w]  v19: every set's 8.5 MJ reference has shadow <= 0.001 s/MJ (uncapped in r27
+          too). v20 (decision 40 (a), registered before the Step 5 run): per world,
+          MZ4_V20 -- fast: r26 and r27 8.5 MJ references UNCAPPED (shadow <= 0.001
+          s/MJ); slow: r26 and r27 BINDING (shadow > 0.001 s/MJ). Basis: the v20 cap
+          check (R26 fast 0.000 / slow 0.146 s/MJ); R27 is faster than R26 and in v19
+          already bound in the slow world (0.067 s/MJ).
 Run (repo root), per world:
   .venv\\Scripts\\python scripts\\ladder_w8.py plan --circuit monza --window 6 --world fast
   .venv\\Scripts\\python -u scripts\\ladder_w8.py run --circuit monza --window 6 --world fast > data\\ladder_monza_fast_run.txt 2>&1
@@ -342,6 +351,7 @@ STATUS_OK = ("Solve_Succeeded", "Solved_To_Acceptable_Level")
 CIRCUIT = "suzuka"
 WORLD = None
 SHADOW_EPS = 1e-3          # s/MJ; MZ4 "uncapped" test (cap_check_circuit.py)
+MZ4_V20 = {"fast": "uncapped", "slow": "binding"}   # decision 40 (a): MZ4 per world
 # Monza predictions (decision 29g, registered before the run; Rule 13)
 MZ_SETS = ("r26", "r27")   # decision 29a (i)
 
@@ -1055,7 +1065,8 @@ def world_summary(res, inp):
 
 
 def monza_preds(summ):
-    """MZ1-MZ4 (registered, decision 29g) from {world: world_summary}. Pure.
+    """MZ1-MZ4 (registered, decision 29g; MZ4 in its v20 per-world form, decision
+    40 (a)) from {world: world_summary}. Pure.
     Returns {key: True / False / None (n/a)}."""
     p = {}
     dR = {}
@@ -1068,8 +1079,12 @@ def monza_preds(summ):
         else:
             p[f"MZ1[{w}]"] = p[f"MZ2[{w}]"] = None
         sh = [sm["shadow"][st] for st in MZ_SETS]
-        p[f"MZ4[{w}]"] = (all(np.isfinite(x) and x <= SHADOW_EPS for x in sh)
-                          if all(np.isfinite(sh)) else None)
+        if not all(np.isfinite(sh)) or w not in MZ4_V20:
+            p[f"MZ4[{w}]"] = None
+        elif MZ4_V20[w] == "uncapped":
+            p[f"MZ4[{w}]"] = all(x <= SHADOW_EPS for x in sh)
+        else:
+            p[f"MZ4[{w}]"] = all(x > SHADOW_EPS for x in sh)
     p["MZ3"] = (np.sign(dR["fast"]) == np.sign(dR["slow"])
                 if {"fast", "slow"} <= set(dR) else None)
     return p, dR
