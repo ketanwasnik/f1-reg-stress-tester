@@ -613,11 +613,11 @@ def caps_of(stem):
 
 def common_dt():
     """One lap-time budget for every set, circuit and world (decision 27, extended by
-    29g). v20 (decision 34 (a)): 2 x min over caps AND both Suzuka worlds of the R26
-    ds-6 noise-floor sigma (noise_floor.common_dt). v19: 24.9 ms from the world-less
-    Suzuka noise floor."""
+    29g). v20: the DECLARED 24.9 ms (decision 35 (c), noise_floor.DT_DECLARED_S),
+    after the measured rule of decision 34 (a) failed its cross-world check W1.
+    v19: 24.9 ms measured from the world-less Suzuka noise floor."""
     import noise_floor as nf
-    return nf.common_dt(caps_of(BASE))[0]
+    return nf.DT_DECLARED_S
 
 
 def load_ref_lite(stem, cap, start, nodes8):

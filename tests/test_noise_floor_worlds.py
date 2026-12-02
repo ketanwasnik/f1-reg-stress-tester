@@ -2,7 +2,8 @@
 
 Pins:
 1. dT = 2 x min over caps AND worlds of sigma (decision 27 rule, extended).
-2. The ladder's common_dt reads the same function (one budget everywhere).
+2. The ladder's common_dt is the DECLARED 24.9 ms (decision 35 (c)), one budget
+   everywhere; the measured rule is kept for the record.
 3. A world with fewer than 3 comparable laps refuses (no dT from too few laps), and
    module state (mc.OUT, mc.VERSION, WORLD) is restored either way.
 4. The run refuses without a world; the K starts are the ladder's 8-start set.
@@ -63,7 +64,8 @@ def test_common_dt_is_twice_the_min_over_caps_and_worlds(root):
         assert sig[k] == pytest.approx(np.std(x, ddof=1))
     assert dt == pytest.approx(2.0 * min(sig.values()))
     import ladder_w8 as lw
-    assert lw.common_dt() == pytest.approx(dt)                  # one budget everywhere
+    # decision 35 (c): the budget every run uses is the declared constant, not dt
+    assert lw.common_dt() == nf.DT_DECLARED_S == pytest.approx(0.0249)
 
 
 def test_too_few_laps_refuses_and_restores(root):
@@ -85,3 +87,10 @@ def test_run_needs_a_world(monkeypatch, capsys):
     with pytest.raises(SystemExit):
         nf.main()
     assert "--world" in capsys.readouterr().err
+
+
+
+def test_declared_dt_matches_the_flatout_resolution():
+    # D-B's RES_T is built on sigma_lap = dT / 2 (decision 27): keep them in step
+    from stresstest.hazard import flatout as fo
+    assert nf.DT_DECLARED_S == pytest.approx(2.0 * fo.SIGMA_LAP_S)

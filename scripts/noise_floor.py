@@ -62,6 +62,36 @@ Run (repo root), one world per terminal:
   .venv\\Scripts\\python scripts\\noise_floor.py report > data\\noise_floor_report.txt 2>&1
   (report with no --world: both worlds, then W1, the common dT and D1)
 v19 commands (no world): noise_floor.py run / report.
+
+v20 RUN RECORD (2 Dec 2026; data/noise_floor_{fast,slow}_run.txt, noise_floor_report.txt)
+  32 / 32 solves Solved_To_Acceptable_Level, eps 0.18, harvest at the cap.
+  fast (q_d 0.4798): 8.5 MJ best 90.226 s (pert), sigma 0.7 ms, range 1.9 ms;
+    4 MJ best 91.912 s (pert), sigma 1.1 ms, range 3.0 ms; largest speed spread
+    1.0 / 1.4 km/h (s ~1518 / ~5060 m). 8-14 min per solve (22 max).
+  slow (q_d 0.9347): 8.5 MJ best 95.289 s (pert6), sigma 55.3 ms, range 144.8 ms,
+    laps in clusters at about +0-4, +25-32, +104 and +145 ms; 4 MJ best 97.320 s
+    (pert6), sigma 11.6 ms, range 28.6 ms; largest speed spread 34.8 / 15.4 km/h
+    (s ~2070 / ~1950 m). 11-30 min per solve.
+  N1 PASS both worlds. N2: fast 8.5 PREDICTION MISSED (below the band), fast 4
+    PASS, slow 8.5 PREDICTION MISSED (above), slow 4 PASS. N3: PASS except slow 4 MJ
+    PREDICTION MISSED (26.6 > 23.3 ms). N4: fast PREDICTION MISSED both caps, slow
+    PASS both. W1 FAIL both caps (sigma ratio 0.01 / 0.10). Rule result: dT = 2 x
+    0.7 = 1.4 ms; D1 PREDICTION MISSED.
+  Reading: the fast world has ONE optimum (the solver repeats to ~1 ms); the slow
+    world has several distinct local optima (different energy strategies), within a
+    cluster a few ms apart. The registered min rule assumed similar sigma in both
+    worlds; W1 shows it is not, and 1.4 ms would sit inside the slow world's
+    between-basin gaps.
+
+DECISION 35 (c), locked 2 Dec 2026 after W1 FAILED: dT is a DECLARED constant, the
+  v19 value 24.9 ms (DT_DECLARED_S), held for every set, circuit and world (decision
+  27). Not chosen from this run's numbers. Disclosed with every v20 result:
+  - the noise-derived rule (decision 34 (a)) failed W1, so dT is declared, not measured;
+  - it is above the within-cluster noise in both worlds (~1-7 ms);
+  - slow world, 8.5 MJ: the nearest alternative optima (+25-32 ms) sit at the budget
+    edge, so spreads there depend on which basins the escalation finds: flagged
+    REFERENCE-SENSITIVE in the Step 5 reports.
+  common_dt() below still computes the measured rule, kept for the record.
 """
 import argparse
 import sys
@@ -83,6 +113,7 @@ MS_TO_KMH = 3.6
 CIRCUIT = "suzuka"            # decision 27: the tolerance is measured at Suzuka (R26)
 W1_RATIO = 2.0                # W1: sigma_fast / sigma_slow within [1/2, 2] per cap
 D1_BAND_S = (0.0125, 0.050)   # D1: v20 dT within a factor 2 of v19's 24.9 ms
+DT_DECLARED_S = 0.0249        # s; DECLARED (decision 35 (c)): v19's 2 x 12.45 ms, held
 WORLD = None                  # set by main() / use_world()
 
 
@@ -231,6 +262,8 @@ def report_all(caps):
     lo, hi = D1_BAND_S
     print(f"D1 dT {dt*1e3:.1f} ms in [{lo*1e3:.1f}, {hi*1e3:.0f}] ms: "
           f"{pred(lo <= dt <= hi)}")
+    print(f">>> dT USED (decision 35 (c), declared): {DT_DECLARED_S*1e3:.1f} ms; the "
+          f"measured rule above is kept for the record")
 
 
 def make_figures(out):
