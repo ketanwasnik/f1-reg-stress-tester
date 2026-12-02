@@ -81,12 +81,12 @@ Sensitivities (reported, not checks): gamma GAMMA_SENS (ASSUMED), eta_th ETA_SWE
 Identifiability limit (29f): a tow inside a run raises the measured acceleration like
 extra deploy; not separable from OpenF1.
 
-FIGURES 
+FIGURES
   fit_drag_window_validation.png   work-energy residual per run, halves marked
   fit_drag_window_engineering.png  each run: measured vs forward-integrated at
                                    q_hat; the trap bracket with q_hat and r
 
-PROBE RECORD (no fit)
+PROBE RECORD (data only, no fit)
   Suzuka: 6 samples in 2 runs of 3 (lap s 22-50 m, 272 -> 289 km/h; 2649-2684 m,
     252 -> 257 km/h); 3 single samples dropped (1821, 2109, 3643 m). Trap 321.0 km/h
     at 321 m, curve-ii deploy 350 kW.
@@ -114,6 +114,42 @@ REGISTRATION (after the probe, BEFORE the fit)
     25 km/h in 3.76 s; runs 0-2 gain 21-32 km/h in 1.40-1.60 s. A car short of energy
     at the end of the lap would break the full-deploy premise there.
   P5 (registered): Monza run 3 has the largest per-run C2 error.
+
+RUN RECORD (data/fit_drag_window_fit.txt). ONE run, as registered.
+  Suzuka: n 6 in 2 runs. q_hat 0.5616 +- 0.5911 (no information: 6 samples, 3
+    parameters). Trap v* 321.0 km/h, curve-ii deploy 350 kW: q_lo 0.4798, q_hi 0.9347.
+    C0 PASS (0.28 s), C1 FAIL (6 < 8), C2 FAIL (7.64 / 8.99 km/h), C3 FAIL (no run of
+    >= 4), C4 PASS (bounds -0.70 / 2.12, sigma-dominated). P1 PREDICTION MISSED,
+    P4 PASS: both on a fit that carries no information, so not evidence (as
+    registered).
+    OUTCOME: FALLBACK to decision 33 (b): q_d^S carried as [0.4798, 0.9347] kg/m.
+  Monza: n 35 in 4 runs. q_hat 1.1112 +- 0.0345 (gamma 0.05: 1.094; eta_th 0.42 /
+    0.48: 1.059 / 1.163; q_l 1.66: 1.131). Trap v* 342.0 km/h, curve-ii deploy 260 kW:
+    q_lo 0.3586, q_hi 0.6380; implied share r = 2.69 +- 0.12 (unphysical: the q_hat
+    car would need 2.7x the legal deploy to hold the measured top speed).
+    C0 PASS (0.40 s), C1 PASS (35; q(i) == q(ii), A2-independent as built), C2 FAIL
+    (11.85 / 13.94 / 5.88 / 7.22 km/h), C3 FAIL (q2 - q1 -0.1985 > 0.1640), C4 FAIL
+    (q_hat above the trap bracket's 0.7098 bound). P2, P4, P5 PREDICTION MISSED
+    (worst C2 run is run 1, not run 3). P3 PREDICTION MISSED (Monza 1.11 > Suzuka
+    0.56; Suzuka's value is not evidence).
+    OUTCOME: FALLBACK to decision 33 (b): q_d^S carried as [0.3586, 0.6380] kg/m.
+  Reading (figures; inferred, not tested). Every Monza run accelerates far below a
+    full-power car at any q_d in the trap bracket: runs 0-2 gain 21-32 km/h in about
+    1.5 s (about 5-6 m/s^2), run 3 gains 25 km/h in 3.8 s (about 1.8 m/s^2); the
+    model at full power and q_d 0.4-0.6 gives about 8-9 m/s^2 at 270 km/h. One
+    shared q_d cannot fit both groups (runs 0-2 residuals rise, run 3 falls), so the
+    fit lands at 1.11, outside the physical range. The shortfall is about 250 kW at
+    the wheel: either the MGU-K is not deploying in the 250-290 km/h window at Monza
+    (an energy-limited lap; Monza's 2026 qualifying recharge limit was reported at
+    5 MJ) or the ICE model (eta_th 0.45, ASSUMED) overstates power, or both. OpenF1
+    cannot separate them. The full-deploy premise therefore fails at Monza even below
+    the knee; the window method is closed for both circuits (stop rule).
+  Consequence for the bracket (disclosed with it): q_lo assumes the ICE at the
+    model's full power at the trap; if the ICE model overstates power, q_lo and q_hi
+    both read high (F_ICE is proportional to eta_th).
+  Estimate registered before the fit (decision 33 message): the curve-ii trap moves
+    q_hi up by about 0.14-0.20 kg/m at Suzuka (310-320 km/h). Measured: 0.733 ->
+    0.9347 (+0.20, at the top of the range); Monza 0.4232 -> 0.6380.
 
 Run (repo root):
   .venv\\Scripts\\python scripts\\fit_drag_window.py probe > data\\fit_drag_window_probe.txt 2>&1
