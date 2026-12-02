@@ -21,7 +21,34 @@ Two graphs (Rule 14):
   hazard_windows_map.png     validation  -- track map, windows and apexes
   hazard_windows_speed.png   engineering -- best-of v(s) per cap with the windows
 
-Run:  .venv\\Scripts\\python scripts\\hazard_windows_suzuka.py
+The block above is the v18/v19 design (one Suzuka car, no world).
+
+v20 (decision 38 (a), registered BEFORE the run). The car changed (C5.2.8 ii, m 772
+kg, grip re-fitted: mu 1.657, q_l^C 3.334) and Suzuka is bracketed (world fast q_d
+0.4798 / slow 0.9347). The windows use measured speed, m, mu and q_l^C, NOT q_d, and
+Suzuka's grip is the live fit (no mu bracket), so ONE window set serves both worlds.
+W1, W2, W5 are judged once; W3, W4, W6 per world against that world's R26 best-of
+laps (the noise-floor run, decision 34; 8 starts per cap). Added:
+  W7  W8 is the SAME stretch as in v19: its mesh nodes equal the nodes stored in every
+      archived v19 W8 envelope file (data/envelope/**/ds6_W08_*.npz under a *_v19
+      folder; nodes only are read, the v19 stamp is not checked). The ladder picks
+      Suzuka's window by its index, so a changed window count would silently move
+      "W8" to another stretch. FAIL -> stop: pinning W8 by its apex pair (as Monza
+      already is) is a separate decision.
+Predictions (PASS / PREDICTION MISSED). Basis: the flat test depends mainly on m/q_l^C,
+231.1 (v19, 768 kg / 3.323) -> 231.6 (v20, 772 / 3.334), so the classification of
+every corner should hold:
+  WP1  W1 count in the band (14-15) and W2 PASS, as committed
+  WP2  W7 PASS (W8 unchanged)
+  WP3  W3, W4, W5 and W6 PASS in both worlds and at both caps
+Folder fix (v20): the module no longer resolves a results folder at import (it raised
+for a bracketed Suzuka, breaking every importer of build_windows, incl. ladder_w8 and
+windows_circuit); res_dir(world) resolves it per world.
+Figures: hazard_windows_map.png (validation, once) and hazard_windows_speed_<world>.png
+(engineering, per world).
+
+Run (repo root):
+  .venv\\Scripts\\python scripts\\hazard_windows_suzuka.py > data\\windows_suzuka.txt 2>&1
 """
 from pathlib import Path
 
@@ -44,7 +71,9 @@ from plot_gate1_qss import (MIN_STRAIGHT, R_CORNER, build_world, fit_grip,
 
 HERE = Path(__file__).resolve().parent
 VERSION = "R26"                                   # rule version of the laps (Rule 21)
-RES = results_dir(VERSION)                        # laps of the current force model
+WORLDS = ("fast", "slow")                         # v20: Suzuka bracket worlds
+V19_ENV_ROOT = HERE.parent / "data" / "envelope"  # W7: archived v19 W8 envelope files
+W8_INDEX = 8
 DS = 6.0                                          # sweep mesh (protocol: ds 6 x 2 starts)
 CAPS = (8.5, 4.0)                                 # C5.2.10 sweep values on disk, MJ
 N_WIN = (14, 15)                                  # W1 band (Option A, approach ceiling)
@@ -54,11 +83,50 @@ PEAK_PROM_KMH = 10.0                              # W4 diagnostic knob only: wha
                                                   # enter any result (Rule 24)
 
 
-def best_of(cap):
-    """Best-of-K lap (min lap time over every saved start) at ds 6 for one cap:
-    (lap, start, s, v). Shared loader: mesh_convergence.load_best."""
-    d, start = load_best(RES, DS, cap)
+def res_dir(world):
+    """The R26 Suzuka laps of one bracket world, current force model (v20)."""
+    return results_dir(VERSION, "suzuka", world)
+
+
+def best_of(cap, world):
+    """Best-of-K lap (min lap time over every saved start) at ds 6 for one cap and
+    world: (lap, start, s, v). Shared loader: mesh_convergence.load_best."""
+    d, start = load_best(res_dir(world), DS, cap)
     return float(d["lap"]), start, d["s"], d["v"]
+
+
+def v19_w8_nodes(root=None):
+    """Node arrays stored in the archived v19 W8 envelope files: {file: nodes}.
+    Only files under a folder whose name ends in '_v19' are read; only 'nodes'.
+    root None = V19_ENV_ROOT (read at call time)."""
+    root = Path(V19_ENV_ROOT if root is None else root)
+    out = {}
+    for f in sorted(Path(root).rglob(f"ds{DS:g}_W{W8_INDEX:02d}_*.npz")):
+        if not any(part.endswith("_v19") for part in f.relative_to(root).parts[:-1]):
+            continue
+        d = np.load(f, allow_pickle=False)
+        if "nodes" in d.files:
+            out[str(f.relative_to(root))] = np.asarray(d["nodes"], int)
+    return out
+
+
+def w7_identity(nodes_v20, v19):
+    """W7: (ok, reason). ok iff at least one v19 file was found, the v19 files agree
+    with each other, and the v20 W8 nodes equal them."""
+    if not v19:
+        return False, "no archived v19 W8 envelope file found"
+    arrs = list(v19.values())
+    if any(not np.array_equal(a, arrs[0]) for a in arrs[1:]):
+        return False, f"the {len(arrs)} v19 files disagree with each other"
+    if not np.array_equal(np.asarray(nodes_v20, int), arrs[0]):
+        return False, (f"v20 W8 has {len(nodes_v20)} nodes "
+                       f"({int(nodes_v20[0])}..{int(nodes_v20[-1])}), v19 {len(arrs[0])} "
+                       f"({int(arrs[0][0])}..{int(arrs[0][-1])})")
+    return True, f"{len(arrs[0])} nodes, identical in {len(arrs)} v19 file(s)"
+
+
+def pred(flag):
+    return "PASS" if flag else "PREDICTION MISSED (recorded)"
 
 
 def ok(flag):
@@ -101,7 +169,7 @@ def build_windows(circuit=None, mu_scale=1.0):
                 unmeasured=unmeasured, circ=circ, trace=trace, car=car, aligned=aligned)
 
 
-def main():
+def main(worlds=WORLDS):
     b = build_windows()
     m, world, grip, s_meas, v_meas, geo, segs = (b["m"], b["world"], b["grip"],
                                                  b["s_meas"], b["v_meas"], b["geo"],
@@ -146,15 +214,48 @@ def main():
     w2 = sum(w.wraps for w in wins) == 1
     print(f"W1 windows = {len(wins)} (band {N_WIN[0]}-{N_WIN[1]}): {ok(w1)}")
     print(f"W2 wrapping windows = {sum(w.wraps for w in wins)} (expect 1): {ok(w2)}")
+    w8 = {w.index: w for w in wins}.get(W8_INDEX)
+    if w8 is None:
+        w7, why = False, f"no window W{W8_INDEX} in the v20 build"
+    else:
+        print(f"    v20 W8: {w8.apex_in:.0f} -> {w8.apex_out:.0f} m ({w8.window_len:.0f} m, "
+              f"{len(w8.nodes)} nodes)")
+        w7, why = w7_identity(w8.nodes, v19_w8_nodes())
+    print(f"W7 W8 identical to v19: {ok(w7)}  ({why})")
 
+    checks = {}
+    for wname in worlds:
+        checks[wname] = judge_laps(wname, wins, s_c, n_uniq, L)
+    in_site = [w.index for w in wins
+               if np.all(np.isin(np.flatnonzero((s_c[:n_uniq] >= SITE_5E[0])
+                                                & (s_c[:n_uniq] <= SITE_5E[1])),
+                                 w.nodes))]
+    w5 = len(in_site) == 1
+    print(f"W5 5e site {SITE_5E[0]:.0f}-{SITE_5E[1]:.0f} m inside window(s) "
+          f"{in_site}: {ok(w5)}")
+    print("=== v20 predictions (decision 38) ===")
+    print(f"WP1 W1 and W2 as committed: {pred(w1 and w2)}")
+    print(f"WP2 W7 (W8 unchanged): {pred(w7)}")
+    wp3 = w5 and all(all(c.values()) for c in checks.values())
+    print(f"WP3 W3, W4, W5, W6 in {', '.join(worlds)}: {pred(wp3)}")
+
+    nonflat = [g for g in segs if g.kind == "corner"
+               and round(float(np.mod(g.apex_s * world["scale"], L)), 3) in nf_s]
+    make_map(geo, world["scale"], segs, nonflat, wins)
+
+
+def judge_laps(world, wins, s_c, n_uniq, L):
+    """W3, W4, W6 for one world's R26 best-of laps (both caps); draws its speed figure.
+    Returns {check: bool} over both caps."""
+    res = dict(W3=True, W4=True, W6=True)
     laps = {}
     for cap in CAPS:
-        lap, start, s_l, v_l = best_of(cap)
+        lap, start, s_l, v_l = best_of(cap, world)
         if not np.allclose(s_l, s_c):
             raise ValueError(f"{cap:g} MJ lap is not on the ds-{DS:g} mesh")
         laps[cap] = (lap, start, v_l)
         vu = v_l[:n_uniq]
-        print(f"--- {VERSION} {cap:g} MJ best-of: {lap:.3f} s ({start}) ---")
+        print(f"--- {VERSION} world {world} {cap:g} MJ best-of: {lap:.3f} s ({start}) ---")
         w3 = True
         for w in wins:
             k = int(np.argmax(vu[w.nodes]))
@@ -162,7 +263,8 @@ def main():
             w3 &= interior
             print(f"   window {w.index}: peak {3.6 * vu[w.nodes][k]:6.1f} km/h at "
                   f"s = {s_c[w.nodes[k]]:6.0f} m  interior={interior}")
-        print(f"W3 [{cap:g} MJ] all peaks interior: {ok(w3)}")
+        print(f"W3 [{world} {cap:g} MJ] all peaks interior: {ok(w3)}")
+        res["W3"] &= bool(w3)
         # periodic peak search: tile three laps, keep the middle copy
         v3 = np.tile(vu, 3) * 3.6
         pk, _ = find_peaks(v3, prominence=PEAK_PROM_KMH)
@@ -173,26 +275,19 @@ def main():
         missed = [int(p) for p in pk if not covered[p]]
         per_win = [int(np.isin(pk, w.nodes).sum()) for w in wins]
         multi = [w.index for w, n in zip(wins, per_win) if n > 1]
-        print(f"W6 [{cap:g} MJ] prominent peaks per window {per_win}, windows with "
-              f"> 1: {multi}: {ok(not multi)}")
-        print(f"W4 [{cap:g} MJ] prominent peaks {len(pk)}, outside every window "
+        print(f"W6 [{world} {cap:g} MJ] prominent peaks per window {per_win}, windows "
+              f"with > 1: {multi}: {ok(not multi)}")
+        print(f"W4 [{world} {cap:g} MJ] prominent peaks {len(pk)}, outside every window "
               f"{len(missed)}"
               + (f" at s = {[round(float(s_c[p])) for p in missed]}" if missed else "")
               + f": {ok(not missed)}")
-
-    in_site = [w.index for w in wins
-               if np.all(np.isin(np.flatnonzero((s_c[:n_uniq] >= SITE_5E[0])
-                                                & (s_c[:n_uniq] <= SITE_5E[1])),
-                                 w.nodes))]
-    print(f"W5 5e site {SITE_5E[0]:.0f}-{SITE_5E[1]:.0f} m inside window(s) "
-          f"{in_site}: {ok(len(in_site) == 1)}")
-
-    nonflat = [g for g in segs if g.kind == "corner"
-               and round(float(np.mod(g.apex_s * world["scale"], L)), 3) in nf_s]
-    make_figures(geo, world["scale"], segs, nonflat, wins, s_c, L, laps)
+        res["W6"] &= not multi
+        res["W4"] &= not missed
+    make_speed_figure(world, wins, s_c, L, laps)
+    return res
 
 
-def make_figures(geo, scale, segs, nonflat, wins, s_c, L, laps):
+def make_map(geo, scale, segs, nonflat, wins):
     cols = plt.cm.tab10(np.arange(len(wins)) % 10)
     sx = geo.s * scale
 
@@ -224,8 +319,12 @@ def make_figures(geo, scale, segs, nonflat, wins, s_c, L, laps):
     fig.tight_layout()
     fig.savefig(HERE / "hazard_windows_map.png", dpi=150)
     plt.close(fig)
+    print("figure: scripts/hazard_windows_map.png")
 
-    # engineering: best-of v(s) per cap with the windows shaded
+
+def make_speed_figure(world, wins, s_c, L, laps):
+    """Engineering: one world's best-of v(s) per cap with the windows shaded."""
+    cols = plt.cm.tab10(np.arange(len(wins)) % 10)
     fig, ax = plt.subplots(figsize=(12, 5))
     for w, c in zip(wins, cols):
         spans = ([(w.apex_in, L), (0.0, w.apex_out)] if w.wraps
@@ -243,13 +342,17 @@ def make_figures(geo, scale, segs, nonflat, wins, s_c, L, laps):
     ax.set_ylim(0, None)
     ax.set_xlabel("s [km]")
     ax.set_ylabel("v [km/h]")
-    ax.set_title(f"Legal-optimal (T2) speed and hazard windows, Suzuka Q, ds {DS:g} m")
+    ax.set_title(f"Legal-optimal (T2) speed and hazard windows, Suzuka Q, world {world}, "
+                 f"ds {DS:g} m")
     ax.legend(fontsize=8, loc="lower right")
     fig.tight_layout()
-    fig.savefig(HERE / "hazard_windows_speed.png", dpi=150)
+    fig.savefig(HERE / f"hazard_windows_speed_{world}.png", dpi=150)
     plt.close(fig)
-    print("figures: scripts/hazard_windows_map.png, scripts/hazard_windows_speed.png")
+    print(f"figure: scripts/hazard_windows_speed_{world}.png")
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--world", nargs="+", choices=WORLDS, default=list(WORLDS))
+    main(tuple(ap.parse_args().world))

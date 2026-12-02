@@ -58,6 +58,23 @@ the long-straight windows do not (in the QSS proxy). Caveat stands: W6 starts at
 Parabolica exit, whose QSS speed moves ~45 km/h over the mu bracket; under the
 energy-limited T2 lap W6's peak may not saturate.
 
+The record above is the v19 baseline (A2, NTM 44, q_l^C 3.895, q_d [0.3518, 0.4163]).
+
+v20 (decision 38 (a), registered BEFORE the run). Re-run unchanged on the v20 car:
+m 772 kg, q_l^C 3.905, mu 1.657 x0.9 / x1.1, q_d bracket [0.3516, 0.6311], QSS
+credibility under R26 C5.2.8 ii (A2 withdrawn). The windows use m, mu, q_l^C and the
+measured speed, not q_d; the QSS credibility uses both q_d ends. Added:
+  M4  the ladder window W6 (Parabolica -> Rettifilo, named by its index in the nominal
+      mu x1.0 build) appears with the SAME apex pair and nodes in the mu x0.9 and x1.1
+      builds -- exactly what ladder_w8.w8_window() requires before any Monza solve.
+Predictions (PASS / PREDICTION MISSED). Basis: m / q_l^C 197.2 (v19, 768 / 3.895) ->
+197.7 (v20, 772 / 3.905), so the corner classification should hold:
+  MP1  M0 (7 windows), M1, M2 PASS; M3 FAILS exactly as in v19 (only the second Roggia
+       apex splits W2 at mu x0.9)
+  MP2  M4 PASS
+  MP3  P-C PASS with the same four credible windows (1, 4, 5, 6); W6 peak change
+       <= 1.2 km/h (the main straight sets W6's peak, not the Parabolica exit)
+
 Run (repo root):
   .venv\\Scripts\\python scripts\\windows_circuit.py --circuit monza > data\\windows_monza.txt 2>&1
 """
@@ -80,6 +97,8 @@ HERE = Path(__file__).resolve().parent
 N_WIN_BAND = (5, 9)
 N_LONG = 4
 P_C_MIN = 3
+LADDER_WINDOW = {"monza": 6}          # M4: the Step 5 ladder window per circuit
+V19_CREDIBLE = {"monza": (1, 4, 5, 6)}  # MP3: the v19 credible set
 
 
 # ----------------------------------------------------------------- kernel -------
@@ -99,6 +118,14 @@ def arc_inside(a0, b0, a, b, L):
 
 def window_key(wins):
     return tuple((round(w.apex_in, 1), round(w.apex_out, 1)) for w in wins)
+
+
+def same_window_in(w_nom, wins):
+    """M4 (mirrors ladder_w8.w8_window): True iff exactly one window of `wins` has the
+    nominal window's apex pair, and its nodes are identical."""
+    match = [w for w in wins if np.isclose(w.apex_in, w_nom.apex_in)
+             and np.isclose(w.apex_out, w_nom.apex_out)]
+    return len(match) == 1 and np.array_equal(match[0].nodes, w_nom.nodes)
 
 
 # ----------------------------------------------------------------- driver -------
@@ -190,6 +217,23 @@ def report(r):
           f"{list(named.values())} all credible : {tag(ok_pc, True)}")
     print("    (P-C registered the main / Curva Grande / Serraglio straights; judged here as "
           "the three longest straights -- the names are checked on the map figure)")
+    key = r["circ"].key
+    if key in LADDER_WINDOW:
+        wl = LADDER_WINDOW[key]
+        w_nom = {w.index: w for w in b["wins"]}.get(wl)
+        m4 = w_nom is not None and all(same_window_in(w_nom, bb["wins"])
+                                       for bb in r["builds"].values())
+        print(f"M4 ladder window W{wl} identical at every mu scale : {tag(m4)}")
+        print("=== v20 predictions (decision 38) ===")
+        m3_v19 = (not same) and all(
+            k == keys[1.0] for sc, k in keys.items() if sc != 0.9)
+        print(f"MP1 M0 7 windows, M1, M2 PASS, M3 fails only at mu x0.9 : "
+              f"{tag(n == 7 and ok1 and nw == 1 and m3_v19, True)}")
+        print(f"MP2 M4 : {tag(m4, True)}")
+        p6 = r["sens"].get(wl, np.inf)
+        mp3 = ok_pc and tuple(cred) == V19_CREDIBLE[key] and p6 <= RES_S_KMH
+        print(f"MP3 P-C, credible {cred} == {list(V19_CREDIBLE[key])}, W{wl} peak change "
+              f"{p6:.2f} km/h : {tag(mp3, True)}")
 
 
 def make_figures(r):
