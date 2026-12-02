@@ -82,6 +82,29 @@ Figures: cap_check_monza_validation.png (best-of v(s) per world, other starts th
 cap_check_monza_engineering.png (cumulative harvest of each best-of, Monza and Suzuka,
 with the cap).
 
+v20 RUN RECORD (decision 39 (b)). R26, ds 6, 8.5 MJ; every lap C1 PASS.
+  Monza fast (q_d 0.3516, mu 1.823): base / pert / pert1 all 73.800 s, Solve_Succeeded,
+     harvest 6.557 MJ, shadow 0.000 (one optimum; 9.0-9.9 min each) -> NOT binding
+  Monza slow (q_d 0.6311, mu 1.491): base 82.379 s (shadow 0.101), pert / pert1 82.294 s
+     (shadow 0.146), all Solved_To_Acceptable_Level (cv 8.5e-8; 15.3-16.1 min), harvest
+     8.495-8.496 MJ -> BINDING. 'base' is a slower local optimum (+85 ms): it holds
+     ~281 km/h along s 3000-3800 m where the best-of accelerates to ~318 km/h.
+  Suzuka control: fast 8 laps harvest 8.498-8.499 MJ, shadow 0.153-0.154, best-of 'pert'
+     90.226 s; slow 8 laps 8.497-8.501 MJ, shadow 0.149-0.241, best-of 'pert6' 95.289 s;
+     both BINDING.
+C1 PASS. P-B PREDICTION MISSED (the slow world binds). P-H PASS (fast 6.557 > 5.44,
+slow 8.495 > 6.838). P-S PASS.
+Reading. Under C5.2.8 ii the car deploys more on Monza's straights, and the slow world
+(q_d 0.6311, mu x0.9) needs more deploy per straight and brakes harder: its optimal lap
+wants more than 8.5 MJ, so at Monza "8.5 MJ" is a binding cap in the slow world and an
+uncapped lap in the fast world. The slow lap reaches the cap at ~88 % of the lap, in
+the Parabolica braking zone (the start of the ladder window W6); the fast lap still
+harvests 6.56 MJ, above the reported 5 MJ Monza limit, so a 5 MJ cap would bind in both
+worlds. Realism note (recorded, not judged): the measured pole 81.786 s now sits inside
+the bracket (fast 8.0 s faster, slow 0.51 s slower); in v19 both worlds were faster.
+The 'uncapped' framing of 8.5 MJ in ladder_w8.py (decision 29b (a)) and MZ4 rest on the
+v19 result; their v20 form is a separate decision.
+
 Run (repo root; up to 6 solves, ~10-35 min each in v19; one world per terminal is fine:
   --world fast / --world slow)
   .venv\\Scripts\\python -u scripts\\cap_check_circuit.py run > data\\cap_check_v20_run.txt 2>&1
