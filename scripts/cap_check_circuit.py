@@ -56,9 +56,36 @@ stands (8.5 MJ slack in both worlds); the fast-world optimal harvest is 5.44, no
 MJ, so a 5 MJ cap WOULD bind in the fast world too. Lesson: a single start is not the
 optimum -- read caps off the best-of.
 
-Run
-  .venv\\Scripts\\python -u scripts\\cap_check_circuit.py run    > data\\cap_check_run.txt 2>&1
-  .venv\\Scripts\\python scripts\\cap_check_circuit.py report     > data\\cap_check_report.txt 2>&1
+The record above is the v19 baseline (A2, NTM 44, q_d [0.3518, 0.4163], one start).
+
+v20 (decision 39 (b), registered BEFORE the run). The car changed: C5.2.8 ii deploys
+350 kW up to 337.5 km/h (A2 tapered from 290), m 772 kg, Monza q_d [0.3516, 0.6311]
+(the slow world is far draggier than v19's 0.4163), q_l^C 3.905. More deploy demand
+and more drag both point to more harvest, so "8.5 MJ is slack" is re-measured, and on
+the BEST-OF of three starts per world (the v19 correction: one start can be a slow
+local optimum). Starts: base, pert, pert1 = ladder_w8.STARTS_K3, saved where the Step 5
+ladder reads its R26 Monza references (data/mesh_conv/monza/<world>/R26-<FORM>/), so no
+solve is wasted. Best-of = the fastest successful lap at the nominal final eps (the
+mesh_convergence.load_best rule). Suzuka control: each world's R26 8.5 MJ laps from
+the noise-floor run (8 starts), best-of per world; no solve.
+Stop rule: a world whose three starts all fail is recorded and the check stops for
+that world; the decision 31b warm start is used only by a separate decision.
+Checks (PASS / FAIL):
+  C1  every Monza lap: harvest integrated from the saved P_k(s) within C1_TOL (0.1 MJ)
+      of the solver's harvest
+Predictions (PASS / PREDICTION MISSED):
+  P-B  the Monza best-of 8.5 MJ lap is NOT binding in either world
+  P-H  the Monza best-of harvest rises above v19 in both worlds: fast > 5.44 MJ (the
+       v19 best-of), slow > 6.838 MJ (the v19 'base' lap; its best-of is not recorded)
+  P-S  the Suzuka control best-of is binding in both worlds
+Figures: cap_check_monza_validation.png (best-of v(s) per world, other starts thin);
+cap_check_monza_engineering.png (cumulative harvest of each best-of, Monza and Suzuka,
+with the cap).
+
+Run (repo root; up to 6 solves, ~10-35 min each in v19; one world per terminal is fine:
+  --world fast / --world slow)
+  .venv\\Scripts\\python -u scripts\\cap_check_circuit.py run > data\\cap_check_v20_run.txt 2>&1
+  .venv\\Scripts\\python scripts\\cap_check_circuit.py report > data\\cap_check_v20_report.txt 2>&1
 """
 import argparse
 import sys
@@ -74,10 +101,12 @@ from stresstest.world.circuits import WORLDS                          # noqa: E4
 HERE = Path(__file__).resolve().parent
 KEY = "monza"
 VERSION_STEM, VERSION = "r26", "R26"
-DS, CAP, START = 6.0, 8.5, "base"
+DS, CAP = 6.0, 8.5
+STARTS = ("base", "pert", "pert1")          # = ladder_w8.STARTS_K3 (test)
 SHADOW_EPS = 1e-3
 HARV_TOL = 0.05
 C1_TOL = 0.1
+V19_HARVEST = {"fast": 5.44, "slow": 6.838}  # P-H basis (fast best-of, slow 'base')
 
 
 # ----------------------------------------------------------------- kernel -------
@@ -92,21 +121,39 @@ def binding(harvest, shadow, cap):
     return bool(shadow > SHADOW_EPS and harvest >= cap - HARV_TOL)
 
 
+def lap_ok(d):
+    """Counts for the best-of: solved, successful, at the nominal final eps."""
+    return (d is not None and not d["failed"] and d["success"]
+            and bool(np.isclose(d["eps_final"], mc.EPS_COEF * d["h"] / mc.POLISH_RATIO)))
+
+
+def best_of(laps):
+    """Start name of the fastest lap_ok lap in {start: lap dict}, or None."""
+    ok = [k for k, d in laps.items() if lap_ok(d)]
+    return min(ok, key=lambda k: laps[k]["lap"]) if ok else None
+
+
 # ----------------------------------------------------------------- driver -------
-def lap_file(world):
-    return mc.results_dir(VERSION, KEY, world) / f"ds{DS:g}_r{CAP:g}_{START}.npz"
+def monza_dir(world):
+    return mc.results_dir(VERSION, KEY, world)
 
 
-def run():
-    for w in WORLDS:
-        f = lap_file(w)
-        if mc.stamped_exists(f):
-            print(f"--- {KEY}/{w}: {f.name} on disk, not re-solved", flush=True)
+def lap_file(world, start):
+    return monza_dir(world) / f"ds{DS:g}_r{CAP:g}_{start}.npz"
+
+
+def run(worlds=WORLDS):
+    for w in worlds:
+        todo = [st for st in STARTS if not mc.stamped_exists(lap_file(w, st))]
+        if not todo:
+            print(f"--- {KEY}/{w}: all {len(STARTS)} starts on disk, none re-solved",
+                  flush=True)
             continue
-        mc.OUT = mc.results_dir(VERSION, KEY, w)
+        mc.OUT = monza_dir(w)
         mc.OUT.mkdir(parents=True, exist_ok=True)
         ctx = mc.setup(VERSION_STEM, KEY, w)
-        mc.solve_one(ctx, DS, CAP, START)
+        for st in todo:
+            mc.solve_one(ctx, DS, CAP, st)
 
 
 def load(f):
@@ -118,89 +165,121 @@ def load(f):
     cum = cumulative_harvest(d["s"], d["v"], d["p_k"])
     return dict(failed=False, name=f.name, success=bool(d["success"]), lap=float(d["lap"]),
                 harvest=float(d["harvest"]), shadow=float(d["shadow"]), s=d["s"],
-                v=d["v"], cum=cum)
+                v=d["v"], cum=cum, eps_final=float(d["eps_final"]), h=float(d["h"]))
 
 
-def collect():
-    out = {}
-    for w in WORLDS:
-        f = lap_file(w)
-        out[w] = load(f) if f.exists() else None
-    sz = {}
-    for f in sorted(mc.results_dir(VERSION).glob(f"ds{DS:g}_r{CAP:g}_*.npz")):
-        d = load(f)
-        if not d["failed"] and d["success"]:
-            sz[f.stem.split("_")[-1]] = d
-    best = min(sz, key=lambda k: sz[k]["lap"]) if sz else None
-    return out, sz, best
+def collect(worlds=WORLDS):
+    """({world: {start: lap or None}} for Monza, {world: {start: lap}} Suzuka control)."""
+    mz, sz = {}, {}
+    for w in worlds:
+        mz[w] = {st: (load(lap_file(w, st)) if lap_file(w, st).exists() else None)
+                 for st in STARTS}
+        sz[w] = {f.stem.split("_", 2)[2]: load(f) for f in
+                 sorted(mc.results_dir(VERSION, "suzuka", w).glob(f"ds{DS:g}_r{CAP:g}_*.npz"))}
+    return mz, sz
 
 
 def tag(ok, pred=True):
     return "PASS" if ok else ("PREDICTION MISSED" if pred else "FAIL")
 
 
-def report(out, sz, best):
-    print(f"=== recharge cap check: {CAP:g} MJ, {VERSION}, ds {DS:g}, start '{START}' "
-          f"(decision 29b measurement) ===")
-    ok_c1, nb = True, []
-    for w, d in out.items():
-        if d is None:
-            print(f"--- Monza/{w}: no lap yet (run first)")
-            nb.append(None)
+def report(mz, sz):
+    print(f"=== recharge cap check v20: {CAP:g} MJ, {VERSION}, ds {DS:g}, starts "
+          f"{', '.join(STARTS)}, best-of per world (decision 39 (b)) ===")
+    ok_c1, pb, ph, ps = True, {}, {}, {}
+    for w, laps in mz.items():
+        for st, d in laps.items():
+            if d is None:
+                print(f"--- Monza/{w} {st}: no lap yet (run first)")
+                continue
+            if d["failed"]:
+                print(f"--- Monza/{w} {st}: solve FAILED ({d['name']})")
+                continue
+            c1 = abs(d["cum"][-1] - d["harvest"]) <= C1_TOL
+            ok_c1 &= c1
+            b = binding(d["harvest"], d["shadow"], CAP)
+            print(f"--- Monza/{w} {st}: lap {d['lap']:.3f} s (success {d['success']}, "
+                  f"{'comparable' if lap_ok(d) else 'NOT comparable'}), harvest "
+                  f"{d['harvest']:.3f} MJ, shadow {d['shadow']:.4f} s/MJ -> "
+                  f"{'BINDING' if b else 'NOT binding'}; integrated {d['cum'][-1]:.3f} MJ "
+                  f"(C1 {tag(c1, False)})")
+        bk = best_of(laps)
+        done = [d for d in laps.values() if d is not None]
+        if bk is None:
+            if len(done) == len(STARTS):
+                print(f"    Monza/{w}: STOP -- no successful comparable start (recorded; "
+                      f"the 31b warm start only by a separate decision)")
+            else:
+                print(f"    Monza/{w}: no best-of yet")
             continue
-        if d["failed"]:
-            print(f"--- Monza/{w}: solve FAILED ({d['name']})")
-            nb.append(None)
+        db = laps[bk]
+        pb[w] = not binding(db["harvest"], db["shadow"], CAP)
+        ph[w] = db["harvest"] > V19_HARVEST[w]
+        print(f"    Monza/{w} best-of '{bk}': {db['lap']:.3f} s, harvest {db['harvest']:.3f} MJ "
+              f"(v19 {V19_HARVEST[w]:g}), shadow {db['shadow']:.4f} -> "
+              f"{'NOT binding' if pb[w] else 'BINDING'}")
+    for w, laps in sz.items():
+        bk = best_of(laps)
+        if bk is None:
+            print(f"--- Suzuka/{w} control: no R26 {CAP:g} MJ ds-{DS:g} lap found")
             continue
-        c1 = abs(d["cum"][-1] - d["harvest"]) <= C1_TOL
-        ok_c1 &= c1
-        b = binding(d["harvest"], d["shadow"], CAP)
-        nb.append(not b)
-        print(f"--- Monza/{w}: lap {d['lap']:.3f} s (success {d['success']}), harvest "
-              f"{d['harvest']:.3f} MJ, shadow {d['shadow']:.4f} s/MJ -> "
-              f"{'BINDING' if b else 'NOT binding'}; integrated {d['cum'][-1]:.3f} MJ "
-              f"(C1 {tag(c1, False)})")
-    if sz:
-        print(f"--- Suzuka control (R26 {CAP:g} MJ laps on disk): " + ", ".join(
-            f"{k}: harvest {d['harvest']:.3f}, shadow {d['shadow']:.4f}" for k, d in sz.items()))
-        db = sz[best]
-        bs = binding(db["harvest"], db["shadow"], CAP)
-        print(f"P-S Suzuka best-of ({best}, {db['lap']:.3f} s) binding : {tag(bs)}")
+        db = laps[bk]
+        ps[w] = binding(db["harvest"], db["shadow"], CAP)
+        hv = [d["harvest"] for d in laps.values() if lap_ok(d)]
+        sh = [d["shadow"] for d in laps.values() if lap_ok(d)]
+        print(f"--- Suzuka/{w} control ({len(hv)} laps): harvest {min(hv):.3f}-{max(hv):.3f} "
+              f"MJ, shadow {min(sh):.3f}-{max(sh):.3f} s/MJ; best-of '{bk}' {db['lap']:.3f} s "
+              f"{'BINDING' if ps[w] else 'NOT binding'}")
+    print(f"C1 harvest consistency (every Monza lap)        : {tag(ok_c1, False)}")
+    worlds = list(mz)
+    if all(w in pb for w in worlds):
+        print(f"P-B Monza best-of NOT binding in either world  : {tag(all(pb.values()))}")
+        print(f"P-H Monza best-of harvest above v19, both worlds : {tag(all(ph.values()))}")
     else:
-        print("--- Suzuka control: no R26 8.5 MJ ds-6 laps found on disk")
-    print(f"C1 harvest consistency (Monza laps)        : {tag(ok_c1, False)}")
-    if all(x is not None for x in nb):
-        print(f"P-B Monza 8.5 MJ NOT binding in either world : {tag(all(nb))}")
+        print("P-B / P-H: not judged (a world has no best-of)")
+    if all(w in ps for w in sz):
+        print(f"P-S Suzuka control binding in both worlds       : {tag(all(ps.values()))}")
 
 
-def make_figures(out, sz, best):
+def make_figures(mz, sz):
     import matplotlib.pyplot as plt
+    cols = {"fast": "tab:blue", "slow": "tab:orange"}
     fig, ax = plt.subplots(figsize=(11, 4.2))
-    for w, d in out.items():
-        if d and not d["failed"]:
-            ax.plot(d["s"], d["v"] * 3.6, lw=1.1, label=f"Monza {w}: {d['lap']:.3f} s")
+    for w, laps in mz.items():
+        bk = best_of(laps)
+        for st, d in laps.items():
+            if not lap_ok(d):
+                continue
+            best = st == bk
+            ax.plot(d["s"], d["v"] * 3.6, color=cols.get(w), lw=1.3 if best else 0.5,
+                    alpha=1.0 if best else 0.5,
+                    label=f"Monza {w} {st}: {d['lap']:.3f} s" + (" (best-of)" if best else ""))
     ax.set_xlabel("lap distance s [m]")
     ax.set_ylabel("T2 speed [km/h]")
-    ax.set_title(f"Monza {VERSION} T2 reference laps at {CAP:g} MJ (ds {DS:g}, start {START})")
-    ax.legend(fontsize=8)
+    ax.set_title(f"Monza {VERSION} T2 laps at {CAP:g} MJ (ds {DS:g}); thick = best-of per world")
+    ax.legend(fontsize=7, ncol=2)
     ax.grid(alpha=0.3)
     fig.tight_layout()
     fig.savefig(HERE / f"cap_check_{KEY}_validation.png", dpi=130)
     plt.close(fig)
 
     fig, ax = plt.subplots(figsize=(11, 4.2))
-    for w, d in out.items():
-        if d and not d["failed"]:
-            ax.plot(d["s"] / d["s"][-1], d["cum"], lw=1.4,
-                    label=f"Monza {w}: {d['harvest']:.2f} MJ, shadow {d['shadow']:.3f}")
-    if best:
-        db = sz[best]
-        ax.plot(db["s"] / db["s"][-1], db["cum"], "k--", lw=1.0,
-                label=f"Suzuka best-of ({best}): {db['harvest']:.2f} MJ, shadow {db['shadow']:.3f}")
+    for w, laps in mz.items():
+        bk = best_of(laps)
+        if bk:
+            d = laps[bk]
+            ax.plot(d["s"] / d["s"][-1], d["cum"], color=cols.get(w), lw=1.4,
+                    label=f"Monza {w} ({bk}): {d['harvest']:.2f} MJ, shadow {d['shadow']:.3f}")
+    for w, laps in sz.items():
+        bk = best_of(laps)
+        if bk:
+            d = laps[bk]
+            ax.plot(d["s"] / d["s"][-1], d["cum"], "--", color=cols.get(w), lw=1.0,
+                    label=f"Suzuka {w} ({bk}): {d['harvest']:.2f} MJ, shadow {d['shadow']:.3f}")
     ax.axhline(CAP, color="tab:red", lw=1, label=f"C5.2.10 cap {CAP:g} MJ")
     ax.set_xlabel("fraction of the lap")
     ax.set_ylabel("cumulative harvest [MJ]")
-    ax.set_title("Where the lap harvests, and whether it reaches the cap")
+    ax.set_title("Where the lap harvests, and whether it reaches the cap (best-of per world)")
     ax.legend(fontsize=8)
     ax.grid(alpha=0.3)
     fig.tight_layout()
@@ -211,12 +290,14 @@ def make_figures(out, sz, best):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("cmd", choices=("run", "report"))
+    ap.add_argument("--world", nargs="+", choices=WORLDS, default=list(WORLDS))
     a = ap.parse_args()
+    worlds = tuple(a.world)
     if a.cmd == "run":
-        run()
-    out, sz, best = collect()
-    report(out, sz, best)
-    make_figures(out, sz, best)
+        run(worlds)
+    mz, sz = collect(worlds)
+    report(mz, sz)
+    make_figures(mz, sz)
     print(f"\nfigures: scripts/cap_check_{KEY}_{{validation,engineering}}.png")
 
 
