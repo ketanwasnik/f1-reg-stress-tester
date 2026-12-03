@@ -285,6 +285,86 @@ S_4 is on the max side (min side 278.6-280.6 km/h in all eight sets). Limits: on
 window, one circuit, T2 only; corner speeds -52 km/h median (v17) -- W8 starts at the
 hairpin exit, the one corner the model matches; R ratio is denominator-sensitive
 (a5 3.54): quote S_8.5 and S_4 with it.
+(Everything above from "A-priori" down -- P1-P6, Q1-Q3, the run records and the
+verdict -- is v19, solved under the withdrawn A2 reading; kept as written.)
+
+v20 SUZUKA W8 REGISTRATION (decisions 41-45), registered before the run. Worlds fast
+(q_d 0.4798) / slow (q_d 0.9347), live grip, Suzuka cap grid 112.1429 m/s, dT the
+declared 24.9 ms. Every v20 Suzuka result carries the world tag.
+  41 (b)  v20 gets its own predictions (V1-V14) and checks (B-*), judged per world.
+          P1-P6 / Q1-Q3 rest on the A2 curve (knee 290 kph, cut-off 345); the report
+          prints them as "v19-registered, for comparison only, NOT a v20 verdict".
+  42 (c)  slow world: K = 8 for every set and cap, reference = best of 8 (the 5 ms
+          gate is then redundant, printed so). Basis: the R26 slow noise floor --
+          at 4 MJ base / pert / pert1 97.347 / 97.347 / 97.349 s sit in one basin
+          27 ms above pert6 (97.320 s), which the 5 ms gate cannot see; at 8.5 MJ the
+          gate fired only because pert landed 78 ms away. Fast world unchanged (one
+          optimum, best-of-8 range <= 3 ms).
+Quali deploy caps (kW, v in kph; rulebook files):
+  r26            min(350, 7100 - 20v): 350 to 337.5, 0 at 355
+  r26_l_deploy, r27   flat 300 (crosses r26 at 7100 - 20v = 300: v = 340)
+  r26_l_ers      min(375, 7100 - 20v): 375 to 336.25, = r26 from 337.5
+  r27_a5         300 to 300, 1800 - 5v to 340, 6900 - 20v, 0 at 345 (<= r27 everywhere)
+  r27_a7         flat 375 (>= r27 everywhere)
+R26 W8 reference peaks (noise-floor laps): fast 337.7 / 312.9, slow 290.4 / 283.7
+km/h (8.5 / 4 MJ). G0 QSS lap peaks: grid_preflight.py.
+Nested pairs (NEST_PAIRS, sup / sub: every lap legal under sub is legal under sup,
+so sup cannot be slower):
+  dep   r26 / r26_l_deploy  slow only: both QSS laps stay below 340 (317.2 / 309.9),
+                            where 300 <= the r26 curve; fast laps pass 340 (no nesting)
+  ers   r26_l_ers / r26     deploy and harvest bound (C5.2.7, both signs) raised, any speed
+  fuel  r26_l_fuel / r26    C5.2.3 +5 %; C5.2.4 0.284N + 168 >= 0.27N + 165 at every rpm
+                            (both meet their cap at 10500); C5.2.5 identical; P_ice,max
+                            only loosens the traction and partial-load harvest bounds
+  soc   r26_l_soc / r26     box 0 <= E <= window, E(0) full, E(L) free: an R26 lap
+                            shifted up 0.5 MJ is legal -> +0.5 MJ usable energy
+  a7    r27_a7 / r27        375 >= 300 at every speed
+  a5    r27 / r27_a5        a5 <= 300 at every speed
+Checks (PASS / FAIL; a FAIL is a solver-basin finding, not physics), both caps:
+  B-<pair>[w]  lap(sup) - lap(sub) <= +5 ms (NEST_GAP_S), in each world the pair nests
+  B-qss[w]     every set's reference max v <= its G0 QSS peak + 0.6 km/h (QSS deploys
+               at the cap with no energy limit: an upper bound)
+Predictions (PASS / PREDICTION MISSED), both caps unless stated; lap margins 5 ms,
+phi resolution 0.6 km/h, S resolution 1.2 km/h:
+  V1[slow]  lap(r26_l_deploy) - lap(r26) > +5 ms (margin is noise only, no magnitude)
+  V2[w]     phi_ref(r26_l_deploy) < phi_ref(r26) - 0.6: 50 kW less below 340 kph and
+            every R26 W8 peak sits below 340. Likeliest miss: fast 8.5 MJ (peak 337.7,
+            the binding cap may move energy onto W8)
+  V3[w]     lap(r26) - lap(r26_l_ers) > +5 ms. Zero if the R26 lap never touches the
+            350 kW bound: the report prints the metres at the C5.2.7 bound (deploy /
+            harvest) per reference, so a miss can be read
+  V4[w]     phi_ref(r26_l_ers) > phi_ref(r26) + 0.6 (+25 kW on every W8 run-up).
+            Likeliest miss: 4 MJ (energy, not power, binds)
+  V5[w]     lap(r26) - lap(r26_l_fuel) > +5 ms
+  V6[w]     phi_ref(r26_l_fuel) > phi_ref(r26) + 0.6. Likeliest miss: 4 MJ (the v19
+            equivalent missed there). Disclosed: +5 % fuel -> +5 % power only at fixed
+            eta_th (ASSUMED)
+  V7[w]     lap(r26) - lap(r26_l_soc) > +5 ms (order 0.1 s expected; not a threshold)
+  V8[w]     phi_ref(r26_l_soc) > phi_ref(r26) + 0.6. Likeliest miss: fast 8.5 MJ
+            (peak on the 337.5 knee; above it deploy falls 20 kW per kph). Disclosed:
+            "+0.5 MJ free" rests on E(0) full / E(L) free (T2 quali reading)
+  V9[w]     S_4(r27) - S_4(r26) > +1.2 km/h (decision 43 (i): re-tests the v19
+            hypothesis). Likeliest miss: slow (the deploy rung costs 50 kW at every W8
+            speed; the prior on the direction is two-sided)
+  V10[w]    lap(r27) - lap(r27_a7) > +5 ms AND phi_ref(r27_a7) > phi_ref(r27) + 0.6
+  V11[w]    lap(r27_a5) - lap(r27) > +5 ms (both worlds' laps pass 300 kph: QSS a5
+            341.3 / 308.4, r27 368.4 / 312.7)
+  V12[fast] phi_ref(r27_a5) < phi_ref(r27) - 0.6 (R26 fast W8 peaks sit above 300,
+            where a5 gives 115-300 kW)
+  V13[slow] |S_4(r27_a5) - S_4(r27)| <= 1.2 AND |phi_ref_4(a5) - phi_ref_4(r27)| <=
+            0.6 km/h (decision 44 (i): identical caps below 300 kph). Likeliest miss:
+            r27's 4 MJ max-side W8 peak passes 300 kph (printed beside the verdict)
+  V14[fast] the reference max v of r26_l_deploy, r27, r27_a7 > 355 km/h (decision 45
+            (i): R26's own C5.2.8 ii cut-off, REG). QSS allows 365.2 / 368.4 / 380.5.
+            Likeliest miss: 4 MJ
+No prior, printed only: every rung's spreads; S_8.5 and R in both worlds (slow world
+also flagged REFERENCE-SENSITIVE, decision 35); fast-world lap of r26_l_deploy; r27
+lap and peaks; every top speed outside V14.
+Run (per world; one run per world at a time):
+  .venv\\Scripts\\python scripts\\ladder_w8.py plan --world fast
+  .venv\\Scripts\\python -u scripts\\ladder_w8.py run --world fast > data\\ladder_suzuka_fast_run.txt 2>&1
+  (then --world slow), and:
+  .venv\\Scripts\\python scripts\\ladder_w8.py report > data\\ladder_suzuka_report.txt 2>&1
 
 Modes:
   plan   : list every pending solve (references, escalations, envelopes), no solve
@@ -354,11 +434,30 @@ SHADOW_EPS = 1e-3          # s/MJ; MZ4 "uncapped" test (cap_check_circuit.py)
 MZ4_V20 = {"fast": "uncapped", "slow": "binding"}   # decision 40 (a): MZ4 per world
 # Monza predictions (decision 29g, registered before the run; Rule 13)
 MZ_SETS = ("r26", "r27")   # decision 29a (i)
+# Suzuka W8 v20 registration (decisions 41-45, registered before the Step 5 run)
+FORCE_K8_WORLDS = ("slow",)       # decision 42 (c): K = 8 for every set and cap
+NEST_GAP_S = ESC_GAP_S            # nested-pair checks and lap predictions: 5 ms margin
+V14_KMH = 355.0                   # REG: R26 C5.2.8 ii cut-off (decision 45 (i))
+V14_SETS = ("r26_l_deploy", "r27", "r27_a7")
+A5_KNEE_KMH = 300.0               # r27_a5 quali knee (rulebook file; printed beside V13)
+# Nested pairs (sup, sub): every lap legal under sub is legal under sup, so sup cannot
+# be slower. Worlds where the nesting holds; the derivation is in the docstring.
+NEST_PAIRS = {"dep": ("r26", "r26_l_deploy", ("slow",)),
+              "ers": ("r26_l_ers", "r26", ("fast", "slow")),
+              "fuel": ("r26_l_fuel", "r26", ("fast", "slow")),
+              "soc": ("r26_l_soc", "r26", ("fast", "slow")),
+              "a7": ("r27_a7", "r27", ("fast", "slow")),
+              "a5": ("r27", "r27_a5", ("fast", "slow"))}
 
 
 def suzuka_ctx():
     """Suzuka W8: the full set list, the rungs, the attribution, P1-P6 / Q1-Q3."""
     return CIRCUIT == "suzuka"
+
+
+def force_k8():
+    """Decision 42 (c): Suzuka slow world -> K = 8 for every set and cap."""
+    return CIRCUIT == "suzuka" and WORLD in FORCE_K8_WORLDS
 
 
 def ctx_label():
@@ -404,11 +503,15 @@ def ref_ok(d):
             and bool(np.isclose(float(d["eps_final"]), float(d["eps_nominal"]))))
 
 
-def starts_used(laps_ok, attempted):
+def starts_used(laps_ok, attempted, force=False):
     """The pre-registered start set for one (set, cap). laps_ok: {start: lap_s} of the
     solved-and-OK starts; attempted: every start with a file on disk (failed too).
     Escalation is judged only once all K = 3 starts were attempted (Debug: judged on
-    an empty folder it escalated every set). Returns (starts required, escalated?)."""
+    an empty folder it escalated every set). force (decision 42 (c), Suzuka slow
+    world): K = 8 from the start, the 5 ms gate redundant. Returns (starts required,
+    escalated?)."""
+    if force:
+        return STARTS_K8, True
     if not all(s in attempted for s in STARTS_K3):
         return STARTS_K3, False
     k3 = {s: laps_ok[s] for s in STARTS_K3 if s in laps_ok}
@@ -459,7 +562,7 @@ def analyse(inp):
         for cap in caps:
             refs = s["refs"].get(cap, {})
             laps_ok = {k: float(d["lap"]) for k, d in refs.items() if ref_ok(d)}
-            need, esc = starts_used(laps_ok, set(refs))
+            need, esc = starts_used(laps_ok, set(refs), bool(inp.get("force_k8", False)))
             row["esc"][cap] = esc
             have_all = all(k in refs for k in need)
             rk = ranked(laps_ok, need)
@@ -590,6 +693,130 @@ def analyse(inp):
     return out
 
 
+def v20_judge(res, inp, world):
+    """Suzuka W8 v20 checks (B-*) and predictions (V1-V14) for one world (decisions
+    41-45). Pure: reads analyse()'s rows and the lite references in inp; inp may carry
+    qss_peak {stem: m/s}. Returns (checks, preds, info): {key: True / False / None
+    (n/a)}, info {key: text with the numbers behind the verdict}. Keys outside the
+    world they were registered for are absent."""
+    caps = tuple(inp["caps_ref"])
+    lo = min(caps)
+    rows = res["rows"]
+    gap_ms = NEST_GAP_S * 1e3
+    checks, preds, info = {}, {}, {}
+
+    def ref(st, c):
+        r = rows.get(st)
+        return r["ref"].get(c) if r else None
+
+    def lap_ms(st, c):
+        x = ref(st, c)
+        return None if x is None else x["lap"] * 1e3
+
+    def phi(st, c):                                    # reference W8 peak [km/h]
+        x = ref(st, c)
+        return None if x is None else x["phi"] * MS_TO_KMH
+
+    def spread(st, c):
+        r = rows.get(st)
+        return r["S"].get(c) if r and r["complete"] else None
+
+    def v_max(st, c):                                  # whole-lap top speed [km/h]
+        x = ref(st, c)
+        if x is None:
+            return None
+        d = inp["sets"][st]["refs"][c].get(x["start"])
+        v = None if d is None else d.get("v_max")
+        return None if v is None or not np.isfinite(v) else v * MS_TO_KMH
+
+    def per_cap(f):
+        """[f(c) for both caps], or None if any is n/a."""
+        out = [f(c) for c in caps]
+        return None if any(x is None for x in out) else out
+
+    def fmt(vals, unit):
+        return ", ".join(f"{c:g} MJ {v:+.1f} {unit}" for c, v in zip(caps, vals))
+
+    # nested pairs: check (wrong way <= 5 ms) and lap prediction (right way > 5 ms)
+    lap_pred = {"dep": "V1", "ers": "V3", "fuel": "V5", "soc": "V7", "a7": "V10",
+                "a5": "V11"}
+    lap_gain = {}
+    for name, (sup, sub, worlds) in NEST_PAIRS.items():
+        if world not in worlds:
+            continue
+        g = per_cap(lambda c: None if None in (lap_ms(sub, c), lap_ms(sup, c))
+                    else lap_ms(sub, c) - lap_ms(sup, c))   # + = sup faster
+        k = f"B-{name}[{world}]"
+        checks[k] = None if g is None else all(-x <= gap_ms for x in g)
+        lap_gain[name] = None if g is None else all(x > gap_ms for x in g)
+        if g is not None:
+            info[k] = f"lap({sub}) - lap({sup}): {fmt(g, 'ms')}"
+    for name, key in lap_pred.items():
+        if name in lap_gain and key != "V10":
+            preds[f"{key}[{world}]"] = lap_gain[name]
+
+    def dphi(a, b):                                   # phi(a) - phi(b) per cap
+        return per_cap(lambda c: None if None in (phi(a, c), phi(b, c))
+                       else phi(a, c) - phi(b, c))
+
+    for key, st, sign in (("V2", "r26_l_deploy", -1), ("V4", "r26_l_ers", +1),
+                          ("V6", "r26_l_fuel", +1), ("V8", "r26_l_soc", +1)):
+        d = dphi(st, BASE)
+        preds[f"{key}[{world}]"] = (None if d is None
+                                    else all(sign * x > RES_PHI_KMH for x in d))
+        if d is not None:
+            info[f"{key}[{world}]"] = f"phi({st}) - phi(r26): {fmt(d, 'km/h')}"
+    # V9: R26 -> R27 S_4
+    s27, s26 = spread(FULL, lo), spread(BASE, lo)
+    preds[f"V9[{world}]"] = None if None in (s27, s26) else (s27 - s26 > RES_S_KMH)
+    if None not in (s27, s26):
+        info[f"V9[{world}]"] = f"S_{lo:g}: r26 {s26:.1f} -> r27 {s27:.1f} km/h " \
+                               f"({s27 - s26:+.1f})"
+    # V10: a7 faster and higher W8 peak than r27
+    d7 = dphi("r27_a7", FULL)
+    v10 = lap_gain.get("a7")
+    preds[f"V10[{world}]"] = (None if v10 is None or d7 is None
+                              else bool(v10 and all(x > RES_PHI_KMH for x in d7)))
+    if d7 is not None:
+        info[f"V10[{world}]"] = f"phi(r27_a7) - phi(r27): {fmt(d7, 'km/h')}"
+    if world == "fast":                               # V12: a5 lowers the W8 peak
+        d5 = dphi("r27_a5", FULL)
+        preds["V12[fast]"] = None if d5 is None else all(x < -RES_PHI_KMH for x in d5)
+        if d5 is not None:
+            info["V12[fast]"] = f"phi(r27_a5) - phi(r27): {fmt(d5, 'km/h')}"
+        vm = {st: per_cap(lambda c, st=st: v_max(st, c)) for st in V14_SETS}
+        preds["V14[fast]"] = (None if any(v is None for v in vm.values())
+                              else all(x > V14_KMH for v in vm.values() for x in v))
+        info["V14[fast]"] = "; ".join(
+            f"{st} " + ("n/a" if v is None else
+                        "/".join(f"{x:.1f}" for x in v)) for st, v in vm.items()) \
+            + f" km/h (> {V14_KMH:g})"
+    if world == "slow":                               # V13: a5 = r27 on W8 at 4 MJ
+        sa5, pa5, p27 = spread("r27_a5", lo), phi("r27_a5", lo), phi(FULL, lo)
+        if None in (sa5, s27, pa5, p27):
+            preds["V13[slow]"] = None
+        else:
+            preds["V13[slow]"] = (abs(sa5 - s27) <= RES_S_KMH
+                                  and abs(pa5 - p27) <= RES_PHI_KMH)
+            mx = rows[FULL]["phi"].get((lo, "max"))
+            info["V13[slow]"] = (f"S_{lo:g} a5 - r27 {sa5 - s27:+.1f} km/h, phi_ref "
+                                 f"{pa5 - p27:+.2f} km/h; r27 {lo:g} MJ max side "
+                                 f"{mx * MS_TO_KMH:.1f} km/h (a5 knee "
+                                 f"{A5_KNEE_KMH:g})" if mx else "")
+    # B-qss: no reference lap above its set's QSS upper bound
+    qss = inp.get("qss_peak", {})
+    pairs = [(st, c) for st in rows for c in caps if v_max(st, c) is not None]
+    if qss and pairs and all(st in qss for st, _ in pairs):
+        over = {(st, c): v_max(st, c) - qss[st] * MS_TO_KMH for st, c in pairs}
+        checks[f"B-qss[{world}]"] = all(x <= RES_PHI_KMH for x in over.values())
+        worst = max(over, key=over.get)
+        info[f"B-qss[{world}]"] = (f"largest v_max - QSS peak {over[worst]:+.2f} km/h "
+                                   f"({worst[0]} {worst[1]:g} MJ)")
+    else:
+        checks[f"B-qss[{world}]"] = None
+    return checks, preds, info
+
+
 # ----------------------------------------------------------------- I/O --------
 def version_of(stem):
     from stresstest.rulebook.loader import load_rulebook
@@ -630,6 +857,22 @@ def common_dt():
     return nf.DT_DECLARED_S
 
 
+def ers_cap_of(stem):
+    from stresstest.rulebook.loader import load_rulebook
+    from collocate_gate1 import energy_rules
+    return float(energy_rules(load_rulebook(stem))["ers_cap"])
+
+
+def bound_metres(d, cap_kw):
+    """Metres of a saved lap at the C5.2.7 bound, deploy and harvest (nodes; the
+    ladder_w8_harvest.bound_use rule). Printed beside V3 (decision: fork (i))."""
+    from ladder_w8_harvest import bound_use
+    if "p_k" not in d or "s" not in d:
+        return None
+    b = bound_use(np.asarray(d["s"], float), d["p_k"], d.get("p_km"), cap_kw)
+    return dict(m_dep=b["node"]["m_dep"], m_harv=b["node"]["m_harv"])
+
+
 def load_ref_lite(stem, cap, start, nodes8):
     import mesh_convergence as mc
     from stresstest.physics.collocation import MODEL_FORM
@@ -639,8 +882,10 @@ def load_ref_lite(stem, cap, start, nodes8):
     if bool(d["failed"]):
         return dict(failed=True, success=False, lap=np.nan, eps_final=np.nan,
                     form_ok=False, j_reg=np.nan, phi_w8=np.nan, v_w8=None,
-                    eps_nominal=np.nan)
+                    eps_nominal=np.nan, v_max=np.nan, bound=None)
     return dict(failed=False, success=bool(d["success"]), lap=float(d["lap"]),
+                v_max=float(np.max(np.asarray(d["v"], float))),
+                bound=bound_metres(d, ers_cap_of(stem)),
                 eps_final=float(d["eps_final"]),
                 form_ok=str(d.get("model_form", "")) == MODEL_FORM,
                 j_reg=float(d["j_reg"]), phi_w8=float(np.max(np.asarray(d["v"])[nodes8])),
@@ -695,7 +940,22 @@ def gather(sets, nodes8, dT):
                if (d := load_env_lite(st, c, sd, e)) is not None}
         data[st] = dict(caps=caps, refs=refs, env=env)
     return dict(caps_ref=caps_of(BASE), dT=dT, w8_nodes=nodes8,
-                published=load_published(nodes8), sets=data)
+                published=load_published(nodes8), sets=data, force_k8=force_k8(),
+                qss_peak=load_qss_peaks())
+
+
+def load_qss_peaks():
+    """G0 QSS peak per set [m/s] for the run's circuit and world (grid_preflight.py
+    saved run); {} if that file or the world is absent (B-qss then n/a)."""
+    import grid_preflight as gp
+    d = gp.load_saved(CIRCUIT)
+    if d is None or WORLD is None:
+        return {}
+    worlds = [str(w) for w in d["worlds"]]
+    if WORLD not in worlds:
+        return {}
+    j = worlds.index(WORLD)
+    return {str(st): float(d["peak"][i, j]) for i, st in enumerate(d["sets"])}
 
 
 def w8_window():
@@ -735,7 +995,8 @@ def pending(stem, nodes8):
     for cap in caps_of(stem):
         refs = {k: load_ref_lite(stem, cap, k, nodes8) for k in STARTS_K8}
         laps_ok = {k: d["lap"] for k, d in refs.items() if ref_ok(d)}
-        need, _ = starts_used(laps_ok, {k for k, d in refs.items() if d is not None})
+        need, _ = starts_used(laps_ok, {k for k, d in refs.items() if d is not None},
+                                force_k8())
         ref_jobs += [(cap, k) for k in need if refs[k] is None]
         for est in ENV_STARTS:
             for side in SIDES:
@@ -757,7 +1018,8 @@ def plan(sets):
         print(f"  {st:<13s} [{version_of(st)}]  references {len(rj):2d}  envelopes {len(ej):2d}"
               + (f"   refs: {', '.join(f'{c:g}/{k}' for c, k in rj)}" if rj else ""))
     print(f"  total pending: {tot_r} reference + {tot_e} envelope solves "
-          f"(escalations appear here once a set's K = 3 laps are on disk)")
+          + ("(K = 8 forced in this world, decision 42 (c))" if force_k8() else
+             "(escalations appear here once a set's K = 3 laps are on disk)"))
 
 
 def run(sets, verbose=False):
@@ -796,7 +1058,8 @@ def run(sets, verbose=False):
             refs = {k: _npz(ref_file(st, cap, k)) for k in STARTS_K8}
             lite = {k: load_ref_lite(st, cap, k, nodes8) for k in STARTS_K8}
             laps_ok = {k: d["lap"] for k, d in lite.items() if ref_ok(d)}
-            need, _ = starts_used(laps_ok, {k for k, d in lite.items() if d is not None})
+            need, _ = starts_used(laps_ok, {k for k, d in lite.items() if d is not None},
+                                force_k8())
             rk = ranked(laps_ok, need)
             if not rk:                                     # every reference failed:
                 print(f"   {st} {cap:g} MJ {side} {est}: skipped (no successful "
@@ -916,13 +1179,54 @@ def print_report(res, inp):
         print("(P1-P6, Q1-Q3 are Suzuka W8's registered predictions: not judged here; "
               "the Monza predictions MZ1-MZ4 follow)")
         return
+    if WORLD is not None:
+        print_v20(res, inp, gate)
+    print("--- v19-registered P1-P6 / Q1-Q3 (decision 41 (b)): for comparison only, "
+          "NOT a v20 verdict ---")
     for k in ("P1", "P2", "P3", "P4", "P5", "P6", "Q1", "Q2", "Q3"):
         if k not in res["preds"]:
-            print(f"{k}: n/a (rows incomplete)")
+            print(f"  {k}: n/a (rows incomplete)")
         elif not gate:
-            print(f"{k}: withheld (a correctness check failed; data above stands)")
+            print(f"  {k}: withheld (a correctness check failed; data above stands)")
         else:
-            print(f"{k}: {pred(res['preds'][k])}")
+            print(f"  {k}: {'held' if res['preds'][k] else 'did not hold'} on v20 data")
+
+
+def print_v20(res, inp, gate):
+    """The v20 Suzuka W8 block for the run's world: references, top speed, C5.2.7
+    contact, then the checks and V-predictions (decisions 41-45)."""
+    caps = tuple(inp["caps_ref"])
+    print(f"--- v20 references, world {WORLD} (K = 8 forced: "
+          f"{'yes, 5 ms gate redundant' if inp.get('force_k8') else 'no'}) ---")
+    print("  set            " + "  ".join(
+        f"{c:g}MJ: start  v_max  QSS   dep_m  harv_m" for c in caps))
+    qss = inp.get("qss_peak", {})
+    for st, row in res["rows"].items():
+        cells = []
+        for c in caps:
+            x = row["ref"].get(c)
+            d = inp["sets"][st]["refs"][c].get(x["start"]) if x else None
+            vm = d.get("v_max") if d else None
+            b = d.get("bound") if d else None
+            q = qss.get(st)
+            cells.append(f"{(x['start'] if x else '-'):>6s} "
+                         + (f"{vm * MS_TO_KMH:6.1f}" if vm is not None and np.isfinite(vm)
+                            else "   n/a")
+                         + (f" {q * MS_TO_KMH:5.1f}" if q else "   n/a")
+                         + (f" {b['m_dep']:6.0f} {b['m_harv']:6.0f}" if b else
+                            "    n/a    n/a"))
+        print(f"  {st:<14s} " + "  ".join(cells))
+    if WORLD == "slow":
+        print("  FLAG: slow world, REFERENCE-SENSITIVE (decision 35): alternative optima "
+              "+25-32 ms sit at the dT budget edge; S_8.5 and R are printed, not judged")
+    checks, preds, info = v20_judge(res, inp, WORLD)
+    for k, v in checks.items():
+        print(f"{k}: {'n/a' if v is None else ok(v)}" + (f"   {info[k]}" if k in info else ""))
+    for k, v in preds.items():
+        txt = ("n/a (rows incomplete)" if v is None else
+               "withheld (a correctness check failed; data above stands)" if not gate
+               else pred(v))
+        print(f"{k}: {txt}" + (f"   {info[k]}" if k in info else ""))
 
 
 def make_figures(res, inp):
