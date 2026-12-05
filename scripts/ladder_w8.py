@@ -411,6 +411,23 @@ files move to <env dir>/run1/ (kept) and the ladder re-runs them on the new
 reference; run 1 verdicts stay as recorded above, and the affected verdicts (B-a5,
 V10[slow], V11[slow], the r27 slow 8.5 MJ rows) are re-judged as run 2 beside them.
 
+v20 SUZUKA RUN 2 RECORD (decision 46 (b); slow world, r27 8.5 MJ only; fast unchanged).
+  wref: 94.779 s, Solved_To_Acceptable_Level, 273 iters. W46 PASS (<= 94.786 + 1 ms).
+  r27 slow 8.5 MJ reference pert1 94.825 -> wref 94.779 s: all 8 K = 8 starts sat
+  46-62 ms above a basin the a5 warm start reached (about twice dT). The 4 run-1
+  envelope files are kept in <env dir>/run1/; the 4 re-solved on wref all converged.
+  L0-L3 PASS. B-a5[slow] PASS (8.5 MJ +6.8 ms, 4 MJ 0.0 ms).
+  Re-judged: V10[slow] still PREDICTION MISSED (phi +2.5 at 8.5 now passes; 4 MJ
+  +0.2 km/h below resolution); V11[slow] still PREDICTION MISSED (8.5 MJ +6.8 ms
+  passes; 4 MJ 0.0 ms). Every other verdict as run 1.
+  r27 slow 8.5 MJ, run 1 -> run 2 (printed, not judged): phi_ref 301.0 -> 300.0,
+  S_8.5 14.6 -> 16.0 km/h, R 1.50 -> 1.36 (R26 -> R27 dR 0.43 -> 0.29), lap
+  attribution total -464 -> -509 ms. The min-side second envelope start still gains
+  1.5 km/h (> 0.6): slow 8.5 MJ envelopes are not converged at resolution, as for
+  every set in this world.
+  Standing caveat: slow 8.5 MJ references are certified only where a nested pair
+  exists; r27 shows that 8 starts can sit about twice dT above the basin.
+
 Modes:
   plan   : list every pending solve (references, escalations, envelopes), no solve
   run    : solve what is missing, resumable; one .npz per solve. References land in
