@@ -74,7 +74,7 @@ as ladder_w8_v19).
   window    W6 = the main straight, Parabolica -> Rettifilo (5090 -> 882 m, wraps):
             credible (windows_circuit.py). Named by its index in the NOMINAL (mu x1.0)
             build and required to be the same apex pair in the world's build -- at mu
-            x0.9 an extra boundary shifts later indices by one (sandbox finding).
+            x0.9 an extra boundary shifts later indices by one.
   dT        Suzuka's R26 24.9 ms, held (decision 27 extended to every circuit/world)
   folders   references data/mesh_conv/monza/<world>/<VER>-<FORM>/ (the cap-check 8.5
             'base' laps are reused); envelopes data/envelope/ladder_monza_W06/<world>/
@@ -366,6 +366,51 @@ Run (per world; one run per world at a time):
   (then --world slow), and:
   .venv\\Scripts\\python scripts\\ladder_w8.py report > data\\ladder_suzuka_report.txt 2>&1
 
+v20 SUZUKA RUN 1 RECORD (both worlds; every solve converged, no grid breach). L0-L3
+PASS in both worlds.
+  fast  checks B-ers, B-fuel, B-soc, B-a7, B-a5, B-qss PASS (largest v_max - QSS
+        -0.43 km/h). One basin per set; second envelope start gains <= 0.3 km/h.
+        PASS: V3, V5, V6, V7, V8, V11.
+        PREDICTION MISSED (recorded): V2 (8.5 -0.9, 4 MJ +0.7 km/h: wrong way at 4),
+        V4 (+0.000 / -0.006 km/h: the W8 peak does not move), V9 (S_4 24.23 -> 25.43,
+        +1.198 against 1.2: below resolution), V10 (a7 W8 peaks -1.0 / -1.9 km/h with
+        laps 614 / 286 ms faster), V12 (8.5 -10.0, 4 MJ +1.0 km/h), V14 (8.5 MJ:
+        r26_l_deploy 353.4; 4 MJ: all 329-336 km/h).
+        R26 -> R27: lap -214 / -587 ms, phi_ref +5.8 / +8.2 km/h, S_8.5 -2.5, S_4 +1.2
+        km/h, R 1.23 -> 1.48. Lap attribution: fuel -458 / -545, deploy +386 / +183,
+        soc -154 / -260, ers -173 / -72 ms. r27_a5 8.5 MJ: harvest 7.61 MJ, shadow 0
+        (the taper removes the energy demand; the cap no longer binds).
+  slow  checks B-dep, B-ers, B-fuel, B-soc, B-a7, B-qss PASS; B-a5 FAIL: lap(r27_a5)
+        - lap(r27) = -38.7 ms at 8.5 MJ (a5 pert1 94.786 s, r27 best of 8 pert1 94.825
+        s). Every a5 lap is legal under r27, so r27's 8 starts missed a basin >= 38.7
+        ms better (more than dT): a solver-basin finding. 4 MJ: tie (96.447 s).
+        PASS: V1, V3, V5, V7, V13 (S_4 +0.1 km/h, phi_ref 0.00; r27 4 MJ max side
+        295.2 km/h, below the a5 knee).
+        PREDICTION MISSED (recorded): V2 (8.5 +5.6 wrong way, 4 MJ -2.1), V4 (0.0 /
+        -0.5), V6 (+0.1 / +1.2), V8 (+0.1 / +3.3), V9 (S_4 23.71 -> 21.82, -1.9 km/h:
+        the stated likeliest miss), V10 (+1.5 / +0.2), V11 (8.5 -38.7 ms = the B-a5
+        failure; 4 MJ 0.0 ms).
+  Lessons (bases, recorded; nothing re-judged):
+  - The W8 peak is set by energy allocation, not by power on the run-up: power rungs
+    (ers, a7, deploy) leave it flat or move it the wrong way; the energy rungs (fuel,
+    soc) raise it in the fast world. A cap that blocks deploy elsewhere (a5 at 4 MJ,
+    the deploy rung at 4 MJ) frees energy for W8.
+  - V11's basis used QSS peaks, which ignore the energy limit: at slow 4 MJ every set
+    tops out at 290.4 km/h (identical across sets: probably a grip-limited corner,
+    not verified), so the lap never reaches the a5 knee and a5 = r27.
+  - Slow 8.5 MJ phi_ref depends on the basin (best vs second-best reference W8 traces
+    differ by 4.4-14.1 km/h); the decision-35 flag should have covered phi_ref at
+    8.5 MJ as well as S_8.5 and R. Slow 8.5 MJ references are certified only where a
+    nested pair exists.
+DECISION 46 (b), registered before the run: one extra start for r27 slow 8.5 MJ,
+'wref', warm-started from r27_a5 pert1 (legal under r27), one stage at the nominal
+eps (mesh_convergence.solve_one warm_src path); ladder_w8_wref.py. Prediction W46:
+lap(r27 wref) <= lap(r27_a5 pert1) + 1 ms (solver tolerance). Stop rule: one start,
+accepted as it comes. If wref becomes r27's best start, r27's four 8.5 MJ envelope
+files move to <env dir>/run1/ (kept) and the ladder re-runs them on the new
+reference; run 1 verdicts stay as recorded above, and the affected verdicts (B-a5,
+V10[slow], V11[slow], the r27 slow 8.5 MJ rows) are re-judged as run 2 beside them.
+
 Modes:
   plan   : list every pending solve (references, escalations, envelopes), no solve
   run    : solve what is missing, resumable; one .npz per solve. References land in
@@ -440,6 +485,9 @@ NEST_GAP_S = ESC_GAP_S            # nested-pair checks and lap predictions: 5 ms
 V14_KMH = 355.0                   # REG: R26 C5.2.8 ii cut-off (decision 45 (i))
 V14_SETS = ("r26_l_deploy", "r27", "r27_a7")
 A5_KNEE_KMH = 300.0               # r27_a5 quali knee (rulebook file; printed beside V13)
+# Decision 46 (b): one extra reference start where a nested-pair check FAILED, warm-
+# started from the sub set's better lap (ladder_w8_wref.py). Counted only if it solved.
+EXTRA_STARTS = {("suzuka", "slow", "r27", 8.5): ("wref",)}
 # Nested pairs (sup, sub): every lap legal under sub is legal under sup, so sup cannot
 # be slower. Worlds where the nesting holds; the derivation is in the docstring.
 NEST_PAIRS = {"dep": ("r26", "r26_l_deploy", ("slow",)),
@@ -453,6 +501,11 @@ NEST_PAIRS = {"dep": ("r26", "r26_l_deploy", ("slow",)),
 def suzuka_ctx():
     """Suzuka W8: the full set list, the rungs, the attribution, P1-P6 / Q1-Q3."""
     return CIRCUIT == "suzuka"
+
+
+def ref_starts(stem, cap):
+    """Reference starts read for one (set, cap): K = 8 plus any decision-46 extra."""
+    return STARTS_K8 + EXTRA_STARTS.get((CIRCUIT, WORLD, stem, cap), ())
 
 
 def force_k8():
@@ -563,6 +616,8 @@ def analyse(inp):
             refs = s["refs"].get(cap, {})
             laps_ok = {k: float(d["lap"]) for k, d in refs.items() if ref_ok(d)}
             need, esc = starts_used(laps_ok, set(refs), bool(inp.get("force_k8", False)))
+            # decision 46 (b): an extra start joins the ranking only if it solved
+            need = tuple(need) + tuple(k for k in laps_ok if k not in STARTS_K8)
             row["esc"][cap] = esc
             have_all = all(k in refs for k in need)
             rk = ranked(laps_ok, need)
@@ -934,7 +989,7 @@ def gather(sets, nodes8, dT):
     data = {}
     for st in sets:
         caps = caps_of(st)
-        refs = {c: {k: d for k in STARTS_K8
+        refs = {c: {k: d for k in ref_starts(st, c)
                     if (d := load_ref_lite(st, c, k, nodes8)) is not None} for c in caps}
         env = {(c, sd, e): d for c in caps for sd in SIDES for e in ENV_STARTS
                if (d := load_env_lite(st, c, sd, e)) is not None}
@@ -1055,11 +1110,12 @@ def run(sets, verbose=False):
         order = [j for j in env_jobs if j[2] == "ref"] + \
                 [j for j in env_jobs if j[2] != "ref"]
         for cap, side, est in order:
-            refs = {k: _npz(ref_file(st, cap, k)) for k in STARTS_K8}
-            lite = {k: load_ref_lite(st, cap, k, nodes8) for k in STARTS_K8}
+            refs = {k: _npz(ref_file(st, cap, k)) for k in ref_starts(st, cap)}
+            lite = {k: load_ref_lite(st, cap, k, nodes8) for k in ref_starts(st, cap)}
             laps_ok = {k: d["lap"] for k, d in lite.items() if ref_ok(d)}
             need, _ = starts_used(laps_ok, {k for k, d in lite.items() if d is not None},
                                 force_k8())
+            need = tuple(need) + tuple(k for k in laps_ok if k not in STARTS_K8)
             rk = ranked(laps_ok, need)
             if not rk:                                     # every reference failed:
                 print(f"   {st} {cap:g} MJ {side} {est}: skipped (no successful "
