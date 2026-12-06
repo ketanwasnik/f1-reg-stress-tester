@@ -41,8 +41,8 @@ Protocol
             J*_reg + dT, eps = the reference's eps_final, termination
             collocation.ACCEPTABLE_TIGHT (the v15 policy). Two starts per side:
               'ref'  warm-started from the set's reference;
-              SECOND_START = 'xs' (decision 27 AMENDED, user, 22 Nov 2026): warm-
-              started from the OTHER side's 'ref' lap (cross-side; legal, same budget,
+              SECOND_START = 'xs':
+              warm started from the OTHER side's 'ref' lap (cross-side; legal, same budget,
               structurally different by ~one spread). Locked wording was 'ref2' (the
               second-fastest reference lap), kept as an option; amended because the
               escalation rule keeps the best two laps within 5 ms, so 'ref2' would
@@ -428,6 +428,81 @@ v20 SUZUKA RUN 2 RECORD (decision 46 (b); slow world, r27 8.5 MJ only; fast unch
   Standing caveat: slow 8.5 MJ references are certified only where a nested pair
   exists; r27 shows that 8 starts can sit about twice dT above the basin.
 
+v20 MONZA W6 REGISTRATION (decisions 47-50, registered before the run). Car and world as
+v20 Steps 1-4: R26 quali on C5.2.8 ii, m 772 kg, Monza q_d 0.3516 / 0.6311, q_l^C 3.905,
+mu x1.1 / x0.9, cap grid 120 m/s; dT 24.9 ms declared; caps 8.5 / 4 MJ (decision 40 (a)).
+  Form (decision 47 (b)): new MV-keys per world, from v20 bases. MZ1-MZ3 and A5M1 / A5M2
+  rest on the v19 car (A2: R26 cut off at 345 km/h) and are printed "for comparison
+  only, NOT a v20 verdict" (monza_comparison). MZ4 keeps its v20 form (decision 40 (a))
+  and is judged.
+  Sets: r26, r27, r27_a5 (MV_SETS, the default off Suzuka).
+  Quali deploy caps (kW, v in kph; rulebook files):
+    r26      min(350, 7100 - 20v): 350 to 337.5, 0 at 355
+    r27      flat 300
+    r27_a5   300 to 300, 1800 - 5v to 340, 6900 - 20v, 0 at 345
+    a5 <= r27 and a5 <= r26 at every speed (at 340 kph: r26 300, a5 100 kW).
+  K (decision 48 (b)): slow world K = 8 for every set and cap, reference = best of 8
+  (FORCE_K8). The v20 cap check found two R26 8.5 MJ basins 85 ms apart (base 82.379,
+  pert / pert1 82.294 s) that the 5 ms gate cannot see (the best two agree); at Suzuka
+  slow the best of 3 missed by 27 ms and r27's best of 8 by 46-62 ms. Fast world K = 3
+  + gate (one optimum in the cap check; the gate fired for a5 in v19).
+  Nested pair (decision 49 (b)): only a5 nests at Monza (sup r27, sub r27_a5: same set
+  but for the quali deploy cap, a5 <= 300 kW). r26 / r27 and r26 / a5 do not nest (R27
+  loosens fuel flow, the ERS-K bound and the SoC window). The check cannot see an a5
+  basin failure (disclosed). Pre-registered repair for each (world, cap) where B-a5
+  FAILs: one r27 'wref' start warm from r27_a5's best start in that cell, one stage at
+  the nominal eps (ladder_w8_wref.py --circuit monza --world <w> --cap <c>; the script
+  refuses a cell whose check did not fail). Prediction W49: lap(r27 wref) <=
+  lap(r27_a5 best) + 1 ms. Stop rule: one start, accepted as it comes. If wref becomes
+  r27's best, that cell's r27 envelopes move to <env dir>/run1/ (kept) and are re-solved;
+  the affected verdicts are re-judged as run 2 beside run 1.
+  Bases (decision 50): v20 G0 QSS peaks (grid_preflight.py), fast / slow: r26 353.5 /
+  342.3, r27 406.6 / 349.8, r27_a5 347.4 / 327.8 km/h (upper bounds: no energy limit;
+  never a threshold); the v20 cap check (R26 8.5 MJ uncapped fast, binding slow); v19
+  Monza runs for directions only. Peak predictions reason from energy allocation, except
+  where the cap is slack (fast r26 / r27 8.5 MJ by MZ4_V20; a5 8.5 MJ, uncapped in both
+  v19 worlds), where power against drag sets the peak.
+Checks (PASS / FAIL): L0-L3 as Suzuka (L4 n/a), both caps:
+  B-a5[w]   lap(r27) - lap(r27_a5) <= +5 ms (NEST_GAP_S)
+  B-qss[w]  every reference max v <= its set's G0 QSS peak + 0.6 km/h
+Predictions (PASS / PREDICTION MISSED); margins 5 ms, phi 0.6 km/h, S 1.2 km/h:
+  MV1[w]    lap(r26) - lap(r27) > +5 ms, both caps. R27 loosens fuel flow, the ERS-K
+            bound, the SoC window and the deploy cut-off; R26's one advantage (350 vs
+            300 kW) is below 340 kph, and Monza's long straights sit above it. Low
+            information, kept as the headline lap direction. Likeliest miss: slow 8.5 MJ
+  MV2[w]    phi_ref(r27) > phi_ref(r26) + 0.6, both caps. Fast 8.5 MJ: slack cap, R26
+            cut off at 355, R27 none. Elsewhere: R27 has more energy for W6 (SoC +0.5
+            MJ, fuel +5 %); Suzuka fast +5.8 / +8.2 km/h. Likeliest miss: slow 8.5 MJ
+            (Suzuka slow 8.5 MJ peaks were basin-dependent)
+  MV3[w]    phi_ref(r27_a5) < phi_ref(r26) - 0.6, 8.5 MJ. a5's cap <= r26's at every
+            speed; above 300 kph the gap far exceeds a5's +5 % fuel (about +19 kW ICE at
+            eta_th 0.45, ASSUMED); a5 uncapped at 8.5 MJ in v19, so power decides.
+            Likeliest miss: slow (peaks may sit below 330, cap gap only 50-150 kW)
+  MV4[w]    S_4(r27) - S_4(r26) > +1.2 km/h. Fast: R26's max side is held below its 355
+            cut-off, R27's is not (v19 +23.5 / +13.9). Likeliest miss: slow (QSS 342 /
+            350 never reach the cut-off; Suzuka slow V9 missed, -1.9)
+  MV5[w]    S_4(r27_a5) < S_4(r26) - 1.2 km/h. a5 pins the peak at its 345 cut-off, so
+            near-optimal laps have little peak speed to trade; v20 R26 has room to 355;
+            v19 a5 was already below r26 in both worlds. Likeliest miss: slow
+  MV6[w]    lap(r26) - lap(r27_a5) > +5 ms at 4 MJ only. Energy binds there and a5
+            keeps R27's energy gains (v19: a5 kept 80-94 % of the R27 lap gain at 4 MJ,
+            18-24 % at 8.5). 8.5 MJ: two-sided, printed only. Likeliest miss: fast (v20
+            R26 is stronger on the straights than v19's)
+  MV7[w]    lap(r27_a5) - lap(r27) > +5 ms, both caps (a size on the B-a5 sign). Monza
+            laps run above 300 kph, where a5 loses deploy (v19 4 MJ gaps 165 / 48 ms).
+            Likeliest miss: slow 4 MJ (Suzuka slow V11 4 MJ was 0.0 ms)
+  MV8[fast] r27 reference max v > 355 km/h (MV8_KMH, R26's C5.2.8 ii cut-off, REG),
+            8.5 MJ. Slack cap, flat 300 kW; v19 399.6, v20 QSS 406.6. Slow not
+            registered (QSS 349.8 < 355). 4 MJ printed only
+  MZ4[w]    as decision 40 (a): fast r26 and r27 8.5 MJ uncapped, slow both binding
+No prior, printed only: S_8.5 and R in both worlds (slow flagged REFERENCE-SENSITIVE);
+MV6 at 8.5 MJ; every top speed outside MV8; MZ1-MZ3, A5M1, A5M2 for comparison.
+Run (repo root; one run per world at a time; plan first, the slow plan lists K = 8):
+  .venv\\Scripts\\python scripts\\ladder_w8.py plan --circuit monza --window 6 --world fast
+  .venv\\Scripts\\python -u scripts\\ladder_w8.py run --circuit monza --window 6 --world fast > data\\ladder_monza_fast_run_v20.txt 2>&1
+  (then the same with --world slow, log ladder_monza_slow_run_v20.txt), and:
+  .venv\\Scripts\\python scripts\\ladder_w8.py report --circuit monza --window 6 > data\\ladder_monza_report_v20.txt 2>&1
+
 Modes:
   plan   : list every pending solve (references, escalations, envelopes), no solve
   run    : solve what is missing, resumable; one .npz per solve. References land in
@@ -497,7 +572,8 @@ MZ4_V20 = {"fast": "uncapped", "slow": "binding"}   # decision 40 (a): MZ4 per w
 # Monza predictions (decision 29g, registered before the run; Rule 13)
 MZ_SETS = ("r26", "r27")   # decision 29a (i)
 # Suzuka W8 v20 registration (decisions 41-45, registered before the Step 5 run)
-FORCE_K8_WORLDS = ("slow",)       # decision 42 (c): K = 8 for every set and cap
+# K = 8 for every set and cap in these worlds: decision 42 (c) (Suzuka), 48 (b) (Monza)
+FORCE_K8 = {"suzuka": ("slow",), "monza": ("slow",)}
 NEST_GAP_S = ESC_GAP_S            # nested-pair checks and lap predictions: 5 ms margin
 V14_KMH = 355.0                   # REG: R26 C5.2.8 ii cut-off (decision 45 (i))
 V14_SETS = ("r26_l_deploy", "r27", "r27_a7")
@@ -505,6 +581,15 @@ A5_KNEE_KMH = 300.0               # r27_a5 quali knee (rulebook file; printed be
 # Decision 46 (b): one extra reference start where a nested-pair check FAILED, warm-
 # started from the sub set's better lap (ladder_w8_wref.py). Counted only if it solved.
 EXTRA_STARTS = {("suzuka", "slow", "r27", 8.5): ("wref",)}
+# Decision 49 (b), Monza: the same repair pre-registered for every r27 cell. A 'wref'
+# file exists only after a recorded B-a5 FAIL in that cell (ladder_w8_wref.py refuses a
+# cell whose check did not fail); until then the entry reads nothing.
+EXTRA_STARTS.update({("monza", w, "r27", c): ("wref",)
+                     for w in ("fast", "slow") for c in (8.5, 4.0)})
+# Monza W6 v20 registration (decisions 47-50, registered before the run)
+MV_SETS = ("r26", "r27", "r27_a5")   # decision 47 (b): the v20 Monza set list
+MV8_KMH = V14_KMH                    # REG: R26 C5.2.8 ii cut-off, 355 kph
+A5M1_KMH = 350.0                     # v19 A5M1 bound (printed for comparison only)
 # Nested pairs (sup, sub): every lap legal under sub is legal under sup, so sup cannot
 # be slower. Worlds where the nesting holds; the derivation is in the docstring.
 NEST_PAIRS = {"dep": ("r26", "r26_l_deploy", ("slow",)),
@@ -526,8 +611,9 @@ def ref_starts(stem, cap):
 
 
 def force_k8():
-    """Decision 42 (c): Suzuka slow world -> K = 8 for every set and cap."""
-    return CIRCUIT == "suzuka" and WORLD in FORCE_K8_WORLDS
+    """K = 8 for every set and cap in the run's world: decision 42 (c) (Suzuka slow),
+    decision 48 (b) (Monza slow)."""
+    return WORLD in FORCE_K8.get(CIRCUIT, ())
 
 
 def ctx_label():
@@ -765,17 +851,11 @@ def analyse(inp):
     return out
 
 
-def v20_judge(res, inp, world):
-    """Suzuka W8 v20 checks (B-*) and predictions (V1-V14) for one world (decisions
-    41-45). Pure: reads analyse()'s rows and the lite references in inp; inp may carry
-    qss_peak {stem: m/s}. Returns (checks, preds, info): {key: True / False / None
-    (n/a)}, info {key: text with the numbers behind the verdict}. Keys outside the
-    world they were registered for are absent."""
+def _accessors(res, inp):
+    """Reference accessors shared by the v20 judges (pure): ref, lap_ms, phi (reference
+    window peak, km/h), spread, v_max (whole-lap top speed, km/h), per_cap, fmt."""
     caps = tuple(inp["caps_ref"])
-    lo = min(caps)
     rows = res["rows"]
-    gap_ms = NEST_GAP_S * 1e3
-    checks, preds, info = {}, {}, {}
 
     def ref(st, c):
         r = rows.get(st)
@@ -808,6 +888,37 @@ def v20_judge(res, inp, world):
 
     def fmt(vals, unit):
         return ", ".join(f"{c:g} MJ {v:+.1f} {unit}" for c, v in zip(caps, vals))
+
+    return ref, lap_ms, phi, spread, v_max, per_cap, fmt
+
+
+def _qss_check(rows, inp, caps, world, v_max, checks, info):
+    """B-qss[world]: no reference lap above its set's G0 QSS upper bound (+0.6 km/h)."""
+    qss = inp.get("qss_peak", {})
+    pairs = [(st, c) for st in rows for c in caps if v_max(st, c) is not None]
+    if qss and pairs and all(st in qss for st, _ in pairs):
+        over = {(st, c): v_max(st, c) - qss[st] * MS_TO_KMH for st, c in pairs}
+        checks[f"B-qss[{world}]"] = all(x <= RES_PHI_KMH for x in over.values())
+        worst = max(over, key=over.get)
+        info[f"B-qss[{world}]"] = (f"largest v_max - QSS peak {over[worst]:+.2f} km/h "
+                                   f"({worst[0]} {worst[1]:g} MJ)")
+    else:
+        checks[f"B-qss[{world}]"] = None
+
+
+def v20_judge(res, inp, world):
+    """Suzuka W8 v20 checks (B-*) and predictions (V1-V14) for one world (decisions
+    41-45). Pure: reads analyse()'s rows and the lite references in inp; inp may carry
+    qss_peak {stem: m/s}. Returns (checks, preds, info): {key: True / False / None
+    (n/a)}, info {key: text with the numbers behind the verdict}. Keys outside the
+    world they were registered for are absent."""
+    caps = tuple(inp["caps_ref"])
+    lo = min(caps)
+    rows = res["rows"]
+    gap_ms = NEST_GAP_S * 1e3
+    checks, preds, info = {}, {}, {}
+
+    ref, lap_ms, phi, spread, v_max, per_cap, fmt = _accessors(res, inp)
 
     # nested pairs: check (wrong way <= 5 ms) and lap prediction (right way > 5 ms)
     lap_pred = {"dep": "V1", "ers": "V3", "fuel": "V5", "soc": "V7", "a7": "V10",
@@ -875,17 +986,84 @@ def v20_judge(res, inp, world):
                                  f"{pa5 - p27:+.2f} km/h; r27 {lo:g} MJ max side "
                                  f"{mx * MS_TO_KMH:.1f} km/h (a5 knee "
                                  f"{A5_KNEE_KMH:g})" if mx else "")
-    # B-qss: no reference lap above its set's QSS upper bound
-    qss = inp.get("qss_peak", {})
-    pairs = [(st, c) for st in rows for c in caps if v_max(st, c) is not None]
-    if qss and pairs and all(st in qss for st, _ in pairs):
-        over = {(st, c): v_max(st, c) - qss[st] * MS_TO_KMH for st, c in pairs}
-        checks[f"B-qss[{world}]"] = all(x <= RES_PHI_KMH for x in over.values())
-        worst = max(over, key=over.get)
-        info[f"B-qss[{world}]"] = (f"largest v_max - QSS peak {over[worst]:+.2f} km/h "
-                                   f"({worst[0]} {worst[1]:g} MJ)")
-    else:
-        checks[f"B-qss[{world}]"] = None
+    _qss_check(rows, inp, caps, world, v_max, checks, info)
+    return checks, preds, info
+
+
+def monza_v20_judge(res, inp, world):
+    """Monza W6 v20 checks (B-a5, B-qss) and predictions (MV1-MV8) for one world
+    (decisions 47-50). Pure, as v20_judge: (checks, preds, info), a key n/a -> None;
+    MV8 only in the fast world. MZ4 is judged across the worlds (monza_preds)."""
+    caps = tuple(inp["caps_ref"])
+    hi, lo = max(caps), min(caps)
+    rows = res["rows"]
+    ref, lap_ms, phi, spread, v_max, per_cap, fmt = _accessors(res, inp)
+    gap_ms = NEST_GAP_S * 1e3
+    a5 = "r27_a5"
+    checks, preds, info = {}, {}, {}
+
+    def dlap(a, b, c):                                 # lap(a) - lap(b) [ms]
+        x, y = lap_ms(a, c), lap_ms(b, c)
+        return None if None in (x, y) else x - y
+
+    def dphi(a, b, c):                                 # phi(a) - phi(b) [km/h]
+        x, y = phi(a, c), phi(b, c)
+        return None if None in (x, y) else x - y
+
+    # B-a5: r27 (sup) cannot be slower than r27_a5 (sub) by more than 5 ms
+    sup, sub, _ = NEST_PAIRS["a5"]
+    g = per_cap(lambda c: dlap(sub, sup, c))           # + = r27 faster
+    k = f"B-a5[{world}]"
+    checks[k] = None if g is None else all(-x <= gap_ms for x in g)
+    if g is not None:
+        info[k] = f"lap({sub}) - lap({sup}): {fmt(g, 'ms')}"
+    # MV1: r27 faster than r26 at both caps
+    d = per_cap(lambda c: dlap(BASE, FULL, c))
+    preds[f"MV1[{world}]"] = None if d is None else all(x > gap_ms for x in d)
+    if d is not None:
+        info[f"MV1[{world}]"] = f"lap(r26) - lap(r27): {fmt(d, 'ms')}"
+    # MV2: r27 W6 peak above r26 at both caps
+    d = per_cap(lambda c: dphi(FULL, BASE, c))
+    preds[f"MV2[{world}]"] = None if d is None else all(x > RES_PHI_KMH for x in d)
+    if d is not None:
+        info[f"MV2[{world}]"] = f"phi(r27) - phi(r26): {fmt(d, 'km/h')}"
+    # MV3: a5 W6 peak below r26 at the high cap
+    d = dphi(a5, BASE, hi)
+    preds[f"MV3[{world}]"] = None if d is None else d < -RES_PHI_KMH
+    if d is not None:
+        info[f"MV3[{world}]"] = f"phi(r27_a5) - phi(r26) at {hi:g} MJ: {d:+.1f} km/h"
+    # MV4 / MV5: S at the low cap, r27 wider than r26, a5 narrower than r26
+    s26, s27, s5 = spread(BASE, lo), spread(FULL, lo), spread(a5, lo)
+    preds[f"MV4[{world}]"] = None if None in (s26, s27) else s27 - s26 > RES_S_KMH
+    if None not in (s26, s27):
+        info[f"MV4[{world}]"] = (f"S_{lo:g}: r26 {s26:.1f} -> r27 {s27:.1f} km/h "
+                                 f"({s27 - s26:+.1f})")
+    preds[f"MV5[{world}]"] = None if None in (s26, s5) else s5 - s26 < -RES_S_KMH
+    if None not in (s26, s5):
+        info[f"MV5[{world}]"] = (f"S_{lo:g}: r26 {s26:.1f}, r27_a5 {s5:.1f} km/h "
+                                 f"({s5 - s26:+.1f})")
+    # MV6: a5 faster than r26 at the low cap (the high cap is printed, not judged)
+    d = dlap(BASE, a5, lo)
+    preds[f"MV6[{world}]"] = None if d is None else d > gap_ms
+    dh = dlap(BASE, a5, hi)
+    if d is not None:
+        info[f"MV6[{world}]"] = (f"lap(r26) - lap(r27_a5) at {lo:g} MJ: {d:+.1f} ms"
+                                 + ("" if dh is None else
+                                    f" ({hi:g} MJ {dh:+.1f} ms, printed only)"))
+    # MV7: a5 slower than r27 by more than 5 ms at both caps (size on the B-a5 sign)
+    preds[f"MV7[{world}]"] = None if g is None else all(x > gap_ms for x in g)
+    if g is not None:
+        info[f"MV7[{world}]"] = f"lap(r27_a5) - lap(r27): {fmt(g, 'ms')}"
+    # MV8 (fast): r27 passes R26's 355 kph cut-off at the high cap
+    if world == "fast":
+        vm = v_max(FULL, hi)
+        preds["MV8[fast]"] = None if vm is None else vm > MV8_KMH
+        if vm is not None:
+            vm_lo = v_max(FULL, lo)
+            info["MV8[fast]"] = (f"r27 v_max {vm:.1f} km/h at {hi:g} MJ (> {MV8_KMH:g})"
+                                 + ("" if vm_lo is None else
+                                    f"; {lo:g} MJ {vm_lo:.1f} printed only"))
+    _qss_check(rows, inp, caps, world, v_max, checks, info)
     return checks, preds, info
 
 
@@ -1090,7 +1268,7 @@ def plan(sets):
         print(f"  {st:<13s} [{version_of(st)}]  references {len(rj):2d}  envelopes {len(ej):2d}"
               + (f"   refs: {', '.join(f'{c:g}/{k}' for c, k in rj)}" if rj else ""))
     print(f"  total pending: {tot_r} reference + {tot_e} envelope solves "
-          + ("(K = 8 forced in this world, decision 42 (c))" if force_k8() else
+          + ("(K = 8 forced in this world, decisions 42 (c) / 48 (b))" if force_k8() else
              "(escalations appear here once a set's K = 3 laps are on disk)"))
 
 
@@ -1249,8 +1427,10 @@ def print_report(res, inp):
           f"km/h; a single change below it is 'below resolution'")
     gate = all(res["checks"][k][0] for k in ("L0", "L1", "L2", "L3"))
     if not suzuka_ctx():
+        if CIRCUIT == "monza" and WORLD is not None:
+            print_v20(res, inp, gate, monza_v20_judge)      # decisions 47-50
         print("(P1-P6, Q1-Q3 are Suzuka W8's registered predictions: not judged here; "
-              "the Monza predictions MZ1-MZ4 follow)")
+              "MZ4 and the v19 Monza keys follow in the two-world report)")
         return
     if WORLD is not None:
         print_v20(res, inp, gate)
@@ -1265,9 +1445,11 @@ def print_report(res, inp):
             print(f"  {k}: {'held' if res['preds'][k] else 'did not hold'} on v20 data")
 
 
-def print_v20(res, inp, gate):
-    """The v20 Suzuka W8 block for the run's world: references, top speed, C5.2.7
-    contact, then the checks and V-predictions (decisions 41-45)."""
+def print_v20(res, inp, gate, judge=None):
+    """The v20 block for the run's world: references, top speed, C5.2.7 contact, then
+    the checks and predictions of `judge` (default v20_judge: Suzuka W8, decisions
+    41-45; monza_v20_judge: Monza W6, decisions 47-50)."""
+    judge = judge or v20_judge
     caps = tuple(inp["caps_ref"])
     print(f"--- v20 references, world {WORLD} (K = 8 forced: "
           f"{'yes, 5 ms gate redundant' if inp.get('force_k8') else 'no'}) ---")
@@ -1289,10 +1471,13 @@ def print_v20(res, inp, gate):
                          + (f" {b['m_dep']:6.0f} {b['m_harv']:6.0f}" if b else
                             "    n/a    n/a"))
         print(f"  {st:<14s} " + "  ".join(cells))
-    if WORLD == "slow":
+    if WORLD == "slow" and suzuka_ctx():
         print("  FLAG: slow world, REFERENCE-SENSITIVE (decision 35): alternative optima "
               "+25-32 ms sit at the dT budget edge; S_8.5 and R are printed, not judged")
-    checks, preds, info = v20_judge(res, inp, WORLD)
+    elif WORLD == "slow":
+        print("  FLAG: slow world, REFERENCE-SENSITIVE (cap check: two R26 8.5 MJ basins "
+              "85 ms apart; K = 8, decision 48 (b)); S_8.5 and R are printed, not judged")
+    checks, preds, info = judge(res, inp, WORLD)
     for k, v in checks.items():
         print(f"{k}: {'n/a' if v is None else ok(v)}" + (f"   {info[k]}" if k in info else ""))
     for k, v in preds.items():
@@ -1423,17 +1608,21 @@ def report(sets):
 
 # ---------------------------------------------- second circuit (decision 29g) --
 def world_summary(res, inp):
-    """Per-world Monza quantities (pure): R, S per cap for r26 / r27, and the 8.5 MJ
-    reference shadow of every set (MZ4)."""
+    """Per-world Monza quantities (pure): R, S per cap, the high-cap reference W6 peak
+    [km/h] and the high-cap reference shadow (MZ4) of every MV set present."""
     caps = tuple(inp["caps_ref"])
     hi, lo = max(caps), min(caps)
     rows = res["rows"]
-    out = dict(R={}, S={}, complete={}, shadow={})
-    for st in MZ_SETS:
+    out = dict(R={}, S={}, complete={}, shadow={}, phi_hi={})
+    for st in MV_SETS:
         r = rows.get(st)
+        if st not in MZ_SETS and r is None:
+            continue                                   # r27_a5 not in this report
         out["complete"][st] = bool(r and r["complete"] and r["R"] is not None)
         out["R"][st] = r["R"] if r else None
         out["S"][st] = dict(r["S"]) if r else {}
+        x = r["ref"].get(hi) if r else None
+        out["phi_hi"][st] = None if x is None else x["phi"] * MS_TO_KMH
         refs = inp["sets"].get(st, {}).get("refs", {}).get(hi, {})
         rk = r["starts"].get(hi, []) if r else []
         out["shadow"][st] = (float(refs[rk[0][0]]["shadow"]) if rk else np.nan)
@@ -1467,6 +1656,23 @@ def monza_preds(summ):
     return p, dR
 
 
+def monza_comparison(summ, p):
+    """The v19-registered Monza keys on v20 data (decision 47 (b): for comparison only,
+    NOT a v20 verdict). p: monza_preds output (MZ1-MZ3 taken from it). Pure.
+    Returns {key: True (held) / False (did not hold) / None (n/a)}."""
+    out = {k: p.get(k) for k in ("MZ1[fast]", "MZ1[slow]", "MZ2[fast]", "MZ2[slow]",
+                                 "MZ3")}
+    for w, sm in summ.items():
+        lo = sm["caps"][1]
+        ph = sm.get("phi_hi", {}).get("r27_a5")
+        out[f"A5M1[{w}]"] = None if ph is None else ph <= A5M1_KMH
+        trio = [sm["S"].get(st, {}).get(lo) for st in ("r26", "r27_a5", "r27")]
+        ok3 = all(sm["complete"].get(st) for st in ("r26", "r27_a5", "r27"))
+        out[f"A5M2[{w}]"] = (trio[0] < trio[1] < trio[2]
+                             if ok3 and None not in trio else None)
+    return out
+
+
 def report_bracketed(sets):
     """Both worlds of a bracketed circuit, then MZ1-MZ4 (Monza only)."""
     global WORLD
@@ -1489,8 +1695,19 @@ def report_bracketed(sets):
     if CIRCUIT != "monza":
         print("(MZ1-MZ4 are Monza's registered predictions: not judged here)")
         return
-    for k, v in p.items():
+    if "r27_a5" in summ[next(iter(summ))]["S"]:
+        print("  S_4 r27_a5: " + ", ".join(
+            f"{w} {sm['S']['r27_a5'].get(sm['caps'][1], np.nan):.1f} km/h"
+            for w, sm in summ.items()))
+    print("--- MZ4 (decision 40 (a)): v20 verdict ---")
+    for k in ("MZ4[fast]", "MZ4[slow]"):
+        v = p.get(k)
         print(f"{k}: {'n/a (rows incomplete)' if v is None else pred(bool(v))}")
+    print("--- v19-registered MZ1-MZ3, A5M1, A5M2 (decision 47 (b)): for comparison "
+          "only, NOT a v20 verdict ---")
+    for k, v in monza_comparison(summ, p).items():
+        print(f"  {k}: " + ("n/a (rows incomplete)" if v is None else
+                            "held" if v else "did not hold") + " on v20 data")
 
 
 def main():
@@ -1498,7 +1715,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("mode", choices=("plan", "run", "report"))
     ap.add_argument("--sets", nargs="+", choices=SETS, default=None,
-                    help="rule sets (default: all Suzuka sets; r26 r27 elsewhere)")
+                    help="rule sets (default: all Suzuka sets; r26 r27 r27_a5 at Monza)")
     ap.add_argument("--circuit", default=None,
                     help="world/circuits.py key (default: Suzuka, the committed W8 run)")
     ap.add_argument("--world", default=None, help="bracket world (fast / slow)")
@@ -1511,7 +1728,7 @@ def main():
         if a.window is None:
             raise SystemExit("--window is required off Suzuka")
         WINDOW = a.window
-        sets = a.sets or list(MZ_SETS)
+        sets = a.sets or list(MV_SETS)            # decision 47 (b)
         if a.mode == "report" and a.world is None:
             report_bracketed(sets)
             return

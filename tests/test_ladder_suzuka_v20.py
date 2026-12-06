@@ -98,7 +98,7 @@ def test_all_pass_and_keys_per_world(world):
 
 
 def test_registered_constants():
-    assert lw.FORCE_K8_WORLDS == ("slow",)
+    assert lw.FORCE_K8["suzuka"] == ("slow",)
     assert lw.NEST_GAP_S == 0.005 and lw.V14_KMH == 355.0
     assert lw.V14_SETS == ("r26_l_deploy", "r27", "r27_a7")
     assert lw.NEST_PAIRS["dep"] == ("r26", "r26_l_deploy", ("slow",))
@@ -265,7 +265,9 @@ def test_force_k8_context():
         assert lw.force_k8()
         lw.WORLD = "fast"
         assert not lw.force_k8()
-        lw.CIRCUIT, lw.WORLD = "monza", "slow"
+        lw.CIRCUIT, lw.WORLD = "monza", "slow"         # decision 48 (b)
+        assert lw.force_k8()
+        lw.WORLD = "fast"
         assert not lw.force_k8()
     finally:
         lw.CIRCUIT, lw.WORLD = old
