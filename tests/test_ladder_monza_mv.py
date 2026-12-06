@@ -92,8 +92,8 @@ def test_all_pass_and_keys_per_world(world):
     checks, preds, info = _judge(world)
     assert set(checks) == {f"B-a5[{world}]", f"B-qss[{world}]"}
     assert all(v is True for v in checks.values()), checks
-    keys = {f"MV{n}[{world}]" for n in range(1, 8)}
-    assert set(preds) == keys | ({"MV8[fast]"} if world == "fast" else set())
+    keys = {f"MV{n}[{world}]" for n in (1, 2, 4, 5, 6, 7)}
+    assert set(preds) == keys | ({"MV3[fast]", "MV8[fast]"} if world == "fast" else set())
     assert all(v is True for v in preds.values()), preds
     assert set(preds) <= set(info) and set(checks) <= set(info)
 
@@ -157,6 +157,8 @@ def _at_margin(world, key, st, field, i):
 @pytest.mark.parametrize("world", ["fast", "slow"])
 @pytest.mark.parametrize("key, st, field, i, _v", FLIPS)
 def test_prediction_flips_on_its_margin(world, key, st, field, i, _v):
+    if world == "slow" and (key == "MV3" or (key == "MV2" and i == 0)):
+        pytest.skip("not judged in the slow world (decision 50 amendment)")
     v = _at_margin(world, key, st, field, i)
     eps = 1e-6 if field == "lap" else 1e-3                # 1 us / 0.001 km/h
     sign = {"MV1": -1, "MV2": 1, "MV3": -1, "MV4": 1, "MV5": -1, "MV6": -1, "MV7": 1}[key]
@@ -172,6 +174,18 @@ def test_mv6_high_cap_printed_not_judged(world):
     tab = _edit(world, "r27_a5", "lap", 0, t["r26"]["lap"][0] + 1.0)   # a5 slower at 8.5
     _, p, info = _judge(world, tab)
     assert p[f"MV6[{world}]"] is True and "printed only" in info[f"MV6[{world}]"]
+
+
+def test_amendment_slow_high_cap_peaks_printed_only():
+    """Decision 50 amendment: no slow-world verdict rests on an 8.5 MJ reference peak."""
+    tab = _edit("slow", "r27", "phi", 0, SLOW["r26"]["phi"][0] - 5.0)   # r27 below r26
+    _, p, info = _judge("slow", tab)
+    assert p["MV2[slow]"] is True and "8.5 MJ printed only" in info["MV2[slow]"]
+    tab = _edit("slow", "r27_a5", "phi", 0, SLOW["r26"]["phi"][0] + 5.0)
+    _, p, info = _judge("slow", tab)
+    assert "MV3[slow]" not in p and "printed only" in info["phi a5 - r26 [slow]"]
+    tab = _edit("slow", "r27", "phi", 1, SLOW["r26"]["phi"][1])          # 4 MJ judged
+    assert _judge("slow", tab)[1]["MV2[slow]"] is False
 
 
 def test_mv3_low_cap_not_judged():
@@ -278,6 +292,7 @@ def test_print_v20_monza_smoke(capsys):
             out = capsys.readouterr().out
             assert f"MV1[{world}]: PASS" in out and f"B-a5[{world}]: PASS" in out
             assert ("REFERENCE-SENSITIVE" in out) == (world == "slow")
+            assert ("phi a5 - r26 [slow]:" in out) == (world == "slow")
             assert "decision 35" not in out
             lw.print_v20(res, inp, False, lw.monza_v20_judge)
             assert "withheld" in capsys.readouterr().out

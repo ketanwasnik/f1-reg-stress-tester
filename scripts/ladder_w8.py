@@ -470,14 +470,16 @@ Predictions (PASS / PREDICTION MISSED); margins 5 ms, phi 0.6 km/h, S 1.2 km/h:
             bound, the SoC window and the deploy cut-off; R26's one advantage (350 vs
             300 kW) is below 340 kph, and Monza's long straights sit above it. Low
             information, kept as the headline lap direction. Likeliest miss: slow 8.5 MJ
-  MV2[w]    phi_ref(r27) > phi_ref(r26) + 0.6, both caps. Fast 8.5 MJ: slack cap, R26
-            cut off at 355, R27 none. Elsewhere: R27 has more energy for W6 (SoC +0.5
-            MJ, fuel +5 %); Suzuka fast +5.8 / +8.2 km/h. Likeliest miss: slow 8.5 MJ
-            (Suzuka slow 8.5 MJ peaks were basin-dependent)
-  MV3[w]    phi_ref(r27_a5) < phi_ref(r26) - 0.6, 8.5 MJ. a5's cap <= r26's at every
-            speed; above 300 kph the gap far exceeds a5's +5 % fuel (about +19 kW ICE at
-            eta_th 0.45, ASSUMED); a5 uncapped at 8.5 MJ in v19, so power decides.
-            Likeliest miss: slow (peaks may sit below 330, cap gap only 50-150 kW)
+  MV2[w]    phi_ref(r27) > phi_ref(r26) + 0.6: fast both caps, slow 4 MJ only
+            (decision 50 amendment, below). Fast 8.5 MJ: slack cap, R26 cut off at 355,
+            R27 none. Elsewhere: R27 has more energy for W6 (SoC +0.5 MJ, fuel +5 %);
+            Suzuka fast +5.8 / +8.2 km/h. Likeliest miss: slow 4 MJ (both laps
+            energy-starved; the allocation decides)
+  MV3[fast] phi_ref(r27_a5) < phi_ref(r26) - 0.6, 8.5 MJ (slow printed only, decision 50
+            amendment). a5's cap <= r26's at every speed; above 300 kph the gap far
+            exceeds a5's +5 % fuel (about +19 kW ICE at eta_th 0.45, ASSUMED); a5
+            uncapped at 8.5 MJ in v19, so power decides. Likeliest miss: none stated
+            beyond a basin failure (QSS a5 347.4 vs r26 353.5)
   MV4[w]    S_4(r27) - S_4(r26) > +1.2 km/h. Fast: R26's max side is held below its 355
             cut-off, R27's is not (v19 +23.5 / +13.9). Likeliest miss: slow (QSS 342 /
             350 never reach the cut-off; Suzuka slow V9 missed, -1.9)
@@ -496,7 +498,14 @@ Predictions (PASS / PREDICTION MISSED); margins 5 ms, phi 0.6 km/h, S 1.2 km/h:
             registered (QSS 349.8 < 355). 4 MJ printed only
   MZ4[w]    as decision 40 (a): fast r26 and r27 8.5 MJ uncapped, slow both binding
 No prior, printed only: S_8.5 and R in both worlds (slow flagged REFERENCE-SENSITIVE);
+the slow-world 8.5 MJ reference peaks (MV2 and MV3 values printed beside the verdicts);
 MV6 at 8.5 MJ; every top speed outside MV8; MZ1-MZ3, A5M1, A5M2 for comparison.
+DECISION 50 AMENDMENT (registered before the run, after the commit of the draft): the
+draft judged the slow-world 8.5 MJ reference W6 peak through MV2[slow] and MV3[slow]
+while also listing it as printed only. Resolved toward printed only: the slow 8.5 MJ R26
+lap is binding with two basins 85 ms apart (cap check), and at Suzuka the slow 8.5 MJ
+peaks moved 4.4-14.1 km/h between basins. MV2[slow] is judged at 4 MJ only; MV3 is
+fast-only. No other key changes.
 Run (repo root; one run per world at a time; plan first, the slow plan lists K = 8):
   .venv\\Scripts\\python scripts\\ladder_w8.py plan --circuit monza --window 6 --world fast
   .venv\\Scripts\\python -u scripts\\ladder_w8.py run --circuit monza --window 6 --world fast > data\\ladder_monza_fast_run_v20.txt 2>&1
@@ -992,8 +1001,9 @@ def v20_judge(res, inp, world):
 
 def monza_v20_judge(res, inp, world):
     """Monza W6 v20 checks (B-a5, B-qss) and predictions (MV1-MV8) for one world
-    (decisions 47-50). Pure, as v20_judge: (checks, preds, info), a key n/a -> None;
-    MV8 only in the fast world. MZ4 is judged across the worlds (monza_preds)."""
+    (decisions 47-50 and the decision 50 amendment). Pure, as v20_judge: (checks,
+    preds, info), a key n/a -> None; MV3 and MV8 only in the fast world, MV2[slow] at
+    the low cap only. MZ4 is judged across the worlds (monza_preds)."""
     caps = tuple(inp["caps_ref"])
     hi, lo = max(caps), min(caps)
     rows = res["rows"]
@@ -1022,16 +1032,25 @@ def monza_v20_judge(res, inp, world):
     preds[f"MV1[{world}]"] = None if d is None else all(x > gap_ms for x in d)
     if d is not None:
         info[f"MV1[{world}]"] = f"lap(r26) - lap(r27): {fmt(d, 'ms')}"
-    # MV2: r27 W6 peak above r26 at both caps
+    # MV2: r27 W6 peak above r26; both caps in the fast world, the low cap only in the
+    # slow world (decision 50 amendment: no verdict on a slow high-cap reference peak)
+    jc = caps if world == "fast" else (lo,)
     d = per_cap(lambda c: dphi(FULL, BASE, c))
-    preds[f"MV2[{world}]"] = None if d is None else all(x > RES_PHI_KMH for x in d)
+    preds[f"MV2[{world}]"] = (None if d is None else
+                              all(x > RES_PHI_KMH for c, x in zip(caps, d) if c in jc))
     if d is not None:
-        info[f"MV2[{world}]"] = f"phi(r27) - phi(r26): {fmt(d, 'km/h')}"
-    # MV3: a5 W6 peak below r26 at the high cap
+        info[f"MV2[{world}]"] = (f"phi(r27) - phi(r26): {fmt(d, 'km/h')}"
+                                 + ("" if world == "fast" else
+                                    f" ({hi:g} MJ printed only)"))
+    # MV3 (fast): a5 W6 peak below r26 at the high cap; the slow value printed only
     d = dphi(a5, BASE, hi)
-    preds[f"MV3[{world}]"] = None if d is None else d < -RES_PHI_KMH
-    if d is not None:
-        info[f"MV3[{world}]"] = f"phi(r27_a5) - phi(r26) at {hi:g} MJ: {d:+.1f} km/h"
+    if world == "fast":
+        preds["MV3[fast]"] = None if d is None else d < -RES_PHI_KMH
+        if d is not None:
+            info["MV3[fast]"] = f"phi(r27_a5) - phi(r26) at {hi:g} MJ: {d:+.1f} km/h"
+    elif d is not None:
+        info["phi a5 - r26 [slow]"] = (f"phi(r27_a5) - phi(r26) at {hi:g} MJ: "
+                                       f"{d:+.1f} km/h (printed only)")
     # MV4 / MV5: S at the low cap, r27 wider than r26, a5 narrower than r26
     s26, s27, s5 = spread(BASE, lo), spread(FULL, lo), spread(a5, lo)
     preds[f"MV4[{world}]"] = None if None in (s26, s27) else s27 - s26 > RES_S_KMH
@@ -1485,6 +1504,9 @@ def print_v20(res, inp, gate, judge=None):
                "withheld (a correctness check failed; data above stands)" if not gate
                else pred(v))
         print(f"{k}: {txt}" + (f"   {info[k]}" if k in info else ""))
+    for k, v in info.items():                          # printed, not judged
+        if k not in checks and k not in preds:
+            print(f"  {k}: {v}")
 
 
 def make_figures(res, inp):
