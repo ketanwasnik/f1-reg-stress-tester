@@ -15,6 +15,8 @@ Each node is built to sit in one class, by construction (expected codes below):
   11    80       0        F_avail(300)             300        FLAT
 
 Node 10 sits under a ceiling of 0 kW (a taper): decision 31 counts it FLAT.
+Decisions 51-53 (v20 classifier fixes): u_mid (downstream midpoint grip), LIFT
+ramps, and the ramp floor, each on the same lap.
 """
 import numpy as np
 import pytest
@@ -182,10 +184,140 @@ def test_tol_p_scale():
 
 
 def test_ramp_ok():
-    B, G_, P, F = fo.BRAKE, fo.GRIP, fo.PART, fo.FLAT
+    B, G_, P, F, L, S = fo.BRAKE, fo.GRIP, fo.PART, fo.FLAT, fo.LIFT, fo.SUPER
     ok, bad = fo.ramp_ok(np.array([F, F, P, B, B, G_, P, F, F, F, F, F, F, F]))
     assert ok and bad.size == 0
     ok, bad = fo.ramp_ok(np.array([F, F, F, F, F, P, F, F, B, B, F, F, F, F]))
     assert not ok and list(bad) == [5]                 # mid-straight PART: not a ramp
-    ok, _ = fo.ramp_ok(np.array([F, fo.LIFT, F, B, F]))
-    assert not ok                                      # any LIFT fails V1
+    # decision 52: LIFT next to an edge is a ramp, exactly as PART
+    ok, bad = fo.ramp_ok(np.array([F, F, F, F, F, L, B, B, F, F, F, F, F, F]))
+    assert ok and bad.size == 0
+    ok, bad = fo.ramp_ok(np.array([F, F, L, F, F, F, F, F, B, B, F, F, F, F]))
+    assert not ok and list(bad) == [2]                 # mid-straight LIFT still fails
+    ok, bad = fo.ramp_ok(np.array([F, F, F, F, F, S, B, B, F, F, F, F, F, F]))
+    assert not ok and list(bad) == [5]                 # SUPER is never excused
+    # periodic: a LIFT at the last node is 1 node from a BRAKE at node 0
+    ok, _ = fo.ramp_ok(np.array([B, F, F, F, F, F, F, F, F, F, F, F, F, L]))
+    assert ok
+
+
+def test_ramp_ok_edge_width():
+    B, F, L = fo.BRAKE, fo.FLAT, fo.LIFT
+    c = np.array([F, F, F, F, L, F, F, B, F, F, F, F, F, F])   # LIFT 3 nodes upstream
+    assert not fo.ramp_ok(c, 2)[0]
+    assert fo.ramp_ok(c, 3)[0]
+
+
+def test_ramp_floor_is_the_excused_time_share():
+    a = lap()
+    c, s = codes()
+    # EXPECT: PART 4, SUPER 5, LIFT 6 next to GRIP 7. Excused: PART 4 (3 from GRIP 7:
+    # no), LIFT 6 (1 from GRIP 7: yes). Omega_P time = 7 nodes at 80, 1 at 85, 1 at 80.
+    full = np.append(c, c[0])
+    wt = np.array([1 / 80] * 7 + [1 / 85, 1 / 80])
+    assert fo.ramp_floor(full, s, a["v"], 2) == pytest.approx((1 / 80) / wt.sum())
+    # wider ramp: PART 4 (3 from node 7) now excused too
+    assert fo.ramp_floor(full, s, a["v"], 3) == pytest.approx((2 / 80) / wt.sum())
+
+
+# ---- decision 51: grip at the downstream Hermite-Simpson midpoint --------------
+# m_eff != m on purpose (gamma = 0.03): the twins must carry m_eff, not m
+VEH = dict(m=M, m_eff=M * 1.03, q_d=0.48, q_l=QL, c_rr=0.012, g=G)
+
+
+def test_node_dvds_matches_kernel():
+    ca = pytest.importorskip("casadi")
+    from stresstest.physics import collocation as co
+    for v, fx, th in ((80.0, 9e3, 0.0), (45.0, -3e4, 0.02), (90.0, 1e3, -0.01)):
+        ref = float(co._node_rhs(ca.DM(v), 0.0, ca.DM(fx), VEH["m"], VEH["m_eff"],
+                                 VEH["q_d"], VEH["q_l"], VEH["c_rr"], G, th)[0])
+        assert fo.node_dvds(v, fx, th, **VEH) == pytest.approx(ref, rel=1e-12)
+
+
+def test_midpoint_speed_is_the_kernel_cubic():
+    """v_m = chord + (h/8)(v'_k - v'_k+1), the collocation.py midpoint rebuild."""
+    v = np.array([60.0, 66.0, 70.0, 55.0])
+    fx = np.array([12e3, 9e3, -30e3, -25e3])
+    th = np.array([0.0, 0.01, 0.0, -0.01])
+    dv = fo.node_dvds(v, fx, th, **VEH)
+    want = 0.5 * (v[:-1] + v[1:]) + (H / 8.0) * (dv[:-1] - dv[1:])
+    got = fo.midpoint_speed(v, fx, th, H, **VEH)
+    assert got == pytest.approx(want, rel=1e-14)
+    # before a brake point the cubic midpoint sits ABOVE the chord (v'_k+1 << 0)
+    assert got[1] > 0.5 * (v[1] + v[2])
+    # more drive at node k raises midpoint k and lowers midpoint k-1
+    fx2 = fx.copy()
+    fx2[1] += 1e3
+    got2 = fo.midpoint_speed(v, fx2, th, H, **VEH)
+    assert got2[1] > got[1] and got2[0] < got[0]
+
+
+def test_midpoint_use_twin_of_kernel_margin():
+    pytest.importorskip("casadi")
+    from stresstest.physics import collocation as co
+    v = np.array([50.0, 52.0, 55.0])
+    fx = np.array([8e3, 7e3, 6e3])
+    fxm = np.array([7.5e3, 6.5e3])
+    kap = np.array([0.004, 0.003, 0.001])
+    th = np.zeros(3)
+    um = fo.midpoint_use(v, fx, fxm, kap, th, H, mu=MU, **VEH)
+    vm = fo.midpoint_speed(v, fx, th, H, **VEH)
+    for k in range(2):
+        margin = float(co._grip_sq_margin(M, vm[k], 0.5 * (kap[k] + kap[k + 1]), 0.0,
+                                          MU, QL, G, fxm[k]))
+        assert 1.0 - um[k] ** 2 == pytest.approx(margin, abs=1e-12)
+
+
+def _umid(**sat):
+    u = np.full(12, 0.5)
+    for k, val in sat.items():
+        u[int(k[1:])] = val
+    return u
+
+
+def test_downstream_midpoint_makes_grip():
+    c, _ = codes(u_mid=_umid(m0=1.0))
+    assert c[0] == fo.GRIP
+    assert [c[i] for i in range(1, 12)] == EXPECT[1:]
+
+
+def test_upstream_midpoint_does_not():
+    # node 0's upstream midpoint is midpoint 11 (periodic): drive at 0 lowers it
+    c, _ = codes(u_mid=_umid(m11=1.0))
+    assert c[0] == fo.FLAT
+    assert c[11] == fo.GRIP                          # it IS node 11's downstream one
+
+
+def test_duplicate_node_takes_midpoint_zero():
+    a = lap()
+    a["u_mid"] = _umid(m0=1.0)
+    a.pop("s")
+    full = fo.classify(**a)
+    assert full[12] == full[0] == fo.GRIP
+
+
+def test_midpoint_grip_never_overrides_brake():
+    c, _ = codes(u_mid=_umid(m8=1.0))
+    assert c[8] == fo.BRAKE
+
+
+def test_midpoint_threshold_and_length():
+    c, _ = codes(u_mid=_umid(m0=0.996))              # inside tol_g = 0.5 %
+    assert c[0] == fo.GRIP
+    c, _ = codes(u_mid=_umid(m0=0.994))
+    assert c[0] == fo.FLAT
+    with pytest.raises(ValueError):
+        codes(u_mid=np.full(13, 0.5))
+
+
+def test_none_is_the_node_only_classifier():
+    c0, _ = codes()
+    c1, _ = codes(u_mid=None)
+    assert list(c0) == list(c1) == EXPECT
+
+
+def test_sensitivity_scales_the_midpoint_test():
+    a = lap()
+    a["u_mid"] = _umid(m0=0.993)          # FLAT at tol 0.5 %, GRIP at x2 (1 %)
+    worst, _ = fo.sensitivity(a)
+    assert worst > 0.0

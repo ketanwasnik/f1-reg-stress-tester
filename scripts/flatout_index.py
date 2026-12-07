@@ -34,18 +34,22 @@ Sets:
   Monza (fast / slow):      index and free laps on r26, r27, r27_a5.
 
 Resolutions (flatout.py): RES_F = 2 percentage points, made effective as RES_F_eff
-= max(RES_F, worst S1 over every lap read) -- the index resolution is measured;
+= max(RES_F, worst S1 over every lap read, worst free-lap ramp floor) -- the index
+resolution is measured (the ramp floor term: decision 53, v20);
 RES_T = 2 sqrt(2) sigma_lap = 35.2 ms (sigma_lap = dT/2 = 12.45 ms, decision 27).
 
 Correctness (PASS / FAIL)
   C0  every lap read is feasible as read: friction use u <= 1 + 1e-4 at every node
+  C0m the same at every interval midpoint, rebuilt as the kernel builds it (v20,
+      decision 51; a FAIL means the rebuild is wrong, not the lap)
   C1  the Omega_P class shares sum to 1 (both weightings), every lap
   C2  removing a constraint cannot slow the lap: T_free <= T_ref(8.5) + RES_T and
       T_ref(8.5) <= T_ref(4) + RES_T, per set
   C3  every free lap is relaxed: min E > 0.5 MJ and recharge shadow < 0.001 s/MJ
-  V1  structural: on every free lap LIFT = SUPER = 0 and every PART node lies within
-      2 nodes of a BRAKE / GRIP node (the eps-penalty ramp at a switch; its share is
-      printed as the index floor)
+  V1  structural: on every free lap SUPER = 0 and every LIFT and PART node lies
+      within 2 nodes of a BRAKE / GRIP node (the ramp at a switch; v19 excused PART
+      only, decision 52 excuses LIFT too). Its excused time share is the ramp floor,
+      which enters RES_F_eff (decision 53)
   V2  |T_free - T_three-pass| / T_three-pass <= 2.5 % (the QSS budget R3; the same
       full-deploy policy on two transcriptions)
   S1  per lap, the largest time-share change when both tolerances are scaled x0.5
@@ -174,6 +178,71 @@ counts as flat (decision 31), so a5's flat share includes speed-capped running.
 Whether these readings survive the corrected R26 curve, the re-fitted drag and NTM
 46 kg is a v20 question.
 
+V20 CLASSIFIER FIXES (decisions 51-53, registered before the run). The v19 V1 FAIL
+was a check-design flaw (V1 diagnostic below). A further flaw found on re-reading:
+the v19 diag rebuilt the midpoint speed as the chord (v_k + v_k+1)/2, while the
+kernel uses the Hermite-Simpson cubic, so its u_mid 1.0004-1.0109 were not the
+kernel's midpoint state. Derivations: flatout.py docstring, item 5.
+  Decision 51 (a)  classify(): node k is also GRIP when its DOWNSTREAM midpoint k has
+                   u_m >= 1 - tol_g (v_m from the kernel's cubic, F_xm the stored
+                   midpoint force, kappa / theta averaged). diag uses the same rebuild.
+  Decision 52 (a)  ramp_ok(): LIFT within N_RAMP nodes of a BRAKE / GRIP node is
+                   excused as PART is; SUPER never. V1 on free laps only; B1 keeps the
+                   raw reference LIFT share.
+  Decision 53 (c)  RES_F_eff = max(RES_F, worst S1, worst free-lap ramp floor).
+  Check
+    C0m  every midpoint of every lap read: u_m <= 1 + 1e-4.
+  Predictions (v20 best references; node-only classifier vs decision 51)
+    D51-1  |change| of every Omega_P time share <= 2 pp (RES_F, the lower bound of
+           RES_F_eff; diag computes no S1) on every reference. Basis: the fix adds at
+           most one node per grip arc, at its downstream edge; v19 LIFT <= 0.38 %.
+    D51-2  Suzuka: f_lift^t <= 0.1 % on every reference (both worlds). Basis: the v19
+           Suzuka lifts were corner exits held by grip at the next midpoint. Monza
+           keeps some LIFT (the pre-brake ramp, decision 52's case): printed, not
+           judged.
+  Predictions (v20 free laps, under 51 + 52)
+    D52-1  V1 PASS on every free lap. Basis: v19 D1 (every LIFT node 1-2 nodes from an
+           edge). Likeliest miss: r26 (v20 cap 7100 - 20 v, 337.5 -> 355 km/h, steep
+           across Monza's whole top-speed band).
+    D52-2  at every LIFT node whose nearest downstream edge is BRAKE, the downstream
+           midpoint deploys at its own cap: P_km >= cap(v_m) - tol_p(v_m). Basis
+           (inferred): the brake node's v' << 0 lifts v_m by (h/8)(v'_k - v'_k+1);
+           on a steep cap a higher v_m lowers the midpoint cap and node force is
+           given up to hold P_km on it.
+    D52-3  no r27 free lap has a pre-brake LIFT node. Basis: r27's ceiling is flat
+           (300 kW) there, so v_m does not move the cap. The falsifying test of D52-2.
+  Stop rules
+    C0m FAIL -> the rebuild is a code bug: fix it and re-check; tol_g and the rule
+    are not changed. D51-1 / D51-2 missed -> recorded; both classifiers' shares
+    printed side by side; no retuning. D52-2 / D52-3 missed -> mechanism recorded as
+    unexplained; rule 52 (a) stands (it does not rest on the mechanism). V1 FAIL on
+    an interior LIFT or any SUPER -> recorded as a finding (throttle backed off on an
+    energy-free lap), its own registered diagnostic as decision 46; no rule change.
+  The v20 diag replaces D1 and H31b (v19 diagnostics; their verdicts stand below).
+
+RUN RECORD -- v20 classifier diag (decisions 51-53). Read-only, on the v20 best
+references (no v20 free laps yet). Logs: data\\flatout_suzuka_diag_v20.txt,
+data\\flatout_monza_diag_v20.txt.
+  world        refs  max midpoint u  worst |d share| [pp]   f_lift^t node-only -> d51
+  suzuka fast   16   1.00000         0.80 (r27 8.5 MJ)      <= 0.44 %  -> 0.000 % all
+  suzuka slow   16   1.00000         0.75 (r27_a5 8.5 MJ)   <= 0.52 %  -> 0.000 % all
+  monza fast     6   1.00000         0.32                   <= 0.32 %  -> 0.000 % all
+  monza slow     6   1.00000         0.45 (r26 8.5 MJ)      <= 0.26 %  -> 0.000 % all
+  C0m PASS (44 laps). D51-1 PASS (worst 0.80 pp vs 2). D51-2 PASS both Suzuka worlds
+  (0.000 %). D52-1..3 not judged (no free laps).
+  Unjudged expectation MISSED: "Monza keeps some LIFT" did not hold on the
+  references -- every reference LIFT node, at both circuits, was a node whose
+  downstream midpoint sits on the friction circle. The v19 Monza pre-brake LIFT was
+  seen on FREE laps; whether it remains there is D52's test.
+  Readings: (1) the kernel's midpoint grip is exactly active (u_m = 1.00000), so the
+  v19 diag's u_mid 1.0004-1.0109 were the chord rebuild, not the lap. (2) Reference
+  LIFT under the node-only classifier (<= 0.52 % of power-limited time) was
+  entirely this classifier artefact; on the v20 references the T2 optimum never
+  lifts. (3) Nodes that leave Omega_P for GRIP renormalise every share; f_flat
+  never falls (+0.00 to +0.80 pp on every reference). (4) Suzuka slow
+  4 MJ: r27 and r27_a5 shares agree to 1e-4 (the lap tops out below the a5 taper,
+  290 km/h), consistent with the Step 5 slow-world records.
+
 Figures, in scripts/:
   flatout_<tag>_validation.png   A1 free-lap class shares (V1: all FLAT but the ramp
                                  floor); A2 per reference S1 and start-to-start |df|
@@ -186,8 +255,11 @@ Modes (repo root):
   plan    list pending free solves (no solve)
   run     solve the pending free laps, resumable (one .npz per solve; a failed solve
           is recorded, not retried); one terminal per world
-  diag    read-only V1 diagnostic (D1): every LIFT node of each free lap and best
-          reference, with its friction use at the node and both midpoints
+  diag    read-only classifier diagnostic (v20: C0m, D51-1, D51-2 on the best
+          references; D52-1..3 on the free laps once they exist): every LIFT node with
+          its friction use at the node and both Hermite midpoints, its downstream
+          edge, and the downstream midpoint's P_km against cap(v_m). v19 diag judged
+          D1 / H31b (chord midpoints).
   report  judge C0-C3, V1, V2, S1, LS, B1-B4, print the tables, draw the figures.
           Rebuilds each set's world and cap tables (mc.setup), ~1 min per set.
   .venv\\Scripts\\python scripts\\flatout_index.py plan
@@ -229,8 +301,8 @@ CLASSES_P = ("flat", "part", "super", "lift")
 WARM_SETS = {"monza": ("r26",)}   # decision 31b: free laps warm-started from a reference
 WARM_STARTS = ("wref", "wpert", "wpert1")
 WARM_CAP = 8.5                    # MJ: the reference the warm start is taken from
-TAPER_BAND_KMH = (340.0, 345.0)   # REG C5.2.8 i (R26): the 6900 - 20 v segment
-H31B_MIN, H31B_SUZUKA_MAX = 0.05, 0.01
+D51_MAX_DSHARE = 0.02             # D51-1: = RES_F (2 pp)
+D51_SUZUKA_LIFT_MAX = 0.001       # D51-2: f_lift^t <= 0.1 %
 CIRCUIT = "suzuka"                # v20: every circuit runs in bracket worlds
 WORLD = None                      # set by main(): fast | slow
 
@@ -356,6 +428,7 @@ def geometry(stem):
     tb = ctx["tables"]
     pice = co._interp("pice_max", tb["v_grid"], tb["pice_max_grid"], "bspline")
     sig = inspect.signature(co.solve_collocation).parameters
+    from stresstest.physics.eom import effective_mass
 
     def p_ice_max(v):
         return np.array(pice(np.asarray(v, float))).ravel()
@@ -367,13 +440,28 @@ def geometry(stem):
             c = np.minimum(c, np.interp(v, tb["v_grid"], tb["torque_cap_dep_grid"]))
         return c
 
+    # the midpoint rebuild (decision 51) needs the kernel's own force model: the
+    # solves pass none of these, so they run at the solve_collocation defaults
+    veh = dict(m_eff=effective_mass(ctx["m"], sig["gamma"].default), q_d=ctx["q_d"],
+               c_rr=sig["c_rr"].default, g=sig["g"].default)
     return dict(ctx=ctx, s=s_c, kappa=kappa_c, theta=theta_c, m=ctx["m"],
                 mu=ctx["grip"].mu, q_l=ctx["grip"].q_l, p_ice_max=p_ice_max,
                 p_ceil=p_ceil, eta_dt=sig["eta_dt"].default,
-                eff_corr=sig["eff_corr"].default, t3p=float(ctx["res"].lap_time_s))
+                eff_corr=sig["eff_corr"].default, t3p=float(ctx["res"].lap_time_s),
+                veh=veh)
 
 
-def lap_args(d, geo):
+def u_mid_of(d, geo):
+    """Friction use at the N interval midpoints, as the kernel enforces it."""
+    s = np.asarray(d["s"], float)
+    return fo.midpoint_use(np.asarray(d["v"], float), np.asarray(d["f_x"], float),
+                           np.asarray(d["f_xm"], float), geo["kappa"], geo["theta"],
+                           float(s[1] - s[0]), m=geo["m"], mu=geo["mu"], q_l=geo["q_l"],
+                           **geo["veh"])
+
+
+def lap_args(d, geo, midpoint=True):
+    """classify() kwargs plus 's'. midpoint=False: the v19 node-only classifier."""
     s = np.asarray(d["s"], float)
     if len(s) != len(geo["s"]) or not np.allclose(s, geo["s"], atol=1e-6):
         raise ValueError("lap mesh and geometry mesh differ")
@@ -382,11 +470,12 @@ def lap_args(d, geo):
                 p_k_kw=np.asarray(d["p_k"], float), kappa=geo["kappa"],
                 theta=geo["theta"], m=geo["m"], mu=geo["mu"], q_l=geo["q_l"],
                 p_ice_max_w=geo["p_ice_max"](v), p_ceil_kw=geo["p_ceil"](v),
-                eta_dt=geo["eta_dt"], eff_corr=geo["eff_corr"])
+                eta_dt=geo["eta_dt"], eff_corr=geo["eff_corr"],
+                u_mid=u_mid_of(d, geo) if midpoint else None)
 
 
 def analyse_lap(d, geo):
-    """Pure judgement of one lap: codes, shares, S1, C0, C1."""
+    """Pure judgement of one lap: codes, shares, S1, C0, C0m, C1, ramp floor."""
     a = lap_args(d, geo)
     kw = {k: v for k, v in a.items() if k != "s"}
     codes = fo.classify(**kw)
@@ -395,7 +484,10 @@ def analyse_lap(d, geo):
     u = fo.friction_use(a["v"], a["f_x"], a["kappa"], a["theta"], a["m"], a["mu"],
                         a["q_l"])
     return dict(codes=codes, sh=sh, s1=s1, c0=bool(np.max(u) <= 1.0 + U_FEAS),
-                c1=fo.partition_ok(sh), lap=float(d["lap"]))
+                c0m=bool(np.max(a["u_mid"]) <= 1.0 + U_FEAS),
+                u_mid_max=float(np.max(a["u_mid"])), c1=fo.partition_ok(sh),
+                floor=fo.ramp_floor(codes, a["s"], a["v"], N_RAMP),
+                lap=float(d["lap"]))
 
 
 # ---------------------------------------------------------------- analyse ----
@@ -435,12 +527,14 @@ def analyse_context(geos):
         v1, bad = fo.ramp_ok(fr["codes"], N_RAMP)
         fr.update(start=rk[0][0], esc=esc, v1=v1, v1_bad=bad,
                   c3=fo.relaxed_ok(d["E"], float(d["shadow"]), E_MARGIN_MJ, SHADOW_EPS),
-                  floor=fr["sh"]["time"]["part"],
                   v2=abs(fr["lap"] - geos[st]["t3p"]) / geos[st]["t3p"],
                   e_min=float(np.min(d["E"])), shadow=float(d["shadow"]))
         out["free"][st] = fr
     s1s = [r["s1"] for r in list(out["ref"].values()) + list(out["free"].values())]
-    out["res_f"] = max(fo.RES_F, max(s1s)) if s1s else fo.RES_F
+    floors = [f["floor"] for f in out["free"].values()]
+    out["res_f_parts"] = dict(res_f=fo.RES_F, s1=max(s1s) if s1s else 0.0,
+                              floor=max(floors) if floors else 0.0)
+    out["res_f"] = max(out["res_f_parts"].values())          # decision 53
     out["dtem"] = {(st, cap): fo.dt_em(out["ref"][(st, cap)]["lap"], out["free"][st]["lap"])
                    for st in out["free"] for cap in CAPS if (st, cap) in out["ref"]}
     return out
@@ -451,6 +545,8 @@ def judge(res):
     L, rf, rt = [], res["res_f"], fo.RES_T_S
     ref, free, dtem = res["ref"], res["free"], res["dtem"]
     L.append(f"C0: {ok(all(r['c0'] for r in list(ref.values()) + list(free.values())))}")
+    L.append(f"C0m: {ok(all(r['c0m'] for r in list(ref.values()) + list(free.values())))}"
+             f"  (max midpoint u {max(r['u_mid_max'] for r in list(ref.values()) + list(free.values())):.5f})")
     L.append(f"C1: {ok(all(r['c1'] for r in list(ref.values()) + list(free.values())))}")
     c2 = [(st, free[st]["lap"] <= ref[(st, 8.5)]["lap"] + rt
            and ref[(st, 8.5)]["lap"] <= ref[(st, 4.0)]["lap"] + rt)
@@ -458,13 +554,16 @@ def judge(res):
     L.append(f"C2: {ok(all(f for _, f in c2)) if c2 else 'n/a'}  {c2 if not all(f for _, f in c2) else ''}")
     L.append(f"C3: {ok(all(f['c3'] for f in free.values())) if free else 'n/a'}")
     L.append(f"V1: {ok(all(f['v1'] for f in free.values())) if free else 'n/a'}  "
-             f"(ramp floor, PART time share on free laps: "
-             f"{ {st: round(f['floor'], 4) for st, f in free.items()} })")
+             f"(ramp floor, excused LIFT + PART time share on free laps: "
+             f"{ {st: round(f['floor'], 4) for st, f in free.items()} }; "
+             f"not excused: { {st: len(f['v1_bad']) for st, f in free.items()} })")
     L.append(f"V2: {ok(all(f['v2'] <= QSS_BUDGET for f in free.values())) if free else 'n/a'}"
              f"  { {st: f'{100 * f['v2']:.2f} %' for st, f in free.items()} }")
     ls = [r["ls"] for r in ref.values() if np.isfinite(r["ls"])]
-    L.append(f"S1: worst {100 * max(r['s1'] for r in list(ref.values()) + list(free.values())):.2f} pp"
-             f" -> RES_F_eff {100 * rf:.2f} pp")
+    pt = res["res_f_parts"]
+    L.append(f"S1: worst {100 * pt['s1']:.2f} pp, ramp floor {100 * pt['floor']:.2f} pp"
+             f" -> RES_F_eff = max(RES_F {100 * pt['res_f']:.2f}, S1, floor) "
+             f"= {100 * rf:.2f} pp")
     L.append(f"LS: {ok(all(x < rf for x in ls)) if ls else 'n/a'}  "
              f"(worst {100 * max(ls):.2f} pp)" if ls else "LS: n/a")
     L.append(f"B1: {pred(all(r['sh']['time']['lift'] <= rf for r in ref.values()))}  "
@@ -576,78 +675,150 @@ def figures(res):
 
 
 # ------------------------------------------------------------------ diag -----
+def downstream_edge(codes, k):
+    """(nodes ahead, 'B' | 'G') to the first BRAKE / GRIP node after node k
+    (periodic over the N distinct nodes), or (n, '-') if there is none."""
+    n = len(codes)
+    for j in range(1, n):
+        c = codes[(k + j) % n]
+        if c in (fo.BRAKE, fo.GRIP):
+            return j, "B" if c == fo.BRAKE else "G"
+    return n, "-"
+
+
 def lift_nodes(d, geo):
-    """Every LIFT node of one lap: (k, s, v_kmh, u_node, u_mid_before, u_mid_after,
-    F_x / F_avail, nodes to the nearest BRAKE / GRIP node). Pure."""
+    """Every LIFT node of one lap (decision 51 classifier), as dicts: k, s, v_kmh,
+    u_node, u_mid- / u_mid+ (the Hermite midpoints before / after), fx_ratio
+    (F_x / F_avail), to_edge (nearest BRAKE / GRIP, either side), ahead + kind (the
+    first edge downstream), and at the downstream midpoint P_km, cap(v_m), tol_p(v_m)
+    and on_cap (P_km >= cap - tol_p, D52-2). Pure."""
     a = lap_args(d, geo)
     kw = {k: v for k, v in a.items() if k != "s"}
-    c = fo.classify(**kw)
     n = len(a["s"]) - 1
-    c = c[:n]
+    c = fo.classify(**kw)[:n]
     u = fo.friction_use(a["v"], a["f_x"], a["kappa"], a["theta"], a["m"], a["mu"], a["q_l"])
     fav = fo.drive_force_avail(a["v"], a["p_ice_max_w"], a["p_k_kw"], a["eta_dt"],
                                a["eff_corr"])
-    vm = 0.5 * (a["v"][:-1] + a["v"][1:])
-    um = fo.friction_use(vm, np.asarray(d["f_xm"], float),
-                         0.5 * (a["kappa"][:-1] + a["kappa"][1:]),
-                         0.5 * (a["theta"][:-1] + a["theta"][1:]), a["m"], a["mu"], a["q_l"])
+    um = a["u_mid"]
+    vm = fo.midpoint_speed(a["v"], a["f_x"], a["theta"], float(a["s"][1] - a["s"][0]),
+                           m=a["m"], q_l=a["q_l"], **geo["veh"])
+    cap_m = geo["p_ceil"](vm)
+    tol_m = fo.Tol().p_kw(geo["p_ice_max"](vm), cap_m)
+    pkm = np.asarray(d["p_km"], float)
     edge = np.flatnonzero(np.isin(c, (fo.BRAKE, fo.GRIP)))
     rows = []
     for k in np.flatnonzero(c == fo.LIFT):
         dist = int(np.min(np.minimum(np.abs(edge - k), n - np.abs(edge - k)))) if edge.size else n
-        rows.append((int(k), float(a["s"][k]), 3.6 * float(a["v"][k]), float(u[k]),
-                     float(um[k - 1]), float(um[k % n]), float(a["f_x"][k] / fav[k]), dist))
+        ahead, kind = downstream_edge(c, k)
+        rows.append(dict(k=int(k), s=float(a["s"][k]), v_kmh=3.6 * float(a["v"][k]),
+                         u_node=float(u[k]), u_mid_b=float(um[k - 1]), u_mid_a=float(um[k]),
+                         fx_ratio=float(a["f_x"][k] / fav[k]), to_edge=dist,
+                         ahead=ahead, kind=kind, p_km=float(pkm[k]),
+                         cap_m=float(cap_m[k]), tol_m=float(tol_m[k]),
+                         on_cap=bool(pkm[k] >= cap_m[k] - tol_m[k])))
     return rows
 
 
-def band_share(d):
-    """Share of lap DISTANCE (uniform mesh) at TAPER_BAND_KMH[0] <= v < [1] (H31b)."""
-    v = 3.6 * np.asarray(d["v"], float)[:-1]
-    return float(np.mean((v >= TAPER_BAND_KMH[0]) & (v < TAPER_BAND_KMH[1])))
+def pre_brake(rows):
+    """D52-2 / D52-3 population: LIFT nodes whose first downstream edge is BRAKE."""
+    return [r for r in rows if r["kind"] == "B"]
 
 
-def d1_holds(rows, tol=fo.Tol()):
-    return all(r[7] <= N_RAMP or max(r[4], r[5]) >= 1.0 - tol.g for r in rows)
+def d51_compare(d, geo):
+    """Node-only (v19) vs decision 51 classifier on one lap: the Omega_P time shares
+    of both, and the largest |change| (D51-1)."""
+    a1 = lap_args(d, geo)
+    a0 = dict(a1, u_mid=None)
+    sh = {}
+    for name, a in (("node", a0), ("d51", a1)):
+        kw = {k: v for k, v in a.items() if k != "s"}
+        sh[name] = fo.shares(fo.classify(**kw), a["s"], a["v"])["time"]
+    worst = max(abs(sh["d51"][c] - sh["node"][c]) for c in CLASSES_P)
+    return sh, worst
+
+
+def _print_lift_table(rows, limit=40):
+    print("      k       s [m]   v [km/h]  u_node  u_mid-  u_mid+  Fx/Favail  edge  "
+          "ahead  P_km   cap(v_m)  on cap")
+    for r in rows[:limit]:
+        print(f"   {r['k']:5d}  {r['s']:8.1f}  {r['v_kmh']:8.1f}  {r['u_node']:.4f}  "
+              f"{r['u_mid_b']:.4f}  {r['u_mid_a']:.4f}  {r['fx_ratio']:9.4f}  "
+              f"{r['to_edge']:4d}  {r['ahead']:3d}{r['kind']}  {r['p_km']:6.1f}  "
+              f"{r['cap_m']:7.1f}  {'Y' if r['on_cap'] else 'n'}")
+    if len(rows) > limit:
+        print(f"   ... {len(rows) - limit} more")
 
 
 def diag():
-    print(f"=== V1 diagnostic (D1), {tag()} ===")
-    allrows, band = {}, {}
-    for st in free_sets():
+    """v20 classifier diagnostic: C0m and D51-1 / D51-2 on the best references,
+    D52-1..3 on the free laps (judged only once free laps exist). Read-only."""
+    print(f"=== classifier diagnostic (decisions 51-53), {tag()} ===")
+    c0m, d511, d512, n_ref = [], [], [], 0
+    free_rows, v1 = {}, {}
+    for st in sorted(set(index_sets()) | set(free_sets()), key=list(index_sets()).index):
         geo = geometry(st)
-        laps = [("free", free_ranked(st)[0])]
-        laps += [(f"{cap:g} MJ", ranked_laps(ref_dir(st), cap)[0]) for cap in CAPS]
-        for name, rk in laps:
+        for cap in (CAPS if st in index_sets() else ()):
+            rk = ranked_laps(ref_dir(st), cap)[0]
             if not rk:
+                print(f"--- {st} {cap:g} MJ: no successful reference")
                 continue
-            rows = lift_nodes(rk[0][1], geo)
-            if name == "free":
-                allrows[st] = rows
-                band[st] = band_share(rk[0][1])
-                print(f"    free-lap distance at {TAPER_BAND_KMH[0]:g}-{TAPER_BAND_KMH[1]:g} "
-                      f"km/h: {100 * band[st]:.2f} %")
-            near = sum(r[7] <= N_RAMP for r in rows)
-            mid = sum(max(r[4], r[5]) >= 1.0 - fo.Tol().g for r in rows)
-            print(f"--- {st} {name} ({rk[0][0]}): {len(rows)} LIFT nodes; within {N_RAMP} "
-                  f"nodes of BRAKE/GRIP {near}; next to a grip-limited midpoint {mid}; "
-                  f"D1-type {sum(r[7] <= N_RAMP or max(r[4], r[5]) >= 0.995 for r in rows)}")
-            print("      k       s [m]   v [km/h]  u_node  u_mid-  u_mid+  Fx/Favail  "
-                  "to edge")
-            for r in rows[:40]:
-                print(f"   {r[0]:5d}  {r[1]:8.1f}  {r[2]:8.1f}  {r[3]:.4f}  {r[4]:.4f}  "
-                      f"{r[5]:.4f}  {r[6]:9.4f}  {r[7]:5d}")
-            if len(rows) > 40:
-                print(f"   ... {len(rows) - 40} more")
-    ok_ = all(d1_holds(r) for r in allrows.values())
-    print(f"D1: {pred(ok_)}")
+            n_ref += 1
+            d = rk[0][1]
+            um = u_mid_of(d, geo)
+            c0m.append(float(np.max(um)))
+            sh, worst = d51_compare(d, geo)
+            d511.append(worst)
+            lift = sh["d51"]["lift"]
+            if suzuka_ctx():
+                d512.append(lift)
+            rows = lift_nodes(d, geo)
+            print(f"--- {st} {cap:g} MJ ({rk[0][0]}): max midpoint u {np.max(um):.5f}; "
+                  f"node-only -> d51 time shares " + ", ".join(
+                      f"{c} {sh['node'][c]:.4f}->{sh['d51'][c]:.4f}" for c in CLASSES_P)
+                  + f"; max |change| {100 * worst:.2f} pp; {len(rows)} LIFT nodes "
+                  f"({len(pre_brake(rows))} pre-brake)")
+            _print_lift_table(rows, 10)
+        if st in free_sets():
+            rk = free_ranked(st)[0]
+            if not rk:
+                print(f"--- {st} free: none solved yet")
+                continue
+            d = rk[0][1]
+            um = u_mid_of(d, geo)
+            c0m.append(float(np.max(um)))
+            a = lap_args(d, geo)
+            kw = {k: v for k, v in a.items() if k != "s"}
+            codes = fo.classify(**kw)
+            v1[st], bad = fo.ramp_ok(codes, N_RAMP)
+            rows = lift_nodes(d, geo)
+            free_rows[st] = rows
+            print(f"--- {st} free ({rk[0][0]}): max midpoint u {np.max(um):.5f}; V1 "
+                  f"{ok(v1[st])} ({len(bad)} nodes not excused); ramp floor "
+                  f"{100 * fo.ramp_floor(codes, a['s'], a['v'], N_RAMP):.2f} pp; "
+                  f"{len(rows)} LIFT nodes ({len(pre_brake(rows))} pre-brake)")
+            _print_lift_table(rows)
+    print(f"C0m: {ok(all(x <= 1.0 + U_FEAS for x in c0m)) if c0m else 'n/a'}"
+          + (f"  (max {max(c0m):.5f} over {len(c0m)} laps)" if c0m else ""))
+    print(f"D51-1: {pred(all(w <= D51_MAX_DSHARE for w in d511)) if d511 else 'n/a'}"
+          + (f"  (worst {100 * max(d511):.2f} pp over {n_ref} references)" if d511 else ""))
     if suzuka_ctx():
-        print(f"H31b[suzuka]: {pred(all(b <= H31B_SUZUKA_MAX for b in band.values()))}"
-              f"  (max {100 * max(band.values()):.2f} %)" if band else "H31b[suzuka]: n/a")
-    elif "r26" in band and warm_set("r26"):
-        print(f"H31b[{tag()}]: {pred(band['r26'] >= H31B_MIN)}  "
-              f"({100 * band['r26']:.2f} %)")
-    elif warm_set("r26"):
-        print(f"H31b[{tag()}]: not judged (no R26 free lap: decision 31b outcome (a))")
+        print(f"D51-2: {pred(all(x <= D51_SUZUKA_LIFT_MAX for x in d512)) if d512 else 'n/a'}"
+              + (f"  (worst f_lift^t {100 * max(d512):.3f} %)" if d512 else ""))
+    else:
+        print("D51-2: Suzuka only (Monza residual LIFT printed above, not judged)")
+    if not free_rows:
+        print("D52-1, D52-2, D52-3: not judged (no free laps yet)")
+        return
+    print(f"D52-1: {pred(all(v1.values()))}  (V1 per free lap: "
+          f"{ {s: ok(f) for s, f in v1.items()} })")
+    pb = [r for rows in free_rows.values() for r in pre_brake(rows)]
+    print(f"D52-2: {pred(all(r['on_cap'] for r in pb)) if pb else 'n/a (no pre-brake LIFT nodes)'}"
+          + (f"  ({sum(r['on_cap'] for r in pb)} of {len(pb)} on cap)" if pb else ""))
+    if "r27" in free_rows:
+        n27 = len(pre_brake(free_rows["r27"]))
+        print(f"D52-3: {pred(n27 == 0)}  ({n27} pre-brake LIFT nodes on the r27 free lap)")
+    else:
+        print("D52-3: not judged (no r27 free lap)")
 
 
 # ------------------------------------------------------------------ modes ----

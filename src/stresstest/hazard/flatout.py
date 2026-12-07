@@ -53,6 +53,27 @@ floor classifies the regulariser, not the lap; x0.2 sweeps reach into it. The
 index resolution is therefore MEASURED: RES_F_eff = max(RES_F, worst S1).
 ramp_ok() is the structural V1 test: on an energy-free lap every non-FLAT
 power-limited node must be a regulariser ramp next to a brake / grip node.
+
+5. v20 classifier fixes (decisions 51-53, registered before the run).
+   Decision 51 (a), grip at the downstream midpoint. The kernel enforces C5 at the
+   Hermite-Simpson midpoints as well as the nodes (collocation, "midpoint grip"),
+   with the midpoint speed taken from the cubic, not the chord:
+     v_m,k = (v_k + v_k+1)/2 + (h/8)(v'_k - v'_k+1),
+     v' = (F_x - F_res)/(m_eff v),  F_res = q_d v^2 + c_rr N + m g sin(theta)
+   (collocation._node_rhs; Betts 2010, Practical Methods for Optimal Control,
+   2nd ed., sec. 4.6, Hermite-Simpson separated form). dv_m,k/dF_x,k = h/(8 m_eff
+   v_k) > 0 and dv_m,k-1/dF_x,k < 0: drive at node k raises the speed of the
+   midpoint AFTER it only. So node k is grip-limited if u_k >= 1 - tol_g OR
+   u_m,k >= 1 - tol_g, with u_m,k from v_m,k, the stored midpoint force F_xm,k and
+   the averaged kappa / theta (as the kernel). Node N duplicates node 0 and takes
+   midpoint 0. midpoint_use() is the numpy twin; classify(u_mid=...) applies it.
+   Decision 52 (a), LIFT ramp. ramp_ok() excuses LIFT exactly as PART: within
+   n_ramp nodes (periodic) of a BRAKE / GRIP node. SUPER is never excused. A real
+   lift-and-coast arc is far longer than n_ramp nodes, so its interior still fails.
+   The rule applies to V1 on energy-free laps only; reference shares keep raw LIFT.
+   Decision 53 (c), the ramp floor sets the resolution. ramp_floor() is the time
+   share of Omega_P that ramp_ok() excuses; the index resolution becomes
+   RES_F_eff = max(RES_F, worst S1, worst free-lap ramp floor).
 """
 from __future__ import annotations
 
@@ -114,12 +135,49 @@ def friction_use(v, f_x, kappa, theta, m, mu, q_l, g=G_STD):
     return np.hypot(f_x, m * v * v * np.abs(kappa)) / (mu * n)
 
 
+def node_dvds(v, f_x, theta, *, m, m_eff, q_d, q_l, c_rr, g=G_STD):
+    """dv/ds per node [1/m]: numpy twin of collocation._node_rhs[0]."""
+    v, f_x, theta = (np.asarray(a, float) for a in (v, f_x, theta))
+    n = m * g * np.cos(theta) + q_l * v * v
+    f_res = q_d * v * v + c_rr * n + m * g * np.sin(theta)
+    return (f_x - f_res) / (m_eff * v)
+
+
+def midpoint_speed(v, f_x, theta, h, *, m, m_eff, q_d, q_l, c_rr, g=G_STD):
+    """Hermite-Simpson midpoint speed of each interval (N values from the N + 1
+    nodes): the kernel's own cubic, not the chord (decision 51)."""
+    v = np.asarray(v, float)
+    dv = node_dvds(v, f_x, theta, m=m, m_eff=m_eff, q_d=q_d, q_l=q_l, c_rr=c_rr, g=g)
+    return 0.5 * (v[:-1] + v[1:]) + (h / 8.0) * (dv[:-1] - dv[1:])
+
+
+def midpoint_use(v, f_x, f_xm, kappa, theta, h, *, m, mu, q_l, m_eff, q_d, c_rr,
+                 g=G_STD):
+    """Friction use at each interval midpoint (N values), as the kernel enforces it:
+    v_m from the cubic, F_xm the midpoint control, kappa and theta averaged."""
+    kappa, theta = np.asarray(kappa, float), np.asarray(theta, float)
+    vm = midpoint_speed(v, f_x, theta, h, m=m, m_eff=m_eff, q_d=q_d, q_l=q_l,
+                        c_rr=c_rr, g=g)
+    km = 0.5 * (kappa[:-1] + kappa[1:])
+    thm = 0.5 * (theta[:-1] + theta[1:])
+    return friction_use(vm, np.asarray(f_xm, float), km, thm, m, mu, q_l, g)
+
+
 def classify(v, f_x, p_k_kw, kappa, theta, *, m, mu, q_l, p_ice_max_w, p_ceil_kw,
-             eta_dt, eff_corr, tol=Tol(), g=G_STD):
+             eta_dt, eff_corr, tol=Tol(), g=G_STD, u_mid=None):
     """Class code per node (BRAKE .. FLAT). p_ice_max_w and p_ceil_kw are the
-    ceilings evaluated at v (arrays), so this stays table-free."""
+    ceilings evaluated at v (arrays), so this stays table-free. u_mid: friction use
+    at the N interval midpoints of the N + 1 periodic nodes (midpoint_use); node k
+    is also GRIP when its downstream midpoint k is (decision 51). None: node-only
+    (the v19 classifier)."""
     v, f_x, p_k = (np.asarray(a, float) for a in (v, f_x, p_k_kw))
     u = friction_use(v, f_x, kappa, theta, m, mu, q_l, g)
+    grip = u >= 1.0 - tol.g
+    if u_mid is not None:
+        um = np.asarray(u_mid, float)
+        if um.shape != (v.size - 1,):
+            raise ValueError("u_mid needs one value per interval (N for N + 1 nodes)")
+        grip = grip | (np.append(um, um[0]) >= 1.0 - tol.g)
     f_av = drive_force_avail(v, np.asarray(p_ice_max_w, float), p_k, eta_dt, eff_corr)
     out = np.full(v.shape, FLAT, dtype=int)
     on_ceiling = f_x >= (1.0 - tol.f) * f_av
@@ -128,7 +186,7 @@ def classify(v, f_x, p_k_kw, kappa, theta, *, m, mu, q_l, p_ice_max_w, p_ceil_kw
     out[on_ceiling & (p_k < p_ceil - dp)] = PART
     out[on_ceiling & (p_k < -dp)] = SUPER
     out[~on_ceiling] = LIFT
-    out[u >= 1.0 - tol.g] = GRIP
+    out[grip] = GRIP
     out[f_x < 0.0] = BRAKE
     return out
 
@@ -186,22 +244,48 @@ def sensitivity(lap_args, tol=Tol(), scales=(0.5, 2.0)):
     return worst, per
 
 
-def ramp_ok(codes, n_ramp=2):
-    """V1 (structural): on an energy-free lap there is no LIFT / SUPER, and every
-    PART node lies within n_ramp nodes (periodic) of a BRAKE or GRIP node, i.e. it
-    is the eps-penalty ramp at a switch, not energy management. Returns (ok, the
-    indices of PART nodes that are NOT ramps)."""
+def _trim(codes):
     c = np.asarray(codes)
     n = len(c) - 1 if len(c) > 1 and c[-1] == c[0] else len(c)
-    c = c[:n]
-    if np.any(np.isin(c, (LIFT, SUPER))):
-        return False, np.flatnonzero(np.isin(c, (LIFT, SUPER)))
+    return c[:n]
+
+
+def _excused(c, n_ramp):
+    """LIFT / PART within n_ramp nodes (periodic) of a BRAKE / GRIP node, on codes
+    already reduced to the N distinct nodes."""
     edge = np.isin(c, (BRAKE, GRIP))
-    near = np.zeros(n, bool)
+    near = np.zeros(len(c), bool)
     for k in range(-n_ramp, n_ramp + 1):
         near |= np.roll(edge, k)
-    bad = np.flatnonzero((c == PART) & ~near)
+    return np.isin(c, (LIFT, PART)) & near
+
+
+def ramp_mask(codes, n_ramp=2):
+    """The nodes V1 excuses: LIFT or PART within n_ramp nodes (periodic) of a BRAKE
+    or GRIP node (decision 52: LIFT as PART). Array over the trimmed codes."""
+    return _excused(_trim(codes), n_ramp)
+
+
+def ramp_ok(codes, n_ramp=2):
+    """V1 (structural): on an energy-free lap there is no SUPER, and every LIFT and
+    PART node lies within n_ramp nodes (periodic) of a BRAKE or GRIP node, i.e. it is
+    the ramp at a switch, not energy management (decision 52). Returns (ok, the
+    indices of the nodes NOT excused)."""
+    c = _trim(codes)
+    bad = np.flatnonzero((c == SUPER) | (np.isin(c, (LIFT, PART)) & ~_excused(c, n_ramp)))
     return bad.size == 0, bad
+
+
+def ramp_floor(codes, s, v, n_ramp=2):
+    """Time share of Omega_P that ramp_ok excuses (decision 53: it enters RES_F_eff).
+    codes on the N + 1 periodic nodes (node N dropped by the weights)."""
+    n, _, w_dt = periodic_weights(s, v)
+    c = np.asarray(codes)[:n]
+    om = np.isin(c, OMEGA_P)
+    tot = w_dt[om].sum()
+    if tot <= 0.0:
+        raise ValueError("no power-limited distance: the index is undefined")
+    return float(w_dt[_excused(c, n_ramp)].sum() / tot)
 
 
 def dt_em(t_ref_s, t_free_s):
