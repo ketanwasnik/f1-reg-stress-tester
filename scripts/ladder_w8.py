@@ -1,14 +1,9 @@
-"""R26 -> R27 single-change ladder on W8 (decisions 26b / 27): which R27 rule moves the
+"""R26 -> R27 single-change ladder on W8: which R27 rule moves the
 output A headline ratio R(W8), Suzuka Q, T2, ds 6.
 
 Why. Output A's headline is R(W) = S_4(W) / S_8.5(W), the spread of near-optimal peak
 speeds over a long-straight window at the 4 MJ vs the 8.5 MJ recharge cap, at one
-common lap-time budget (R26 W8: 22.99 / 12.47 = 1.84, restated v16). The project's core
-claim is a rule-version DIFF. R27 changes three things that act on a T2 qualifying lap
-(rulebook/versions/r26_l_*.yaml headers): fuel flow (C5.2.3 + C5.2.4), the quali deploy
-cap (C5.2.8, decision 25a: power_limited_quali over the whole lap) and the SoC window
-(C5.2.9). Each is applied to R26 ALONE (one rung each), then all together (r27), so the
-total change is split by rule with the interaction left over, not hidden.
+common lap-time budget (R26 W8: 22.99 / 12.47 = 1.84).
 
 Rule sets (rulebook file stems; R26 published W8 is NOT reused -- R26 is re-run under
 this protocol so every row is solved the same way, and its 'ref' start doubles as a
@@ -55,7 +50,7 @@ Protocol
 
 SECOND CIRCUIT. The same protocol runs on another circuit,
 window and bracket world: --circuit monza --window 6 --world fast|slow. Run context
-CIRCUIT / WORLD / WINDOW (module globals). Since v20 (decision 33 (b)) Suzuka is a
+CIRCUIT / WORLD / WINDOW (module globals).Suzuka is a
 bracketed circuit too: CIRCUIT "suzuka", WINDOW 8, WORLD fast | slow (q_d 0.4798 /
 0.9347, live grip), with the Suzuka set list, rungs and attribution kept. Folders:
 references data/mesh_conv/suzuka/<world>/, envelopes
@@ -511,6 +506,68 @@ Run (repo root; one run per world at a time; plan first, the slow plan lists K =
   .venv\\Scripts\\python -u scripts\\ladder_w8.py run --circuit monza --window 6 --world fast > data\\ladder_monza_fast_run_v20.txt 2>&1
   (then the same with --world slow, log ladder_monza_slow_run_v20.txt), and:
   .venv\\Scripts\\python scripts\\ladder_w8.py report --circuit monza --window 6 > data\\ladder_monza_report_v20.txt 2>&1
+
+v20 MONZA W6 RUN 1 RECORD (both worlds; logs data\\ladder_monza_fast_run_v20.txt,
+data\\ladder_monza_slow_run_v20.txt; report data\\ladder_monza_report_v20.txt).
+  Solves: every reference and envelope solve converged (Solve_Succeeded or
+  Solved_To_Acceptable_Level); no grid breach. One fast r27_a5 4 MJ start ('pert')
+  stopped at eps 1.8 (lap 74.694 s, harvest 3.54 MJ, shadow 0): not a nominal-eps lap,
+  excluded by L1, so the gate escalated that cell to K = 8 (the same a5 4 MJ failure as
+  the v19 record above). Slow world K = 8 throughout (decision 48 (b)).
+  Checks: L0-L3 PASS both worlds. B-a5 PASS both: lap(a5) - lap(r27) fast +1249.5 /
+  +165.1 ms, slow +288.0 / -4.1 ms (8.5 / 4 MJ). B-qss PASS (largest v_max - QSS -0.35
+  km/h fast r26 8.5 MJ, -0.45 slow r27_a5 8.5 MJ). The W49 repair was not triggered.
+  Predictions: fast MV1-MV8 all PASS. Slow MV1, MV2, MV4, MV5, MV6 PASS; MV7[slow]
+  PREDICTION MISSED (4 MJ: a5 - r27 = -4.1 ms; the registered likeliest miss). MZ4 PASS
+  both worlds (fast r26 / r27 8.5 MJ shadow 0; slow 0.146 / 0.118 s/MJ).
+  References (lap s, start, whole-lap v_max km/h), 8.5 | 4 MJ:
+    fast r26     73.800 pert  353.1 | 74.604 pert1 352.5
+         r27     72.711 pert1 399.5 | 73.835 pert1 373.6
+         r27_a5  73.961 pert  347.0 | 74.000 base  347.0
+    slow r26     82.294 pert  341.1 | 84.261 pert5 312.0
+         r27     81.446 pert1 346.8 | 83.162 pert1 323.1
+         r27_a5  81.734 pert2 327.3 | 83.158 base  320.7
+  W6 peak (ref) and spread S, 8.5 | 4 MJ [km/h]:
+    fast r26 353.1 S 1.7 | 352.5 S 8.4;  r27 399.5 S 9.8 | 373.6 S 28.1;
+         r27_a5 347.0 S 2.0 | 347.0 S 2.2
+    slow r26 341.1 S 8.6 | 312.0 S 22.2; r27 346.8 S 8.0 | 323.1 S 28.5;
+         r27_a5 327.3 S 2.4 | 320.7 S 20.4
+  Judged values: MV1 lap(r26) - lap(r27) fast +1088.4 / +769.1, slow +848.4 / +1099.4
+  ms. MV2 phi(r27) - phi(r26) fast +46.4 / +21.1, slow 4 MJ +11.1 km/h (8.5 MJ +5.6,
+  printed). MV3[fast] -6.2 km/h (slow -13.8, printed). MV4 S_4 r26 -> r27 fast +19.7,
+  slow +6.4. MV5 S_4 a5 - r26 fast -6.2, slow -1.8. MV6 at 4 MJ fast +603.9, slow
+  +1103.5 ms (8.5 MJ -161.2 / +560.3, printed). MV8 r27 v_max 399.5 km/h (4 MJ 373.6).
+  v19 keys on v20 data (comparison only, NOT a v20 verdict): MZ1[slow], MZ2[fast],
+  MZ2[slow], A5M1[fast], A5M1[slow] held; MZ1[fast], MZ3, A5M2[fast], A5M2[slow] did
+  not hold (a5 is now below r26 at every speed, so A5M2's ordering has no basis).
+  Reading (fast world, one basin per set): R27 lifts the W6 peak by 46 km/h at 8.5 MJ
+  (R26 sits 2 km/h under its 355 cut-off; R27 runs to 400 on a flat 300 kW) and widens
+  the 4 MJ near-optimal spread 3.3x (8.4 -> 28.1 km/h). The a5 taper restores an R26-like
+  peak (347) and spread (2.2) at +1.25 s / +165 ms against r27.
+  Basin structure in the slow world (why K = 8): r26 4 MJ -- one start of 8 (pert5,
+  84.261 s) found a basin 41-59 ms below the other seven (K = 3 would have kept 84.302,
+  41 ms off, beyond dT); r27_a5 8.5 MJ -- pert2 81.734 s, the other seven 81.742 (8 ms);
+  r26 8.5 MJ -- seven of eight at 82.294, base 82.379 (the cap-check basin); r27_a5 4 MJ
+  -- pert3 232 ms above the rest.
+  Disclosed with the results:
+  (1) r27 slow 4 MJ is at least 4.1 ms above its own optimum (a5 is a subset of r27):
+      inside the 5 ms tolerance, certified to that bound by the nested pair only.
+  (2) r26 slow 4 MJ is uncertified: its best basin came from one start of eight and no
+      nested pair bounds r26 at Monza.
+  (3) Slow 4 MJ envelopes are not converged at resolution on the min side: the 'xs'
+      start still gains +1.1 (r26) and +2.2 (r27) km/h over 'ref' (r27_a5 +0.42). The
+      slow S_4 values are lower bounds; MV4[slow] (+6.4) and MV5[slow] (-1.8 against a
+      1.2 margin) carry that uncertainty, MV5[slow] most.
+  (4) Slow 4 MJ best vs second-best reference W6 |dv| up to 1.97 km/h (r26).
+  (5) r27_a5 max-side envelopes end with slack +6e-6 s and dual 0: the W6 peak cannot be
+      raised within dT (347.0 fast, QSS 347.4): the a5 peak is pinned, not searched.
+  Lessons:
+  - Taper effects follow energy, a second time: at slow 4 MJ r27 tops out at 323 km/h,
+    so a5's taper (above 300 kph) costs nothing (MV7[slow], as Suzuka V11). Write taper
+    and knee predictions from energy-limited reference laps.
+  - Forced K = 8 paid off again: two slow cells (r26 4 MJ, 41 ms; a5 8.5 MJ, 8 ms) had
+    their best basin outside the first three starts.
+  - Report and figure labels now name the run's window (they read "W8" at Monza).
 
 Modes:
   plan   : list every pending solve (references, escalations, envelopes), no solve
@@ -1422,7 +1479,7 @@ def print_report(res, inp):
         r_txt = f"{r:5.2f}" if r is not None and np.isfinite(r) else "  n/a"
         print(f"  {st:<14s} " + "  ".join(cells) + f"  {r_txt}"
               + ("" if row["complete"] else "  (partial)"))
-    print("--- best vs second-best reference over W8: max |dv| [km/h] (how different "
+    print(f"--- best vs second-best reference over W{WINDOW}: max |dv| [km/h] (how different "
           "the 'ref2' start is) ---")
     for st, row in res["rows"].items():
         print(f"  {st:<14s} " + "  ".join(
@@ -1592,7 +1649,7 @@ def make_figures(res, inp):
                 ax[0].plot(len(steps) - 1 + 0.35 + 0.15 * j, r, "D" if j else "^",
                            ms=7, label=f"{st} {r:.2f}")
         ax[0].set_xticks(range(len(steps)), [s[0] for s in steps], fontsize=8)
-        ax[0].set_ylabel("R(W8) = S_4 / S_8.5")
+        ax[0].set_ylabel(f"R(W{WINDOW}) = S_4 / S_8.5")
         ax[0].set_title(f"B1  R26 -> R27 by rule, {len(a['single'])} rungs "
                         f"(grey: +-{RES_R:.2f} resolution)")
         ax[0].legend(fontsize=8)
@@ -1604,7 +1661,7 @@ def make_figures(res, inp):
         y = [rows[st]["S"].get(c, np.nan) for st in sets]
         ax[1].bar(np.arange(len(sets)) + (j - 0.5) * w, y, w, label=f"{c:g} MJ")
     ax[1].set_xticks(range(len(sets)), sets, rotation=30, ha="right", fontsize=8)
-    ax[1].set_ylabel("peak-speed spread over W8, S [km/h]")
+    ax[1].set_ylabel(f"peak-speed spread over W{WINDOW}, S [km/h]")
     ax[1].set_title("B2  near-optimal spread per rule set and recharge cap")
     top = np.nanmax([rows[st]["S"].get(c, np.nan) for st in sets for c in caps] + [1.0])
     ax[1].set_ylim(0.0, 1.25 * top)
