@@ -293,6 +293,59 @@ is solved like every other set (no departure to disclose).
   Stop rule: P55 judged once; if the warm starts also fail in a world, decision 31b
   outcome (a) applies there: DB2 not judged for that world.
 
+RUN RECORD -- v20 D-B run 1 (free laps + report). Logs: data\\flatout_{suzuka,monza}_
+{fast,slow}_run_v20.txt, data\\flatout_{suzuka,monza}_report_v20.txt,
+data\\flatout_monza_diag2_v20.txt.
+  Free laps (best, three-pass dev): Suzuka fast r26 88.972 (0.52 %), r27 89.219
+  (0.51 %), r27_a7 87.855 (0.53 %), r27_a5 ALL 8 STARTS FAILED (29-53 min each).
+  Suzuka slow r26 92.531 (0.46 %), r27 93.218 (0.45 %), r27_a5 93.279 (0.45 %), r27_a7
+  91.633 (0.47 %). Monza fast r26 72.418 wpert (0.39 %), r27 70.943 (0.42 %), r27_a5
+  73.529 (0.39 %; escalated, pert1 and pert5 FAILED, pert3 only at eps 1.8). Monza
+  slow r26 78.903 (0.37 %), r27 79.386 (0.37 %), r27_a5 80.501 (0.36 %).
+  CODE FLAW found in run 1: ranked_laps read the references with the K = 3 + 5 ms gate
+  and no extra starts in every world, i.e. before decisions 42 (c) / 48 (b) (K = 8
+  forced, slow worlds) and 46 / 49 (wref). Fast worlds unaffected; the slow-world
+  index and dT_EM used non-certified references (e.g. Suzuka slow r27 8.5 MJ pert1
+  94.825 for wref 94.779; Monza slow r26 4 MJ 84.302 for 84.261). Fixed: ref_ranked()
+  uses ladder_w8.ref_starts / force_k8. Run 1's slow-world numbers are kept below as
+  read; report 2 (no solves) re-reads the certified references.
+  Verdicts, run 1 (as read): C0, C0m, C1, C2, C3 PASS all four worlds; V2 PASS (0.36-
+  0.53 %). V1 FAIL Suzuka fast (r26: 1 node not excused) and Monza fast (r26: 7,
+  r27_a5: 1); PASS both slow worlds. LS PASS except Suzuka slow FAIL (3.43 pp, r26 8.5
+  MJ: on the non-certified references). RES_F_eff 2.21 pp Suzuka fast (S1), else 2.00.
+  P55 PASS (Monza fast: the 3 R26 protocol starts reached Solve_Succeeded only at eps
+  1.8, never nominal, 37-51 min each, so none counted; warm starts solved in 1.4-12.8
+  min, lap 72.418 vs 72.457 at eps 1.8. Monza slow: protocol solved).
+  DB2 PASS all 8 cells: Suzuka fast -0.461 / -0.834, Suzuka slow -1.150 / -1.587
+  (run 1 refs), Monza fast +0.387 / +0.707, Monza slow -1.331 / -1.623 (run 1 refs).
+  DB4 PASS 6 cells (Monza fast -1.337 / -2.421, Monza slow -0.820 / -1.120, Suzuka slow
+  -0.100 / -0.061 on run 1 refs); Suzuka fast not judged (no a5 free lap). DB5 PASS
+  4 cells (+0.750 / +1.078 fast, +1.166 / +1.415 slow). DB1 0.000 % everywhere; DB3 as
+  the diag record. Diag2, Monza: D52-1 MISSED (fast: r26 FAIL, r27_a5 FAIL; slow PASS);
+  D52-2 PASS (2 of 2 pre-brake LIFT nodes on their midpoint cap: Monza fast r26 wpert,
+  353.3 / 352.9 km/h, F_x/F_avail 0.55 / 0.13, P_km = cap 36.8 / 47.4 kW, right at the
+  R26 355 km/h cut-off); D52-3 PASS. Suzuka D52 pending (diag on the fixed code).
+  Readings: (1) the three-pass basis matched the free-lap dT_EM gaps within 12 ms on
+  the fast-world (certified) references: DB2 / DB4 / DB5 test the cancellation as
+  much as the physics -- disclose at Step 6. (2) R27 lowers energy-management time
+  everywhere except Monza fast, where it raises it (+0.39 / +0.71 s): the sign at
+  Monza follows the drag bracket. (3) Convergence trouble sits where an energy-free
+  lap rides a SLOPED deploy cap along the straights, fast worlds only: R26 at Monza
+  (337.5 -> 355 km/h), r27_a5 at Monza and Suzuka (300 -> 345 km/h). A third case
+  for H31b; still inferred, not established.
+
+DECISION 56 (b) (registered before the run): the Suzuka fast r27_a5 free lap gets the
+decision 55 fallback -- its K = 3 protocol starts failed in run 1, so the three
+decision-31b warm starts (wref, wpert, wpert1) run once each from the r27_a5 8.5 MJ
+best reference, no tuning. WARM_SETS gains suzuka r27_a5; the slow world is unchanged
+(its protocol solved). DB4[suzuka fast] is then judged against its registered
+estimates (-0.273 / -0.602), unchanged.
+  W56  at least one warm start solves at nominal eps, lap 89.84 +- 0.050 s. Basis:
+       three-pass 90.314 s x (1 - 0.52 %), the V2 deviation of the other Suzuka fast
+       free laps (0.51-0.53 %).
+  Stop rule: if all three fail, outcome (a): DB4[suzuka fast] not judged, disclosed
+  with the 8 + 3 failures. No further starts.
+
 Figures, in scripts/:
   flatout_<tag>_validation.png   A1 free-lap class shares (V1: all FLAT but the ramp
                                  floor); A2 per reference S1 and start-to-start |df|
@@ -348,7 +401,11 @@ SUZUKA_FREE = ("r26", "r27", "r27_a5", "r27_a7")
 SUZUKA_RUNGS = ("r26_l_fuel", "r26_l_deploy", "r26_l_soc", "r26_l_ers")
 MONZA_SETS = ("r26", "r27", "r27_a5")
 CLASSES_P = ("flat", "part", "super", "lift")
-WARM_SETS = {"monza": ("r26",)}   # decision 31b / 55 (b): the warm-start FALLBACK sets
+# decisions 31b / 55 (b) / 56 (b): the warm-start FALLBACK sets (protocol K = 3 once,
+# then the decision-31b warm starts only if all three failed)
+WARM_SETS = {"monza": ("r26",), "suzuka": ("r27_a5",)}
+W56_LAP_S = 89.84      # W56: three-pass 90.314 s x (1 - 0.52 %), the Suzuka fast V2 dev
+W56_TOL_S = 0.050
 WARM_STARTS = ("wref", "wpert", "wpert1")
 WARM_CAP = 8.5                    # MJ: the reference the warm start is taken from
 D51_MAX_DSHARE = 0.02             # D51-1: = RES_F (2 pp)
@@ -434,25 +491,40 @@ def lap_ok(d):
                            mc.EPS_COEF * float(d["h"]) / mc.POLISH_RATIO))
 
 
-def ranked_laps(folder, cap, starts=None):
+def ranked_laps(folder, cap, starts=None, pool=None, force=False):
     """[(start, lap dict)] fastest first, over the pre-registered start set
-    (ladder_w8.starts_used; or exactly `starts`, no escalation), and the set itself."""
+    (ladder_w8.starts_used over `pool`, K = 8 forced if `force`; or exactly `starts`,
+    no escalation), and the set itself. A pool start outside K = 8 (a decision 46 / 49
+    extra) joins the ranking only if it solved, as in ladder_w8.analyse."""
     from ladder_w8 import STARTS_K8, starts_used
-    laps = {k: _load(lap_file(folder, cap, k)) for k in (starts or STARTS_K8)}
+    laps = {k: _load(lap_file(folder, cap, k)) for k in (starts or pool or STARTS_K8)}
     attempted = {k for k, d in laps.items() if d is not None}
     good = {k: float(d["lap"]) for k, d in laps.items() if lap_ok(d)}
     if starts:
         need, esc = list(starts), False
     else:
-        need, esc = starts_used(good, attempted)
+        need, esc = starts_used(good, attempted, force)
+        need = list(need) + [k for k in good if k not in STARTS_K8]
     order = sorted((k for k in need if k in good), key=lambda k: good[k])
     return [(k, laps[k]) for k in order], need, esc
 
 
+def ref_ranked(stem, cap):
+    """The best references by the ladder's registered rule: K = 8 forced in the worlds
+    of decisions 42 (c) / 48 (b), plus the decision 46 / 49 extra starts. (Run 1 of the
+    v20 D-B report read K = 3 + gate without the extras: a code flaw, see the record.)"""
+    import ladder_w8 as lw
+    lw.CIRCUIT, lw.WORLD = CIRCUIT, WORLD
+    return ranked_laps(ref_dir(stem), cap, pool=lw.ref_starts(stem, cap),
+                       force=lw.force_k8())
+
+
 def fallback_set(stem):
-    """Decision 55 (b): a set whose free lap runs the K = 3 protocol starts once (no
-    escalation) and falls back to the decision-31b warm starts only if all three fail."""
-    return (not suzuka_ctx()) and stem in WARM_SETS.get(CIRCUIT, ())
+    """Decisions 55 (b) / 56 (b): a set whose free lap runs the K = 3 protocol starts
+    once (no escalation) and falls back to the decision-31b warm starts only if all
+    three fail. Where the protocol solved (Monza slow r26, Suzuka slow r27_a5) nothing
+    changes: the same three starts, the same best lap."""
+    return stem in WARM_SETS.get(CIRCUIT, ())
 
 
 def proto_failed(stem):
@@ -482,7 +554,7 @@ def free_ranked(stem):
 
 def warm_source(stem):
     """The 8.5 MJ best reference with E shifted so E(0) = W_RELAX (decision 31b)."""
-    rk, _, _ = ranked_laps(ref_dir(stem), WARM_CAP)
+    rk, _, _ = ref_ranked(stem, WARM_CAP)
     if not rk:
         raise FileNotFoundError(f"{stem}: no {WARM_CAP:g} MJ reference to warm from")
     k, d = rk[0]
@@ -578,7 +650,7 @@ def analyse_context(geos):
     out = {"ref": {}, "free": {}, "notes": []}
     for st in index_sets():
         for cap in CAPS:
-            rk, _, esc = ranked_laps(ref_dir(st), cap)
+            rk, _, esc = ref_ranked(st, cap)
             if not rk:
                 out["notes"].append(f"{st} {cap:g} MJ: no successful reference")
                 continue
@@ -592,6 +664,7 @@ def analyse_context(geos):
             out["ref"][(st, cap)] = best
     for st in free_sets():
         rk, _, esc = free_ranked(st)
+        out.setdefault("warm", {})[st] = warm_set(st)
         if warm_set(st):
             out["notes"].append(f"{st} free: all 3 protocol starts failed; warm-started "
                                 f"from the {WARM_CAP:g} MJ reference (decision 55 (b) "
@@ -651,7 +724,24 @@ def judge(res):
              f"= {100 * rf:.2f} pp")
     L.append(f"LS: {ok(all(x < rf for x in ls)) if ls else 'n/a'}  "
              f"(worst {100 * max(ls):.2f} pp)" if ls else "LS: n/a")
-    return L + db_lines(res)
+    return L + w56_lines(res) + db_lines(res)
+
+
+def w56_lines(res, circuit=None, world=None):
+    """W56 (decision 56 (b)): the Suzuka fast r27_a5 warm-started free lap solves at
+    nominal eps with lap W56_LAP_S +- W56_TOL_S. Pure."""
+    circuit, world = circuit or CIRCUIT, world or WORLD
+    if (circuit, world) != ("suzuka", "fast"):
+        return []
+    if not res.get("warm", {}).get("r27_a5"):
+        return ["W56: not judged (r27_a5 free lap not warm-started)"]
+    f = res["free"].get("r27_a5")
+    if f is None:
+        return ["W56: PREDICTION MISSED (recorded)  no warm start solved: decision 56 "
+                "outcome (a), DB4[fast] not judged"]
+    d = f["lap"] - W56_LAP_S
+    return [f"W56: {pred(abs(d) <= W56_TOL_S)}  warm free lap {f['lap']:.3f} s "
+            f"(registered {W56_LAP_S:.2f} +- {W56_TOL_S:.3f}; {1e3 * d:+.0f} ms)"]
 
 
 def held(flag):
@@ -888,7 +978,7 @@ def diag():
     for st in sorted(set(index_sets()) | set(free_sets()), key=list(index_sets()).index):
         geo = geometry(st)
         for cap in (CAPS if st in index_sets() else ()):
-            rk = ranked_laps(ref_dir(st), cap)[0]
+            rk = ref_ranked(st, cap)[0]
             if not rk:
                 print(f"--- {st} {cap:g} MJ: no successful reference")
                 continue

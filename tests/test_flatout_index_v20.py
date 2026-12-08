@@ -116,7 +116,7 @@ def test_res_f_eff_takes_the_ramp_floor(monkeypatch):
     monkeypatch.setattr(fi, "index_sets", lambda: ("x",))
     monkeypatch.setattr(fi, "free_sets", lambda: ("x",))
     monkeypatch.setattr(fi, "ref_dir", lambda st: None)
-    monkeypatch.setattr(fi, "ranked_laps", lambda folder, cap: ([("base", d)], ["base"], False))
+    monkeypatch.setattr(fi, "ranked_laps", lambda folder, cap, **kw: ([("base", d)], ["base"], False))
     monkeypatch.setattr(fi, "free_ranked", lambda st: ([("base", d)], ["base"], False))
     monkeypatch.setattr(fi, "pending_free", lambda st: [])
     monkeypatch.setattr(fi, "warm_set", lambda st: False)
@@ -309,3 +309,72 @@ def test_p55_line():
     assert fi.p55_line({"fast": {"r26": False}, "slow": {"r26": True}}).startswith("P55: PASS")
     assert "MISSED" in fi.p55_line({"fast": {"r26": False}, "slow": {"r26": False}})
     assert "not judged" in fi.p55_line({"fast": {"r26": True}, "slow": {}})
+
+
+# ---- references follow the ladder's registered rule (decisions 42/46/48/49) -------
+def _refdisk(monkeypatch, laps, circuit, world):
+    monkeypatch.setattr(fi, "CIRCUIT", circuit)
+    monkeypatch.setattr(fi, "WORLD", world)
+    monkeypatch.setattr(fi, "ref_dir", lambda st: st)
+    monkeypatch.setattr(fi, "lap_file", lambda folder, cap, k: k)
+    monkeypatch.setattr(fi, "_load", lambda k: laps.get(k))
+    monkeypatch.setattr(fi, "lap_ok", lambda d: d is not None and d["ok"])
+
+
+def _laps(**kw):
+    return {k: {"ok": v is not None, "lap": v if v is not None else 0.0} for k, v in kw.items()}
+
+
+def test_slow_world_forces_k8(monkeypatch):
+    # K = 3 within 5 ms (the gate would stop there) but pert6 is the true best
+    laps = _laps(base=97.347, pert=97.348, pert1=97.349, pert2=97.40, pert3=97.40,
+                 pert4=97.40, pert5=97.40, pert6=97.320)
+    _refdisk(monkeypatch, laps, "suzuka", "slow")
+    assert fi.ref_ranked("r26", 4.0)[0][0][0] == "pert6"
+    _refdisk(monkeypatch, laps, "suzuka", "fast")          # fast: K = 3 + gate
+    assert fi.ref_ranked("r26", 4.0)[0][0][0] == "base"
+
+
+def test_extra_start_joins_only_where_registered_and_solved(monkeypatch):
+    k8 = dict(base=94.83, pert=94.84, pert1=94.825, pert2=94.9, pert3=94.9, pert4=94.9,
+              pert5=94.9, pert6=94.9)
+    _refdisk(monkeypatch, _laps(**k8, wref=94.779), "suzuka", "slow")
+    assert fi.ref_ranked("r27", 8.5)[0][0][0] == "wref"     # decision 46 cell
+    assert fi.ref_ranked("r27", 4.0)[0][0][0] == "pert1"    # not registered at 4 MJ
+    _refdisk(monkeypatch, _laps(**k8, wref=None), "suzuka", "slow")
+    assert fi.ref_ranked("r27", 8.5)[0][0][0] == "pert1"    # failed extra: ignored
+
+
+# ---- decision 56 (b): Suzuka fast r27_a5 free lap, warm-start fallback ------------
+def test_suzuka_a5_falls_back_after_failed_protocol(disk, monkeypatch):
+    monkeypatch.setattr(fi, "CIRCUIT", "suzuka")
+    monkeypatch.setattr(fi, "free_dir", lambda st: "r26")   # reuse the disk fixture
+    disk.fail = {"base", "pert", "pert1"}
+    for k in ("base", "pert", "pert1"):
+        disk.solve(None, None, None, k)
+    assert fi.fallback_set("r27_a5") and fi.warm_set("r27_a5")
+    assert fi.free_starts("r27_a5") == fi.WARM_STARTS
+
+
+def test_suzuka_a5_protocol_success_unchanged(disk, monkeypatch):
+    monkeypatch.setattr(fi, "CIRCUIT", "suzuka")
+    monkeypatch.setattr(fi, "free_dir", lambda st: "r26")
+    for k in ("base", "pert", "pert1"):
+        disk.solve(None, None, None, k)
+    assert not fi.warm_set("r27_a5")
+    assert fi.free_starts("r27_a5") == ("base", "pert", "pert1")
+
+
+def test_w56_lines():
+    res = dict(warm={"r27_a5": True}, free={"r27_a5": {"lap": 89.87}})
+    assert fi.w56_lines(res, "suzuka", "fast")[0].startswith("W56: PASS")
+    res["free"]["r27_a5"]["lap"] = 89.90
+    assert "MISSED" in fi.w56_lines(res, "suzuka", "fast")[0]
+    assert "no warm start solved" in fi.w56_lines(dict(warm={"r27_a5": True}, free={}),
+                                                   "suzuka", "fast")[0]
+    assert fi.w56_lines(dict(warm={}, free={}), "suzuka", "fast")[0].startswith(
+        "W56: not judged")
+    res["free"]["r27_a5"]["lap"] = 89.78                 # 60 ms BELOW the band
+    assert "MISSED" in fi.w56_lines(res, "suzuka", "fast")[0]
+    assert fi.w56_lines(res, "suzuka", "slow") == []
+    assert fi.w56_lines(res, "monza", "fast") == []
