@@ -128,3 +128,96 @@ def test_res_f_eff_takes_the_ramp_floor(monkeypatch):
     assert res["res_f"] == pytest.approx(max(fo.RES_F, res["res_f_parts"]["s1"], fl))
     lines = "\n".join(fi.judge(res))
     assert "C0m:" in lines and "ramp floor" in lines
+
+# ---- decision 54 (b): the DB keys ----------------------------------------------
+def _res(dtem, flat=None, lift=0.0):
+    flat = flat or {}
+    ref = {}
+    for st in ("r26", "r27", "r27_a5", "r27_a7"):
+        for cap in fi.CAPS:
+            ref[(st, cap)] = {"sh": {"time": {"flat": flat.get((st, cap), 0.5),
+                                              "lift": lift}}}
+    return dict(res_f=0.02, ref=ref, dtem=dtem)
+
+
+def _dtem(**d):
+    """d: r26_85=..., r27_4=... -> {(set, cap): s}"""
+    out = {}
+    for k, v in d.items():
+        st, cap = k.rsplit("_", 1)
+        out[(st, 8.5 if cap == "85" else 4.0)] = v
+    return out
+
+
+def _line(lines, key):
+    return next(x for x in lines if x.startswith(key))
+
+
+def test_db2_sign_follows_the_registered_world():
+    dt = _dtem(r26_85=1.0, r27_85=0.9, r26_4=1.0, r27_4=0.97)
+    L = fi.db_lines(_res(dt), "suzuka", "fast")         # registered: r27 lower
+    assert _line(L, "DB2[fast,8.5]").split()[1] == "PASS"       # -100 ms
+    assert "MISSED" in _line(L, "DB2[fast,4]")                  # -30 ms: inside RES_T
+    L = fi.db_lines(_res(dt), "monza", "fast")          # registered: r27 HIGHER
+    assert "MISSED" in _line(L, "DB2[fast,8.5]")
+    dt2 = _dtem(r26_85=1.0, r27_85=1.04)
+    assert _line(fi.db_lines(_res(dt2), "monza", "fast"), "DB2[fast,8.5]").split()[1] == "PASS"
+
+
+def test_db4_db5_and_missing_free_laps():
+    dt = _dtem(r27_85=1.0, r27_a5_85=0.95, r27_a7_85=1.04, r27_4=1.0)
+    L = fi.db_lines(_res(dt), "suzuka", "slow")
+    assert _line(L, "DB4[slow,8.5]").split()[1] == "PASS"        # -50 ms
+    assert _line(L, "DB5[slow,8.5]").split()[1] == "PASS"        # +40 ms
+    assert "not judged" in _line(L, "DB4[slow,4]")
+    assert "not judged" in _line(L, "DB2[slow,8.5]")             # no r26 free lap
+    assert not any(x.startswith("DB5") for x in fi.db_lines(_res(dt), "monza", "slow"))
+    dt = _dtem(r27_85=1.0, r27_a5_85=0.97, r27_a7_85=1.03)
+    L = fi.db_lines(_res(dt), "suzuka", "slow")
+    assert "MISSED" in _line(L, "DB4[slow,8.5]") and "MISSED" in _line(L, "DB5[slow,8.5]")
+
+
+def test_db_measured_lines_and_v19_comparison():
+    flat = {("r26", 8.5): 0.60, ("r27", 8.5): 0.605, ("r26", 4.0): 0.20, ("r27", 4.0): 0.30}
+    L = fi.db_lines(_res({}, flat, lift=0.0), "monza", "fast")
+    assert "below resolution" in _line(L, "DB3[8.5]")
+    assert "below resolution" not in _line(L, "DB3[4]")
+    assert _line(L, "DB1").endswith("0.000 %")
+    i = L.index(next(x for x in L if "for comparison only" in x))
+    assert all("v20 data" in x for x in L[i + 1:])               # held / did not hold
+    assert not any("PASS" in x or "MISSED" in x for x in L[i + 1:])
+
+
+# the registered basis, re-derived from the recorded lap times (ladder reports; T_3p
+# from the setup lines of the v20 diag logs): a typo in DB_EST fails here
+T_REF = {("suzuka", "fast"): {"r26": (90.226, 91.912), "r27": (90.012, 91.324),
+                              "r27_a5": (90.375, 91.358), "r27_a7": (89.398, 91.039)},
+         ("suzuka", "slow"): {"r26": (95.289, 97.320), "r27": (94.779, 96.447),
+                              "r27_a5": (94.786, 96.447), "r27_a7": (94.318, 96.269)},
+         ("monza", "fast"): {"r26": (73.800, 74.604), "r27": (72.711, 73.835),
+                             "r27_a5": (73.961, 74.000)},
+         ("monza", "slow"): {"r26": (82.294, 84.261), "r27": (81.446, 83.162),
+                             "r27_a5": (81.734, 83.158)}}
+T_3P = {("suzuka", "fast"): {"r26": 89.434, "r27": 89.678, "r27_a5": 90.314, "r27_a7": 88.324},
+        ("suzuka", "slow"): {"r26": 92.962, "r27": 93.642, "r27_a5": 93.703, "r27_a7": 92.066},
+        ("monza", "fast"): {"r26": 72.705, "r27": 71.241, "r27_a5": 73.816},
+        ("monza", "slow"): {"r26": 79.198, "r27": 79.678, "r27_a5": 80.790}}
+
+
+@pytest.mark.parametrize("cw", list(fi.DB_EST))
+def test_db_est_is_the_registered_basis(cw):
+    for i, cap in enumerate(fi.CAPS):
+        e = {s: T_REF[cw][s][i] - T_3P[cw][s] for s in T_REF[cw]}
+        d2, d4, d5 = fi.DB_EST[cw][cap]
+        assert d2 == pytest.approx(e["r27"] - e["r26"], abs=1.5e-3)
+        assert d4 == pytest.approx(e["r27_a5"] - e["r27"], abs=1.5e-3)
+        if d5 is None:
+            assert "r27_a7" not in e
+        else:
+            assert d5 == pytest.approx(e["r27_a7"] - e["r27"], abs=1.5e-3)
+        assert np.sign(d2) == fi.DB2_SIGN[cw]                    # sign = estimate
+
+
+def test_db_unregistered_context_says_so():
+    L = fi.db_lines(_res({}), "suzuka", None)
+    assert L == ["DB1-DB5: not registered for suzuka / None (decision 54)"]

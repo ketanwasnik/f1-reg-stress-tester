@@ -57,8 +57,8 @@ Correctness (PASS / FAIL)
   LS  start-to-start: |f_flat^t(best) - f_flat^t(second start)| < RES_F_eff for every
       reference with a second successful start
 
-PREDICTIONS, judged at RES_F_eff /
-RES_T, per circuit and world:
+PREDICTIONS (v19-registered; since decision 54 (b) printed for comparison only, the
+v20 keys are DB1-DB5 below), judged at RES_F_eff / RES_T, per circuit and world:
   B1  f_lift^t <= RES_F_eff on EVERY reference lap. Basis: in qualifying the ICE has
       a flow limit but no per-lap energy limit, so lifting saves nothing the model
       counts; harvesting is done by SUPER with the throttle open. If it holds, the
@@ -243,6 +243,43 @@ data\\flatout_monza_diag_v20.txt.
   4 MJ: r27 and r27_a5 shares agree to 1e-4 (the lap tops out below the a5 taper,
   290 km/h), consistent with the Step 5 slow-world records.
 
+V20 PREDICTIONS (decision 54 (b), registered before the free-lap run). New keys per
+circuit and world from v20 bases; the v19 B1-B4 are printed "for comparison only".
+  Measured, not predicted (the reference-side index was already printed by the v20
+  diag above, so it cannot be predicted):
+    DB1  f_lift^t on every best reference (diag: 0.000 % on all 44).
+    DB3  f_flat^t r26 -> r27 per cap; a change within RES_F_eff is flagged "below
+         resolution" (diag: Monza fast 8.5 MJ +0.5 pp).
+  Basis for the dT_EM keys: a data-only estimate, no solve. The three-pass lap (full
+  deploy, energy ignored; setup line of every diag set) stands in for T_free. In v19
+  |T_free - T_3p| / T_3p was nearly set-independent (Suzuka 0.48-0.49 %, Monza
+  0.38-0.42 %), so it cancels in a difference of two sets:
+    dT_EM(X) - dT_EM(Y) ~ [T_ref(X) - T_ref(Y)] - [T_3p(X) - T_3p(Y)]
+  error budget 0.04 % x T_3p = 29-37 ms (the v19 spread across sets). T_ref: the best
+  references of the Step 5 ladder reports (Suzuka: ladder_suzuka_report2, run 2).
+  Estimates [s], 8.5 / 4 MJ (DB_EST):
+    circuit world   DB2 r27-r26      DB4 a5-r27       DB5 a7-r27     error
+    suzuka  fast    -0.458 / -0.832  -0.273 / -0.602  +0.740 / +1.069  36 ms
+    suzuka  slow    -1.190 / -1.553  -0.054 / -0.061  +1.115 / +1.398  37 ms
+    monza   fast    +0.375 / +0.695  -1.325 / -2.410      -            29 ms
+    monza   slow    -1.328 / -1.579  -0.824 / -1.116      -            32 ms
+  Predictions (each cap, margin RES_T = 35.2 ms):
+    DB2[w]  Suzuka fast, Suzuka slow, Monza slow: dT_EM(r27) < dT_EM(r26) - RES_T.
+            Monza fast REVERSED: dT_EM(r27) > dT_EM(r26) + RES_T (the drag bracket
+            splits the sign at Monza). Likeliest miss: Monza fast 8.5 MJ (the R26
+            free lap needs a warm start there, decision 31b; the cancellation is
+            least certain).
+    DB4[w]  dT_EM(r27_a5) < dT_EM(r27) - RES_T. Likeliest miss: Suzuka slow, both
+            caps (estimate 54-61 ms against 35 ms with a 37 ms error budget: close to
+            a coin-flip; the energy-starved reference barely reaches the a5 taper,
+            the free lap pays it).
+    DB5[suzuka, w]  dT_EM(r27_a7) > dT_EM(r27) + RES_T (375 kW: more deploy power,
+            more energy to ration).
+  Printed, not judged: the free-lap deviation from the three-pass per set (V2 line),
+  i.e. the measured error budget of the basis.
+  Stop rule: misses are recorded with the estimate printed beside the verdict; the
+  thresholds and the basis are not changed after the free laps are solved.
+
 Figures, in scripts/:
   flatout_<tag>_validation.png   A1 free-lap class shares (V1: all FLAT but the ramp
                                  floor); A2 per reference S1 and start-to-start |df|
@@ -303,6 +340,14 @@ WARM_STARTS = ("wref", "wpert", "wpert1")
 WARM_CAP = 8.5                    # MJ: the reference the warm start is taken from
 D51_MAX_DSHARE = 0.02             # D51-1: = RES_F (2 pp)
 D51_SUZUKA_LIFT_MAX = 0.001       # D51-2: f_lift^t <= 0.1 %
+# decision 54 (b): registered sign of DB2 = dT_EM(r27) - dT_EM(r26) per (circuit, world)
+DB2_SIGN = {("suzuka", "fast"): -1, ("suzuka", "slow"): -1,
+            ("monza", "fast"): +1, ("monza", "slow"): -1}
+# registered basis estimates [s] per cap: (DB2 r27-r26, DB4 a5-r27, DB5 a7-r27 or None)
+DB_EST = {("suzuka", "fast"): {8.5: (-0.458, -0.273, 0.740), 4.0: (-0.832, -0.602, 1.069)},
+          ("suzuka", "slow"): {8.5: (-1.190, -0.054, 1.115), 4.0: (-1.553, -0.061, 1.398)},
+          ("monza", "fast"): {8.5: (0.375, -1.325, None), 4.0: (0.695, -2.410, None)},
+          ("monza", "slow"): {8.5: (-1.328, -0.824, None), 4.0: (-1.579, -1.116, None)}}
 CIRCUIT = "suzuka"                # v20: every circuit runs in bracket worlds
 WORLD = None                      # set by main(): fast | slow
 
@@ -541,9 +586,9 @@ def analyse_context(geos):
 
 
 def judge(res):
-    """C2, C3, V1, V2, LS, B1-B4 verdict lines (strings)."""
+    """C0-C3, V1, V2, S1, LS check lines, then the decision 54 keys (db_lines)."""
     L, rf, rt = [], res["res_f"], fo.RES_T_S
-    ref, free, dtem = res["ref"], res["free"], res["dtem"]
+    ref, free = res["ref"], res["free"]
     L.append(f"C0: {ok(all(r['c0'] for r in list(ref.values()) + list(free.values())))}")
     L.append(f"C0m: {ok(all(r['c0m'] for r in list(ref.values()) + list(free.values())))}"
              f"  (max midpoint u {max(r['u_mid_max'] for r in list(ref.values()) + list(free.values())):.5f})")
@@ -566,22 +611,67 @@ def judge(res):
              f"= {100 * rf:.2f} pp")
     L.append(f"LS: {ok(all(x < rf for x in ls)) if ls else 'n/a'}  "
              f"(worst {100 * max(ls):.2f} pp)" if ls else "LS: n/a")
-    L.append(f"B1: {pred(all(r['sh']['time']['lift'] <= rf for r in ref.values()))}  "
-             f"(worst lift {100 * max(r['sh']['time']['lift'] for r in ref.values()):.2f} %)")
+    return L + db_lines(res)
+
+
+def held(flag):
+    return "held on v20 data" if flag else "did not hold on v20 data"
+
+
+def db_lines(res, circuit=None, world=None):
+    """Decision 54 (b): DB1 / DB3 measured, DB2 / DB4 / DB5 judged (estimate printed
+    beside each), then the v19 B1-B4 for comparison only. Pure."""
+    circuit, world = circuit or CIRCUIT, world or WORLD
+    L, rf, rt = [], res["res_f"], fo.RES_T_S
+    ref, dtem = res["ref"], res["dtem"]
+    if (circuit, world) not in DB_EST:
+        return [f"DB1-DB5: not registered for {circuit} / {world} (decision 54)"]
+    est = DB_EST[(circuit, world)]
+    sign = DB2_SIGN[(circuit, world)]
+    if ref:
+        L.append(f"DB1 (measured): worst f_lift^t "
+                 f"{100 * max(r['sh']['time']['lift'] for r in ref.values()):.3f} %")
     for cap in CAPS:
-        if ("r26", cap) in dtem and ("r27", cap) in dtem:
-            a, b = dtem[("r26", cap)], dtem[("r27", cap)]
-            L.append(f"B2[{cap:g}]: {pred(b < a - rt)}  (dT_EM r26 {a:.3f} -> r27 {b:.3f} s)")
-        else:
-            L.append(f"B2[{cap:g}]: not judged (free lap or reference missing)")
         if ("r26", cap) in ref and ("r27", cap) in ref:
             a, b = (ref[(s, cap)]["sh"]["time"]["flat"] for s in ("r26", "r27"))
-            L.append(f"B3[{cap:g}]: {pred(b > a + rf)}  (f_flat r26 {a:.3f} -> r27 {b:.3f})")
-        if ("r27", cap) in dtem and ("r27_a5", cap) in dtem:
-            a, b = dtem[("r27", cap)], dtem[("r27_a5", cap)]
-            L.append(f"B4[{cap:g}]: {pred(b <= a + rt)}  (dT_EM r27 {a:.3f}, a5 {b:.3f} s)")
+            flag = "" if abs(b - a) > rf else "  below resolution"
+            L.append(f"DB3[{cap:g}] (measured): f_flat r26 {a:.3f} -> r27 {b:.3f} "
+                     f"({100 * (b - a):+.1f} pp){flag}")
+    for cap in CAPS:
+        e2, e4, e5 = est[cap]
+        if ("r26", cap) in dtem and ("r27", cap) in dtem:
+            d = dtem[("r27", cap)] - dtem[("r26", cap)]
+            hit = d < -rt if sign < 0 else d > rt
+            L.append(f"DB2[{world},{cap:g}]: {pred(hit)}  dT_EM r27 - r26 {d:+.3f} s "
+                     f"(registered {'<' if sign < 0 else '>'} {sign * rt:+.4f}; "
+                     f"estimate {e2:+.3f})")
         else:
-            L.append(f"B4[{cap:g}]: not judged (free lap or reference missing)")
+            L.append(f"DB2[{world},{cap:g}]: not judged (free lap or reference missing)")
+        if ("r27", cap) in dtem and ("r27_a5", cap) in dtem:
+            d = dtem[("r27_a5", cap)] - dtem[("r27", cap)]
+            L.append(f"DB4[{world},{cap:g}]: {pred(d < -rt)}  dT_EM a5 - r27 {d:+.3f} s "
+                     f"(estimate {e4:+.3f})")
+        else:
+            L.append(f"DB4[{world},{cap:g}]: not judged (free lap or reference missing)")
+        if e5 is not None:
+            if ("r27", cap) in dtem and ("r27_a7", cap) in dtem:
+                d = dtem[("r27_a7", cap)] - dtem[("r27", cap)]
+                L.append(f"DB5[{world},{cap:g}]: {pred(d > rt)}  dT_EM a7 - r27 "
+                         f"{d:+.3f} s (estimate {e5:+.3f})")
+            else:
+                L.append(f"DB5[{world},{cap:g}]: not judged (free lap or reference missing)")
+    L.append("--- v19-registered B1-B4 (decision 54 (b)): for comparison only, NOT a v20 "
+             "verdict ---")
+    if ref:
+        L.append(f"  B1: {held(all(r['sh']['time']['lift'] <= rf for r in ref.values()))}")
+    for cap in CAPS:
+        if ("r26", cap) in dtem and ("r27", cap) in dtem:
+            L.append(f"  B2[{cap:g}]: {held(dtem[('r27', cap)] < dtem[('r26', cap)] - rt)}")
+        if ("r26", cap) in ref and ("r27", cap) in ref:
+            a, b = (ref[(s, cap)]["sh"]["time"]["flat"] for s in ("r26", "r27"))
+            L.append(f"  B3[{cap:g}]: {held(b > a + rf)}")
+        if ("r27", cap) in dtem and ("r27_a5", cap) in dtem:
+            L.append(f"  B4[{cap:g}]: {held(dtem[('r27_a5', cap)] <= dtem[('r27', cap)] + rt)}")
     return L
 
 
