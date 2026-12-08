@@ -280,6 +280,19 @@ circuit and world from v20 bases; the v19 B1-B4 are printed "for comparison only
   Stop rule: misses are recorded with the estimate printed beside the verdict; the
   thresholds and the basis are not changed after the free laps are solved.
 
+DECISION 55 (b) (registered before the free-lap run): the R26 Monza free laps run the
+three protocol starts (base, pert, pert1) once, without escalation; only if all three
+fail do the three decision-31b warm starts run (from the R26 8.5 MJ best reference,
+E shifted to W_RELAX), once each, no further tuning. If one protocol start solves, R26
+is solved like every other set (no departure to disclose).
+  P55  the three R26 protocol starts fail in at least one Monza world. Basis: v19,
+       16 of 16 protocol starts failed (Maximum_Iterations_Exceeded) on a curve with
+       a steep 340-345 km/h segment (H31b, inferred, not established); the v20 R26
+       curve keeps a sloped stretch (7100 - 20 v, 337.5 -> 355 km/h) that an
+       energy-free Monza lap rides along the straights.
+  Stop rule: P55 judged once; if the warm starts also fail in a world, decision 31b
+  outcome (a) applies there: DB2 not judged for that world.
+
 Figures, in scripts/:
   flatout_<tag>_validation.png   A1 free-lap class shares (V1: all FLAT but the ramp
                                  floor); A2 per reference S1 and start-to-start |df|
@@ -335,7 +348,7 @@ SUZUKA_FREE = ("r26", "r27", "r27_a5", "r27_a7")
 SUZUKA_RUNGS = ("r26_l_fuel", "r26_l_deploy", "r26_l_soc", "r26_l_ers")
 MONZA_SETS = ("r26", "r27", "r27_a5")
 CLASSES_P = ("flat", "part", "super", "lift")
-WARM_SETS = {"monza": ("r26",)}   # decision 31b: free laps warm-started from a reference
+WARM_SETS = {"monza": ("r26",)}   # decision 31b / 55 (b): the warm-start FALLBACK sets
 WARM_STARTS = ("wref", "wpert", "wpert1")
 WARM_CAP = 8.5                    # MJ: the reference the warm start is taken from
 D51_MAX_DSHARE = 0.02             # D51-1: = RES_F (2 pp)
@@ -436,12 +449,35 @@ def ranked_laps(folder, cap, starts=None):
     return [(k, laps[k]) for k in order], need, esc
 
 
-def warm_set(stem):
+def fallback_set(stem):
+    """Decision 55 (b): a set whose free lap runs the K = 3 protocol starts once (no
+    escalation) and falls back to the decision-31b warm starts only if all three fail."""
     return (not suzuka_ctx()) and stem in WARM_SETS.get(CIRCUIT, ())
 
 
+def proto_failed(stem):
+    """All three protocol starts attempted (a file on disk) and none OK."""
+    from ladder_w8 import STARTS_K3
+    laps = [_load(lap_file(free_dir(stem), R_RELAX, k)) for k in STARTS_K3]
+    return all(d is not None for d in laps) and not any(lap_ok(d) for d in laps)
+
+
+def warm_set(stem):
+    """The free lap comes from the decision-31b warm starts (decision 55 fallback)."""
+    return fallback_set(stem) and proto_failed(stem)
+
+
+def free_starts(stem):
+    """The start set of a free lap: warm starts after a failed protocol, the three
+    protocol starts exactly (no escalation) for a fallback set, else the ladder rule."""
+    from ladder_w8 import STARTS_K3
+    if warm_set(stem):
+        return WARM_STARTS
+    return STARTS_K3 if fallback_set(stem) else None
+
+
 def free_ranked(stem):
-    return ranked_laps(free_dir(stem), R_RELAX, WARM_STARTS if warm_set(stem) else None)
+    return ranked_laps(free_dir(stem), R_RELAX, free_starts(stem))
 
 
 def warm_source(stem):
@@ -557,8 +593,12 @@ def analyse_context(geos):
     for st in free_sets():
         rk, _, esc = free_ranked(st)
         if warm_set(st):
-            out["notes"].append(f"{st} free: protocol starts failed; warm-started from "
-                                f"the {WARM_CAP:g} MJ reference (decision 31b)")
+            out["notes"].append(f"{st} free: all 3 protocol starts failed; warm-started "
+                                f"from the {WARM_CAP:g} MJ reference (decision 55 (b) "
+                                f"fallback, decision 31b starts)")
+        elif fallback_set(st):
+            out["notes"].append(f"{st} free: protocol starts, K = 3 without escalation "
+                                f"(decision 55 (b))")
         if not rk:
             out["notes"].append(f"{st} free: no successful free lap"
                                 + (" -- decision 31b outcome (a)" if warm_set(st) else ""))
@@ -933,14 +973,22 @@ def run():
         geo = geometry(st)
         ctx = dict(geo["ctx"], soc=W_RELAX)
         print(f"--- {st} [{ctx['version']}]: ers {ctx['ers']:g} kW", flush=True)
-        if warm_set(st):
+        if fallback_set(st):              # decision 55 (b)
+            if not warm_set(st):
+                print("    protocol starts first, K = 3, no escalation (decision 55 (b))",
+                      flush=True)
+                for k in todo:
+                    mc.solve_one(ctx, DS, R_RELAX, k)
+                if not warm_set(st):
+                    continue
+                todo = pending_free(st)
             src, meta = warm_source(st)
-            print(f"    warm-started from the {WARM_CAP:g} MJ reference "
-                  f"({meta['warm_from_start']}, {meta['warm_from_lap']:.3f} s), "
-                  f"decision 31b", flush=True)
+            print(f"    all 3 protocol starts failed: warm-started from the {WARM_CAP:g} MJ "
+                  f"reference ({meta['warm_from_start']}, {meta['warm_from_lap']:.3f} s), "
+                  f"decision 31b starts", flush=True)
             for k in todo:
                 mc.solve_one(ctx, DS, R_RELAX, k, warm_src=src, warm_meta=meta)
-            continue                      # one attempt, no escalation (stop rule)
+            continue                      # one attempt each, no escalation (stop rule)
         while todo:
             for k in todo:
                 mc.solve_one(ctx, DS, R_RELAX, k)
@@ -958,7 +1006,18 @@ def report_one():
     print("\n".join(table(res)))
     print("\n".join(judge(res)))
     print("figures:", ", ".join(figures(res)), "in scripts/")
+    res["proto_failed"] = {st: proto_failed(st) for st in free_sets() if fallback_set(st)}
     return res
+
+
+def p55_line(per_world):
+    """P55 (decision 55 (b)): the R26 protocol starts fail in at least one Monza world.
+    per_world: {world: {set: protocol failed?}}. Pure."""
+    if not per_world or any("r26" not in v for v in per_world.values()):
+        return "P55: not judged (R26 protocol starts not run in every world)"
+    hit = any(v["r26"] for v in per_world.values())
+    return (f"P55: {pred(hit)}  (all 3 R26 protocol starts failed: "
+            f"{ {w: v['r26'] for w, v in per_world.items()} })")
 
 
 def main():
@@ -975,9 +1034,12 @@ def main():
     worlds = [a.world] if a.world else list(WORLDS)
     for w in worlds:
         bracket_world(get_circuit(CIRCUIT), w)
+    out = {}
     for w in worlds:
         WORLD = w
-        {"plan": plan, "run": run, "report": report_one, "diag": diag}[a.mode]()
+        out[w] = {"plan": plan, "run": run, "report": report_one, "diag": diag}[a.mode]()
+    if a.mode == "report" and CIRCUIT == "monza" and len(worlds) == len(WORLDS):
+        print(p55_line({w: r["proto_failed"] for w, r in out.items()}))
 
 
 if __name__ == "__main__":

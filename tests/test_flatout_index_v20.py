@@ -221,3 +221,91 @@ def test_db_est_is_the_registered_basis(cw):
 def test_db_unregistered_context_says_so():
     L = fi.db_lines(_res({}), "suzuka", None)
     assert L == ["DB1-DB5: not registered for suzuka / None (decision 54)"]
+
+
+# ---- decision 55 (b): R26 Monza free laps, protocol first, warm-start fallback ----
+class _Disk:
+    """In-memory free-lap folder: start -> lap dict ({'ok': bool, 'lap': s})."""
+    def __init__(self, fail=()):
+        self.laps, self.fail, self.calls = {}, set(fail), []
+
+    def solve(self, ctx, ds, rcap, start, warm_src=None, warm_meta=None):
+        self.calls.append((start, warm_src is not None))
+        self.laps[start] = {"ok": start not in self.fail, "lap": 70.0 + len(self.calls)}
+
+
+@pytest.fixture
+def disk(monkeypatch):
+    import types
+    d = _Disk()
+    monkeypatch.setattr(fi, "CIRCUIT", "monza")
+    monkeypatch.setattr(fi, "WORLD", "fast")
+    monkeypatch.setattr(fi, "free_dir", lambda st: st)
+    monkeypatch.setattr(fi, "lap_file", lambda folder, cap, k: (folder, k))
+    monkeypatch.setattr(fi, "_load", lambda f: d.laps.get(f[1]) if f[0] == "r26" else
+                        {"ok": True, "lap": 70.0})
+    monkeypatch.setattr(fi, "lap_ok", lambda x: x is not None and x["ok"])
+    monkeypatch.setattr(fi, "free_sets", lambda: ("r26",))
+    monkeypatch.setattr(fi, "geometry", lambda st: {"ctx": {"version": "v", "ers": 350.0}})
+    monkeypatch.setattr(fi, "warm_source", lambda st: ({"E": 0}, {"warm_from_start": "pert",
+                                                                   "warm_from_lap": 73.8}))
+    mc = types.SimpleNamespace(solve_one=d.solve)
+    monkeypatch.setitem(sys.modules, "mesh_convergence", mc)
+
+    def ranked(folder, cap, starts=None):              # the real rule on our disk
+        need = list(starts)
+        ok = sorted((k for k in need if fi.lap_ok(d.laps.get(k))),
+                    key=lambda k: d.laps[k]["lap"])
+        return [(k, d.laps[k]) for k in ok], need, False
+    monkeypatch.setattr(fi, "ranked_laps", ranked)
+    return d
+
+
+def test_protocol_success_needs_no_warm_start(disk, capsys):
+    disk.fail = {"base"}
+    assert fi.free_starts("r26") == ("base", "pert", "pert1")
+    fi.run()
+    assert "protocol starts failed" not in capsys.readouterr().out
+    assert disk.calls == [("base", False), ("pert", False), ("pert1", False)]
+    assert not fi.warm_set("r26")
+    assert fi.pending_free("r26") == []                 # no escalation for a fallback set
+
+
+def test_all_protocol_starts_fail_then_warm(disk):
+    disk.fail = {"base", "pert", "pert1"}
+    fi.run()
+    assert disk.calls[:3] == [("base", False), ("pert", False), ("pert1", False)]
+    assert disk.calls[3:] == [(k, True) for k in fi.WARM_STARTS]
+    assert fi.warm_set("r26") and fi.free_starts("r26") == fi.WARM_STARTS
+    assert fi.free_ranked("r26")[0][0][0] == "wref"
+
+
+def test_resume_after_failed_protocol_goes_straight_to_warm(disk):
+    disk.fail = {"base", "pert", "pert1"}
+    for k in ("base", "pert", "pert1"):
+        disk.solve(None, None, None, k)
+    disk.calls.clear()
+    fi.run()
+    assert disk.calls == [(k, True) for k in fi.WARM_STARTS]
+
+
+def test_partial_protocol_is_not_a_fallback(disk):
+    disk.fail = {"base", "pert", "pert1"}
+    disk.solve(None, None, None, "base")                # one failed, two not yet run
+    assert not fi.proto_failed("r26")
+    assert fi.pending_free("r26") == ["pert", "pert1"]
+
+
+def test_suzuka_has_no_fallback_set(disk, monkeypatch):
+    disk.fail = {"base", "pert", "pert1"}
+    for k in ("base", "pert", "pert1"):
+        disk.solve(None, None, None, k)
+    monkeypatch.setattr(fi, "CIRCUIT", "suzuka")
+    assert not fi.fallback_set("r26") and fi.free_starts("r26") is None
+    assert not fi.warm_set("r26")                       # failed starts escalate there
+
+
+def test_p55_line():
+    assert fi.p55_line({"fast": {"r26": False}, "slow": {"r26": True}}).startswith("P55: PASS")
+    assert "MISSED" in fi.p55_line({"fast": {"r26": False}, "slow": {"r26": False}})
+    assert "not judged" in fi.p55_line({"fast": {"r26": True}, "slow": {}})
