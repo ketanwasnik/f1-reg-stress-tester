@@ -411,6 +411,24 @@ report prints the time share of Omega_P held by the nodes V1 does not excuse
 knee rule (it would pass these laps by construction) and no kernel change. Report 3
 (no solves) prints the share.
 
+RUN RECORD -- v20 D-B report 3 (decision 58 print; no solves). Logs:
+data\\flatout_{suzuka,monza}_report3_v20.txt. Every verdict and number as report 2.
+  V1 not-excused time share: Monza fast r26 0.74 %, r27_a5 0.12 %; Suzuka fast r26
+  0.12 %; 0.00 % on every other free lap. Worst 0.74 pp against RES_F_eff 2.00 pp
+  (Monza fast) and 0.12 pp against 2.21 pp (Suzuka fast): the knee artefact behind the
+  V1 FAILs is below the index resolution everywhere.
+  Engineering figures (flatout_{suzuka,monza}_{fast,slow}_engineering.png) checked
+  against the reports: B1 shares and B2 dT_EM agree to the printed digits; no LIFT
+  share is visible anywhere (DB1). Readable at a glance: the r27 dT_EM bar sits below
+  r26 in every world except Monza fast; the a5 bars are the lowest in both Monza
+  worlds. For Step 6: Suzuka fast shows no r27_a5 bar without saying why (no free
+  lap; DB4 not judged) -- annotate it in the Step 6 figure.
+Step 5.3 (D-B) CLOSED. Carry into Step 6: DB4[suzuka fast] not judged (11 failed
+starts); V1 FAIL in both fast worlds (cap-knee PART artefact, <= 0.74 pp); the DB keys
+tested the three-pass cancellation as much as the physics; Suzuka slow LS FAIL (the
+known slow 8.5 MJ reference sensitivity); fast-world convergence trouble on sloped /
+kinked caps (R26 Monza, r27_a5 both circuits).
+
 Figures, in scripts/:
   flatout_<tag>_validation.png   A1 free-lap class shares (V1: all FLAT but the ramp
                                  floor); A2 per reference S1 and start-to-start |df|
