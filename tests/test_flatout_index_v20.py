@@ -378,3 +378,76 @@ def test_w56_lines():
     assert "MISSED" in fi.w56_lines(res, "suzuka", "fast")[0]
     assert fi.w56_lines(res, "suzuka", "slow") == []
     assert fi.w56_lines(res, "monza", "fast") == []
+
+
+# ---- decision 57 (a): what V1 does not excuse ------------------------------------
+def test_v1_nodes_lists_class_gap_and_slope(monkeypatch):
+    d = lap()
+    d["p_k"] = d["p_k"].copy()
+    d["p_k"][3] -= 50.0                       # node 3: 3 nodes from the brake, 50 kW short
+    d["f_x"] = d["f_x"].copy()
+    d["f_x"][3] = fo.drive_force_avail(d["v"][3], PICE, d["p_k"][3], ETA, C)
+    monkeypatch.setattr(fi, "SLOPE_BAND_KMH", {"x": (265.0, 290.0)})
+    rows = {r["k"]: r for r in fi.v1_nodes(d, geo(), "x")}
+    assert set(rows) == {2, 3}                # node 5 (pre-brake LIFT) is excused
+    assert rows[2]["cls"] == "lift" and rows[3]["cls"] == "part"
+    tolp = fo.Tol().p_kw(PICE, cap_fn(d["v"][3]))
+    assert rows[3]["gap"] == pytest.approx(50.0 / tolp)
+    assert rows[3]["on_slope"] and rows[2]["on_slope"]        # 273.6 / 266.4 km/h
+    assert rows[3]["slope"] == pytest.approx(0.0)             # 76 m/s: flat stretch
+    assert fi.v1_nodes(d, geo(), "unlisted")[0]["on_slope"] is False
+    monkeypatch.setattr(fi, "SLOPE_BAND_KMH", {"x": (260.0, 270.0)})
+    rows = {r["k"]: r for r in fi.v1_nodes(d, geo(), "x")}
+    assert rows[2]["on_slope"] and not rows[3]["on_slope"]   # 266.4 in, 273.6 out
+
+
+def test_v1_nodes_slope_is_dcap_dv():
+    d = lap()
+    for key in ("v", "p_k", "f_x"):
+        d[key] = d[key].copy()
+    d["v"][3] = 85.0                           # 306 km/h: inside cap_fn's 80-90 m/s slope
+    d["p_k"][3] = cap_fn(85.0) - 50.0          # 50 kW under a 150 kW ceiling: PART
+    d["f_x"][3] = fo.drive_force_avail(85.0, PICE, d["p_k"][3], ETA, C)
+    rows = {r["k"]: r for r in fi.v1_nodes(d, geo(), "x")}
+    assert rows[3]["cls"] == "part"
+    assert rows[3]["slope"] == pytest.approx(-30.0)           # 300 kW over 10 m/s
+
+
+def test_p57_lines():
+    part = dict(cls="part", on_slope=True)
+    assert fi.p57_lines({})[0].startswith("P57-1, P57-2: n/a")
+    L = fi.p57_lines({"r26": [part, part], "r27_a5": [part]})
+    assert L[0].startswith("P57-1: PASS") and L[1].startswith("P57-2: PASS")
+    L = fi.p57_lines({"r26": [part, dict(cls="super", on_slope=True)]})
+    assert "MISSED" in L[0] and L[1].startswith("P57-2: PASS")
+    L = fi.p57_lines({"r26": [part, dict(cls="part", on_slope=False)]})
+    assert L[0].startswith("P57-1: PASS") and "MISSED" in L[1]
+
+
+# ---- decision 58 (a): the size of a V1 FAIL --------------------------------------
+def test_bad_share_is_the_time_share_of_the_bad_nodes():
+    a = fi.lap_args(lap(), geo())
+    kw = {k: v for k, v in a.items() if k != "s"}
+    codes = fo.classify(**kw)
+    _, bad = fo.ramp_ok(codes, fi.N_RAMP)
+    assert list(bad) == [2]
+    n, _, w = fo.periodic_weights(a["s"], a["v"])
+    om = np.isin(codes[:n], fo.OMEGA_P)
+    assert fi.bad_share(codes, a["s"], a["v"], bad) == pytest.approx(w[2] / w[om].sum())
+    assert fi.bad_share(codes, a["s"], a["v"], []) == 0.0
+
+
+def test_judge_prints_the_v1_share(monkeypatch):
+    d = lap()
+    d.update(E=np.full(N + 1, 30.0), shadow=0.0)
+    monkeypatch.setattr(fi, "index_sets", lambda: ("x",))
+    monkeypatch.setattr(fi, "free_sets", lambda: ("x",))
+    monkeypatch.setattr(fi, "ref_dir", lambda st: None)
+    monkeypatch.setattr(fi, "ranked_laps", lambda folder, cap, **kw: ([("base", d)], ["base"], False))
+    monkeypatch.setattr(fi, "free_ranked", lambda st: ([("base", d)], ["base"], False))
+    monkeypatch.setattr(fi, "pending_free", lambda st: [])
+    monkeypatch.setattr(fi, "warm_set", lambda st: False)
+    res = fi.analyse_context({"x": dict(geo(), t3p=99.0)})
+    assert res["free"]["x"]["v1_share"] > 0.0
+    line = next(x for x in fi.judge(res) if x.startswith("V1 not-excused"))
+    assert f"{100 * res['free']['x']['v1_share']:.2f} %" in line and "RES_F_eff" in line

@@ -346,6 +346,71 @@ estimates (-0.273 / -0.602), unchanged.
   Stop rule: if all three fail, outcome (a): DB4[suzuka fast] not judged, disclosed
   with the 8 + 3 failures. No further starts.
 
+DECISION 57 (a) (registered before the run): a read-only diagnostic of the V1
+failures. Run 1 showed that the Monza fast non-excused nodes are NOT LIFT (r26: 7
+non-excused, its only 2 LIFT nodes both excused; r27_a5: 1 non-excused, 0 LIFT), so the
+decision 52 stop rule (interior LIFT or SUPER) did not foresee them. diag now lists
+every node ramp_ok does not excuse on each free lap: class, s, v, P_k against its
+ceiling, the gap in units of tol_p, F_x / F_avail, the distance to the nearest edge,
+d cap / dv, and whether v lies on the set's sloped cap stretch (SLOPE_BAND_KMH).
+  P57-1  every non-excused node is PART (none SUPER).
+  P57-2  every non-excused node lies on its set's sloped cap stretch (R26 337.5-355
+         km/h; r27_a5 300-345 km/h). Basis (inferred): on an energy-free lap still
+         accelerating along a straight the cap falls node by node (R26 20 kW per km/h,
+         a5 5 kW per km/h); the regulariser penalises P_k jumps, so deploy trails just
+         below the falling cap and reads as PART. The same sloped stretches are where
+         the free laps failed to converge (run 1 reading 3).
+  Judged over every free lap of a context (both circuits, both worlds; a context with
+  no non-excused node prints n/a). Stop rule: the finding is recorded; any change to V1
+  or to the classifier is a separate decision taken after this measurement.
+
+RUN RECORD -- v20 D-B run 2 (decision 56 warm starts; report 2 and diag on the fixed
+reference reader; decision 57 diagnostic). Logs: data\\flatout_suzuka_fast_run2_v20.txt,
+data\\flatout_{suzuka,monza}_report2_v20.txt, data\\flatout_suzuka_diag3_v20.txt (diag4
+identical), data\\flatout_monza_diag4_v20.txt.
+  W56 PREDICTION MISSED: the three r27_a5 warm starts (from pert1, 90.375 s) FAILED
+  after 32.9 / 36.7 / 45.3 min. Stop rule: decision 56 outcome (a) -- DB4[suzuka fast]
+  NOT JUDGED (8 protocol/escalation + 3 warm starts failed). Disclose.
+  Report 2, certified references. Fast worlds identical to run 1 (unaffected). Slow:
+    Suzuka slow  DB2 -1.196 / -1.560 (estimate -1.190 / -1.553), DB4 -0.054 / -0.061
+                 (estimate -0.054 / -0.061; the coin-flip cell passes by 19 ms at 8.5),
+                 DB5 +1.124 / +1.407 (+1.115 / +1.398); DB3 +13.7 / +9.4 pp (run 1 and
+                 the diag record: +10.0 / +8.6 on non-certified references). LS FAIL
+                 6.85 pp (r26_l_deploy 8.5 MJ; r27 3.67, r26 3.43, r27_a7 2.28): the
+                 slow 8.5 MJ reference sensitivity already flagged (decision 35);
+                 DB3[8.5] +13.7 pp stays ~2x the sum of the r26 and r27 LS. S1 1.96 pp,
+                 RES_F_eff 2.00 pp.
+    Monza slow   DB2 -1.331 / -1.582 (estimate -1.328 / -1.579), DB4 -0.827 / -1.120
+                 (-0.824 / -1.116); LS PASS 0.62 pp; S1 0.91 pp.
+  Every DB verdict of run 1 holds: DB2 PASS 8 of 8, DB4 PASS 6 of 6 judged (Suzuka fast
+  not judged), DB5 PASS 4 of 4. Estimate error on certified references: <= 12 ms fast
+  worlds, <= 9 ms slow worlds.
+  Diag on certified references: D51-1 PASS (worst 0.80 / 0.75 Suzuka, 0.32 / 0.45 Monza
+  pp), D51-2 PASS (0.000 %), C0m PASS. D52-1 MISSED in both fast worlds (Suzuka r26;
+  Monza r26, r27_a5), PASS both slow. D52-2 MISSED at Suzuka fast (4 of 6 on cap; the
+  2 misses, k 99 and 811, are the LAST node before braking: their downstream midpoint
+  is already in the brake onset, u_m 0.97 / 0.56, v_m on a higher, slack part of the
+  cap), PASS at Monza fast (2 of 2). D52-3 PASS everywhere.
+  Decision 57: P57-1 PASS everywhere (9 of 9 non-excused nodes PART, F_x / F_avail
+  1.0000, 59-73 nodes from any edge). P57-2 MISSED at Monza fast (5 of 8 in the REG
+  band), PASS at Suzuka fast (1 of 1). Reading: all 9 sit within 1 km/h of a cap
+  KNEE (R26 336.9-338.2 km/h about 337.5; r27_a5 300.6 about 300), 1.09-2.12 x tol_p
+  short of the ceiling, in pairs on Monza's straights. The 3 "off-band" nodes sit on
+  the slope as implemented: the cap table step is 0.2381 m/s (0.857 km/h), the knee
+  lies between grid points 336.86 and 337.71 km/h, and linear interpolation starts
+  the fall at 336.86 (ceiling 349.8 kW at 336.9, 348.8 at 337.1). The kernel
+  interpolates the deploy cap linearly on the same table (collocation, "linear"), so
+  the gap is not an interpolant mismatch: the solution rounds the corner of the cap
+  (regulariser vs a kink), at full throttle -- an artefact, not energy management.
+  Also measured: the basis of P57-2 (deploy trailing DOWN the slope) was wrong in
+  where it placed the nodes; they sit at the knee only.
+
+DECISION 58 (a): V1 stays as registered (FAIL in both fast worlds, recorded), and the
+report prints the time share of Omega_P held by the nodes V1 does not excuse
+(bad_share), against RES_F_eff, so the knee artefact is disclosed with its size. No
+knee rule (it would pass these laps by construction) and no kernel change. Report 3
+(no solves) prints the share.
+
 Figures, in scripts/:
   flatout_<tag>_validation.png   A1 free-lap class shares (V1: all FLAT but the ramp
                                  floor); A2 per reference S1 and start-to-start |df|
@@ -406,6 +471,12 @@ CLASSES_P = ("flat", "part", "super", "lift")
 WARM_SETS = {"monza": ("r26",), "suzuka": ("r27_a5",)}
 W56_LAP_S = 89.84      # W56: three-pass 90.314 s x (1 - 0.52 %), the Suzuka fast V2 dev
 W56_TOL_S = 0.050
+# decision 57 (a), P57-2: the sloped stretch of each set's quali deploy cap [km/h]
+# (REG: R26 C5.2.8 ii 7100 - 20 v clipped by C5.2.7 350 kW -> 337.5 to 355; r27_a5
+# rulebook file 1800 - 5 v from 300 to 0 at 345). A set not listed has no sloped
+# stretch, so a non-excused node there misses P57-2.
+SLOPE_BAND_KMH = {"r26": (337.5, 355.0), "r27_a5": (300.0, 345.0)}
+DV_SLOPE_MS = 0.1      # central difference for d cap / dv (diagnostic print only)
 WARM_STARTS = ("wref", "wpert", "wpert1")
 WARM_CAP = 8.5                    # MJ: the reference the warm start is taken from
 D51_MAX_DSHARE = 0.02             # D51-1: = RES_F (2 pp)
@@ -627,6 +698,17 @@ def lap_args(d, geo, midpoint=True):
                 u_mid=u_mid_of(d, geo) if midpoint else None)
 
 
+def bad_share(codes, s, v, bad):
+    """Decision 58 (a): time share of Omega_P held by the nodes V1 does not excuse
+    (indices `bad` over the N distinct nodes). Pure."""
+    n, _, w_dt = fo.periodic_weights(np.asarray(s, float), np.asarray(v, float))
+    om = np.isin(np.asarray(codes)[:n], fo.OMEGA_P)
+    tot = w_dt[om].sum()
+    if tot <= 0.0:
+        raise ValueError("no power-limited distance: the index is undefined")
+    return float(w_dt[np.asarray(bad, int)].sum() / tot) if len(bad) else 0.0
+
+
 def analyse_lap(d, geo):
     """Pure judgement of one lap: codes, shares, S1, C0, C0m, C1, ramp floor."""
     a = lap_args(d, geo)
@@ -684,6 +766,7 @@ def analyse_context(geos):
         fr = analyse_lap(d, geos[st])
         v1, bad = fo.ramp_ok(fr["codes"], N_RAMP)
         fr.update(start=rk[0][0], esc=esc, v1=v1, v1_bad=bad,
+                  v1_share=bad_share(fr["codes"], d["s"], d["v"], bad),
                   c3=fo.relaxed_ok(d["E"], float(d["shadow"]), E_MARGIN_MJ, SHADOW_EPS),
                   v2=abs(fr["lap"] - geos[st]["t3p"]) / geos[st]["t3p"],
                   e_min=float(np.min(d["E"])), shadow=float(d["shadow"]))
@@ -715,6 +798,11 @@ def judge(res):
              f"(ramp floor, excused LIFT + PART time share on free laps: "
              f"{ {st: round(f['floor'], 4) for st, f in free.items()} }; "
              f"not excused: { {st: len(f['v1_bad']) for st, f in free.items()} })")
+    if free:                                   # decision 58 (a): the size of a V1 FAIL
+        shr = {st: f"{100 * f['v1_share']:.2f} %" for st, f in free.items()}
+        worst = 100 * max(f["v1_share"] for f in free.values())
+        L.append(f"V1 not-excused time share (decision 58, info): {shr}; worst "
+                 f"{worst:.2f} pp vs RES_F_eff {100 * rf:.2f} pp")
     L.append(f"V2: {ok(all(f['v2'] <= QSS_BUDGET for f in free.values())) if free else 'n/a'}"
              f"  { {st: f'{100 * f['v2']:.2f} %' for st, f in free.items()} }")
     ls = [r["ls"] for r in ref.values() if np.isfinite(r["ls"])]
@@ -957,6 +1045,62 @@ def d51_compare(d, geo):
     return sh, worst
 
 
+def v1_nodes(d, geo, stem):
+    """Decision 57 (a): every node V1 does NOT excuse on one free lap, as dicts: k, cls,
+    s, v_kmh, p_k, p_ceil, gap (P_k short of its ceiling, in units of tol_p: PART when
+    > 1), fx_ratio, to_edge, slope (d cap / dv, kW per m/s), on_slope (v inside the
+    set's SLOPE_BAND_KMH). Pure."""
+    a = lap_args(d, geo)
+    kw = {k: v for k, v in a.items() if k != "s"}
+    n = len(a["s"]) - 1
+    c = fo.classify(**kw)[:n]
+    _, bad = fo.ramp_ok(c, N_RAMP)
+    v = a["v"]
+    p_ceil = np.asarray(a["p_ceil_kw"], float)
+    dp = fo.Tol().p_kw(a["p_ice_max_w"], p_ceil)
+    fav = fo.drive_force_avail(v, a["p_ice_max_w"], a["p_k_kw"], a["eta_dt"], a["eff_corr"])
+    slope = (geo["p_ceil"](v + DV_SLOPE_MS) - geo["p_ceil"](v - DV_SLOPE_MS)) / (2 * DV_SLOPE_MS)
+    edge = np.flatnonzero(np.isin(c, (fo.BRAKE, fo.GRIP)))
+    band = SLOPE_BAND_KMH.get(stem)
+    rows = []
+    for k in bad:
+        vk = 3.6 * float(v[k])
+        dist = int(np.min(np.minimum(np.abs(edge - k), n - np.abs(edge - k)))) if edge.size else n
+        rows.append(dict(k=int(k), cls=fo.CLASS_NAMES[c[k]], s=float(a["s"][k]), v_kmh=vk,
+                         p_k=float(a["p_k_kw"][k]), p_ceil=float(p_ceil[k]),
+                         gap=float((p_ceil[k] - a["p_k_kw"][k]) / dp[k]),
+                         fx_ratio=float(a["f_x"][k] / fav[k]), to_edge=dist,
+                         slope=float(slope[k]),
+                         on_slope=bool(band is not None and band[0] <= vk <= band[1])))
+    return rows
+
+
+def p57_lines(rows_by_set):
+    """P57-1 (every non-excused node is PART) and P57-2 (every one lies on its set's
+    sloped cap stretch) over all free laps of a context. Pure."""
+    rows = [r for rs in rows_by_set.values() for r in rs]
+    if not rows:
+        return ["P57-1, P57-2: n/a (no node outside the V1 ramp rule)"]
+    n_part = sum(r["cls"] == "part" for r in rows)
+    n_slope = sum(r["on_slope"] for r in rows)
+    return [f"P57-1: {pred(n_part == len(rows))}  ({n_part} of {len(rows)} PART; "
+            f"classes { {r['cls'] for r in rows} })",
+            f"P57-2: {pred(n_slope == len(rows))}  ({n_slope} of {len(rows)} on the "
+            f"sloped cap stretch)"]
+
+
+def _print_v1_table(rows, limit=40):
+    print("    not excused by V1 (decision 57):")
+    print("      k   class     s [m]   v [km/h]   P_k   ceiling  gap/tol_p  Fx/Favail  "
+          "edge  dcap/dv  on slope")
+    for r in rows[:limit]:
+        print(f"   {r['k']:5d}  {r['cls']:<5}  {r['s']:8.1f}  {r['v_kmh']:8.1f}  "
+              f"{r['p_k']:6.1f}  {r['p_ceil']:6.1f}  {r['gap']:9.2f}  {r['fx_ratio']:9.4f}  "
+              f"{r['to_edge']:4d}  {r['slope']:7.1f}  {'Y' if r['on_slope'] else 'n'}")
+    if len(rows) > limit:
+        print(f"   ... {len(rows) - limit} more")
+
+
 def _print_lift_table(rows, limit=40):
     print("      k       s [m]   v [km/h]  u_node  u_mid-  u_mid+  Fx/Favail  edge  "
           "ahead  P_km   cap(v_m)  on cap")
@@ -974,7 +1118,7 @@ def diag():
     D52-1..3 on the free laps (judged only once free laps exist). Read-only."""
     print(f"=== classifier diagnostic (decisions 51-53), {tag()} ===")
     c0m, d511, d512, n_ref = [], [], [], 0
-    free_rows, v1 = {}, {}
+    free_rows, v1, v1_rows = {}, {}, {}
     for st in sorted(set(index_sets()) | set(free_sets()), key=list(index_sets()).index):
         geo = geometry(st)
         for cap in (CAPS if st in index_sets() else ()):
@@ -1012,11 +1156,14 @@ def diag():
             v1[st], bad = fo.ramp_ok(codes, N_RAMP)
             rows = lift_nodes(d, geo)
             free_rows[st] = rows
+            v1_rows[st] = v1_nodes(d, geo, st)
             print(f"--- {st} free ({rk[0][0]}): max midpoint u {np.max(um):.5f}; V1 "
                   f"{ok(v1[st])} ({len(bad)} nodes not excused); ramp floor "
                   f"{100 * fo.ramp_floor(codes, a['s'], a['v'], N_RAMP):.2f} pp; "
                   f"{len(rows)} LIFT nodes ({len(pre_brake(rows))} pre-brake)")
             _print_lift_table(rows)
+            if v1_rows[st]:
+                _print_v1_table(v1_rows[st])
     print(f"C0m: {ok(all(x <= 1.0 + U_FEAS for x in c0m)) if c0m else 'n/a'}"
           + (f"  (max {max(c0m):.5f} over {len(c0m)} laps)" if c0m else ""))
     print(f"D51-1: {pred(all(w <= D51_MAX_DSHARE for w in d511)) if d511 else 'n/a'}"
@@ -1039,6 +1186,7 @@ def diag():
         print(f"D52-3: {pred(n27 == 0)}  ({n27} pre-brake LIFT nodes on the r27 free lap)")
     else:
         print("D52-3: not judged (no r27 free lap)")
+    print("\n".join(p57_lines(v1_rows)))
 
 
 # ------------------------------------------------------------------ modes ----
