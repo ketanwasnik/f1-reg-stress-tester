@@ -1,0 +1,1674 @@
+{
+ "anchors": [
+  {
+   "id": "A1",
+   "ok": true,
+   "recorded": 5.8,
+   "text": "Suzuka fast phi r27 - r26, 8.5 MJ [km/h]",
+   "tol": 0.05,
+   "value": 5.7788638355082185
+  },
+  {
+   "id": "A2",
+   "ok": true,
+   "recorded": -587.0,
+   "text": "Suzuka fast lap r27 - r26, 4 MJ [ms]",
+   "tol": 0.5,
+   "value": -587.448256463249
+  },
+  {
+   "id": "A3",
+   "ok": true,
+   "recorded": 6.8,
+   "text": "Suzuka slow lap a5 - r27, 8.5 MJ [ms] (run 2)",
+   "tol": 0.05,
+   "value": 6.794223771838006
+  },
+  {
+   "id": "A4",
+   "ok": true,
+   "recorded": 46.4,
+   "text": "Monza fast phi r27 - r26, 8.5 MJ [km/h]",
+   "tol": 0.05,
+   "value": 46.35740537568864
+  },
+  {
+   "id": "A5",
+   "ok": true,
+   "recorded": 19.7,
+   "text": "Monza fast S_4 r27 - r26 [km/h]",
+   "tol": 0.05,
+   "value": 19.708047273986935
+  },
+  {
+   "id": "A6",
+   "ok": true,
+   "recorded": 399.5,
+   "text": "Monza fast r27 v_max, 8.5 MJ [km/h]",
+   "tol": 0.05,
+   "value": 399.5032229201209
+  },
+  {
+   "id": "A7",
+   "ok": true,
+   "recorded": 82294.0,
+   "text": "Monza slow r26 lap, 8.5 MJ [ms]",
+   "tol": 0.5,
+   "value": 82294.3390696238
+  },
+  {
+   "id": "A8",
+   "ok": true,
+   "recorded": 0.387,
+   "text": "Monza fast DB2 dT_EM r27 - r26, 8.5 MJ [s]",
+   "tol": 0.0005,
+   "value": 0.3872401051648495
+  },
+  {
+   "id": "A9",
+   "ok": true,
+   "recorded": -1.56,
+   "text": "Suzuka slow DB2 dT_EM r27 - r26, 4 MJ [s]",
+   "tol": 0.0005,
+   "value": -1.5603428865285593
+  },
+  {
+   "id": "A10",
+   "ok": true,
+   "recorded": 3.391,
+   "text": "Monza slow dT_EM r26, 8.5 MJ [s]",
+   "tol": 0.0005,
+   "value": 3.3910795848747455
+  },
+  {
+   "id": "A11",
+   "ok": true,
+   "recorded": 10.8,
+   "text": "Suzuka fast DB3 f_flat r27 - r26, 8.5 MJ [pp]",
+   "tol": 0.05,
+   "value": 10.808569785465203
+  },
+  {
+   "id": "A12",
+   "ok": true,
+   "recorded": 0.0,
+   "text": "DB1 worst LIFT over every reference [%]",
+   "tol": 0.0005,
+   "value": 0.0
+  }
+ ],
+ "code": {
+  "scripts/flatout_index.py": "abf1871692b041df1d78ef34ca1f4a56320e84efecf79847c1bd32bbb08d4942",
+  "scripts/freeze_forecast.py": "a8481adf687a0c91e5ec543dc2587958b03c209cc059f2cf8f7dc0114cfe01f5",
+  "scripts/ladder_w8.py": "b4b274df2fbb6b023eaa3cbc6abfa246f50b35f263d719588ca4d56566499271",
+  "src/stresstest/hazard/flatout.py": "dfbf5dc558cb59b0e69b92d68f49b585112e9a1f00e34eb5203833dfc0b6d03d"
+ },
+ "commit": "1f4db98fb492e5a66415537955b714d1a4934e9f",
+ "d1": {
+  "flags": [],
+  "id": "D1",
+  "label": "DB1: worst LIFT time share over every reference (measured)",
+  "n_ref": 44,
+  "per": {
+   "monza/fast": 0.0,
+   "monza/slow": 0.0,
+   "suzuka/fast": 0.0,
+   "suzuka/slow": 0.0
+  },
+  "test": "quali telemetry: lift-and-coast on push laps",
+  "verdict": "no LIFT on any of 44 references (worst 0.000 %)",
+  "worst": 0.0
+ },
+ "data": {
+  "db": {
+   "monza/fast": {
+    "dtem": {
+     "r26|4": 2.185602010660972,
+     "r26|8.5": 1.3810809470008536,
+     "r27_a5|4": 0.4710124547463863,
+     "r27_a5|8.5": 0.43161561553844763,
+     "r27|4": 2.8921367985884388,
+     "r27|8.5": 1.7683210521657031
+    },
+    "flat": {
+     "r26|4": 27.92410508582046,
+     "r26|8.5": 60.87053146614691,
+     "r27_a5|4": 75.7150598705516,
+     "r27_a5|8.5": 78.96084300661377,
+     "r27|4": 33.06845753112733,
+     "r27|8.5": 61.35458415200363
+    },
+    "lift_worst": 0.0,
+    "n_ref": 6,
+    "notes": [
+     "r26 free: all 3 protocol starts failed; warm-started from the 8.5 MJ reference (decision 55 (b) fallback, decision 31b starts)"
+    ],
+    "res_f": 2.0
+   },
+   "monza/slow": {
+    "dtem": {
+     "r26|4": 5.358035908476069,
+     "r26|8.5": 3.3910795848747455,
+     "r27_a5|4": 2.656437489278801,
+     "r27_a5|8.5": 1.2326651080187077,
+     "r27|4": 3.7760171325742533,
+     "r27|8.5": 2.0601151395291453
+    },
+    "flat": {
+     "r26|4": 20.958032152562296,
+     "r26|8.5": 42.91872518455383,
+     "r27_a5|4": 31.671396168765558,
+     "r27_a5|8.5": 71.81149882535868,
+     "r27|4": 28.994041686511128,
+     "r27|8.5": 58.516218303058935
+    },
+    "lift_worst": 0.0,
+    "n_ref": 6,
+    "notes": [
+     "r26 free: protocol starts, K = 3 without escalation (decision 55 (b))"
+    ],
+    "res_f": 2.0
+   },
+   "suzuka/fast": {
+    "dtem": {
+     "r26|4": 2.939582643822618,
+     "r26|8.5": 1.2540241542003514,
+     "r27_a7|4": 3.183528765887246,
+     "r27_a7|8.5": 1.543335663175867,
+     "r27|4": 2.105779971039169,
+     "r27|8.5": 0.7935199663678816
+    },
+    "flat": {
+     "r26_l_deploy|4": 28.40693145293795,
+     "r26_l_deploy|8.5": 52.188608343950904,
+     "r26_l_ers|4": 19.527822393402936,
+     "r26_l_ers|8.5": 42.56255557780231,
+     "r26_l_fuel|4": 22.49250734883085,
+     "r26_l_fuel|8.5": 48.006305819253186,
+     "r26_l_soc|4": 24.092342217085868,
+     "r26_l_soc|8.5": 48.85134484880936,
+     "r26|4": 21.996355342281873,
+     "r26|8.5": 45.618287143354735,
+     "r27_a5|4": 36.680868728625164,
+     "r27_a5|8.5": 63.46699806921098,
+     "r27_a7|4": 22.142933876428327,
+     "r27_a7|8.5": 42.283971974345434,
+     "r27|4": 31.657995436596774,
+     "r27|8.5": 56.42685692881994
+    },
+    "lift_worst": 0.0,
+    "n_ref": 16,
+    "notes": [
+     "r27_a5 free: all 3 protocol starts failed; warm-started from the 8.5 MJ reference (decision 55 (b) fallback, decision 31b starts)",
+     "r27_a5 free: no successful free lap -- decision 31b outcome (a)"
+    ],
+    "res_f": 2.2132874655473476
+   },
+   "suzuka/slow": {
+    "dtem": {
+     "r26|4": 4.7892097820868,
+     "r26|8.5": 2.757661202557472,
+     "r27_a5|4": 3.167742814221242,
+     "r27_a5|8.5": 1.507357969051185,
+     "r27_a7|4": 4.636268030125095,
+     "r27_a7|8.5": 2.6852911469983383,
+     "r27|4": 3.228866895558241,
+     "r27|8.5": 1.5616764720998475
+    },
+    "flat": {
+     "r26_l_deploy|4": 22.633429430711697,
+     "r26_l_deploy|8.5": 42.40615889949389,
+     "r26_l_ers|4": 11.987268210599261,
+     "r26_l_ers|8.5": 28.91458493100092,
+     "r26_l_fuel|4": 16.441212645230564,
+     "r26_l_fuel|8.5": 31.80521663170236,
+     "r26_l_soc|4": 18.345893337146855,
+     "r26_l_soc|8.5": 33.87231461570096,
+     "r26|4": 14.754339650084258,
+     "r26|8.5": 35.18645092130375,
+     "r27_a5|4": 24.128295414546272,
+     "r27_a5|8.5": 49.65557806868679,
+     "r27_a7|4": 16.12576850781663,
+     "r27_a7|8.5": 35.330586278058554,
+     "r27|4": 24.12827214975614,
+     "r27|8.5": 48.89183878268147
+    },
+    "lift_worst": 0.0,
+    "n_ref": 16,
+    "notes": [
+     "r27_a5 free: protocol starts, K = 3 without escalation (decision 55 (b))"
+    ],
+    "res_f": 2.0
+   }
+  },
+  "ladder": {
+   "monza/fast": {
+    "S": {
+     "r26|4": 8.38682124294827,
+     "r26|8.5": 1.6857685210919215,
+     "r27_a5|4": 2.208185269515377,
+     "r27_a5|8.5": 2.041138207852589,
+     "r27|4": 28.094868516935207,
+     "r27|8.5": 9.828020153559937
+    },
+    "gates": {
+     "L1": true,
+     "L2": true,
+     "L3": true
+    },
+    "lap_ms": {
+     "r26|4": 74604.09137008998,
+     "r26|8.5": 73799.57030642987,
+     "r27_a5|4": 74000.1510188173,
+     "r27_a5|8.5": 73960.75417960936,
+     "r27|4": 73835.02316197085,
+     "r27|8.5": 72711.20741554811
+    },
+    "phi": {
+     "r26|4": 352.4789363564761,
+     "r26|8.5": 353.14581754443225,
+     "r27_a5|4": 346.9525968770503,
+     "r27_a5|8.5": 346.97191910183125,
+     "r27|4": 373.60794777322207,
+     "r27|8.5": 399.5032229201209
+    },
+    "v_max": {
+     "r26|4": 352.4789363564761,
+     "r26|8.5": 353.14703474305065,
+     "r27_a5|4": 346.9525968770503,
+     "r27_a5|8.5": 346.97191910183125,
+     "r27|4": 373.60794777322207,
+     "r27|8.5": 399.5032229201209
+    }
+   },
+   "monza/slow": {
+    "S": {
+     "r26|4": 22.187498432067343,
+     "r26|8.5": 8.577560209279108,
+     "r27_a5|4": 20.356062603591965,
+     "r27_a5|8.5": 2.430853853152985,
+     "r27|4": 28.545627478000416,
+     "r27|8.5": 7.981375919062532
+    },
+    "gates": {
+     "L1": true,
+     "L2": true,
+     "L3": true
+    },
+    "lap_ms": {
+     "r26|4": 84261.29539322513,
+     "r26|8.5": 82294.3390696238,
+     "r27_a5|4": 83157.77968620372,
+     "r27_a5|8.5": 81734.00730494363,
+     "r27|4": 83161.877148745,
+     "r27|8.5": 81445.9751556999
+    },
+    "phi": {
+     "r26|4": 312.00829300698103,
+     "r26|8.5": 341.124486198303,
+     "r27_a5|4": 320.6896002547077,
+     "r27_a5|8.5": 327.31176417260735,
+     "r27|4": 323.11084910460136,
+     "r27|8.5": 346.75598658264835
+    },
+    "v_max": {
+     "r26|4": 312.00829300698103,
+     "r26|8.5": 341.124486198303,
+     "r27_a5|4": 320.6896002547077,
+     "r27_a5|8.5": 327.31176417260735,
+     "r27|4": 323.11084910460136,
+     "r27|8.5": 346.75598658264835
+    }
+   },
+   "suzuka/fast": {
+    "S": {
+     "r26|4": 24.229204654164445,
+     "r26|8.5": 19.74460180847341,
+     "r27_a5|4": 21.987305619422358,
+     "r27_a5|8.5": 9.783827632964279,
+     "r27|4": 25.42681397058838,
+     "r27|8.5": 17.21709679599386
+    },
+    "gates": {
+     "L1": true,
+     "L2": true,
+     "L3": true
+    },
+    "lap_ms": {
+     "r26|4": 91911.89773352385,
+     "r26|8.5": 90226.33924390157,
+     "r27_a5|4": 91357.96510468448,
+     "r27_a5|8.5": 90374.51322769326,
+     "r27|4": 91324.4494770606,
+     "r27|8.5": 90012.1894723893
+    },
+    "phi": {
+     "r26|4": 312.87269383729694,
+     "r26|8.5": 337.67112250453704,
+     "r27_a5|4": 322.0139021198846,
+     "r27_a5|8.5": 333.49231763678733,
+     "r27|4": 321.0580898185272,
+     "r27|8.5": 343.44998634004526
+    },
+    "v_max": {
+     "r26|4": 329.2625687176405,
+     "r26|8.5": 348.1433964774936,
+     "r27_a5|4": 332.78541405912244,
+     "r27_a5|8.5": 340.6147670280574,
+     "r27|4": 335.97120968526673,
+     "r27|8.5": 358.7054352481205
+    }
+   },
+   "suzuka/slow": {
+    "S": {
+     "r26|4": 23.706687120399646,
+     "r26|8.5": 22.23088311164839,
+     "r27_a5|4": 21.952345653712683,
+     "r27_a5|8.5": 15.137415588057053,
+     "r27|4": 21.816688987485698,
+     "r27|8.5": 16.029415096898273
+    },
+    "gates": {
+     "L1": true,
+     "L2": true,
+     "L3": true
+    },
+    "lap_ms": {
+     "r26|4": 97320.44835441821,
+     "r26|8.5": 95288.8997748889,
+     "r27_a5|4": 96446.61065822393,
+     "r27_a5|8.5": 94786.22581305387,
+     "r27|4": 96446.62201274042,
+     "r27|8.5": 94779.43158928203
+    },
+    "phi": {
+     "r26|4": 283.74064440211515,
+     "r26|8.5": 290.4320939554827,
+     "r27_a5|4": 288.41248434094734,
+     "r27_a5|8.5": 300.2343466611788,
+     "r27|4": 288.4133169016848,
+     "r27|8.5": 300.04457515934615
+    },
+    "v_max": {
+     "r26|4": 290.38642294621377,
+     "r26|8.5": 310.58605096090497,
+     "r27_a5|4": 290.37098625903315,
+     "r27_a5|8.5": 307.058751908573,
+     "r27|4": 290.37096548000625,
+     "r27|8.5": 308.8188106634816
+    }
+   }
+  }
+ },
+ "decisions": [
+  "59 (a)",
+  "60 (b)",
+  "61 (a)",
+  "62 (a)"
+ ],
+ "flags": {
+  "DBB": "DB2 / DB4 were registered on data-only bases that matched within 12 ms: they test the three-pass cancellation as much as the physics (D-B1)",
+  "LB": "Monza slow S_4: lower bounds; min-side envelopes not converged at resolution (Monza disclosure 3)",
+  "LS": "Suzuka slow 8.5 MJ: LS FAIL 6.85 pp, the reference sensitivity (D-B5)",
+  "N1": "Monza slow r27 4 MJ: at least 4.1 ms above its own optimum, inside the 5 ms tolerance (Monza disclosure 1)",
+  "NJ": "Suzuka fast DB4 not judged: the r27_a5 free lap never solved, 11 starts (D-B2)",
+  "P50": "Monza slow 8.5 MJ window peak: printed only, never judged in the ladder (decision 50 amendment: two R26 basins 85 ms apart)",
+  "RS": "Suzuka slow 8.5 MJ: reference-sensitive (decision 35); references certified only where a nested pair exists (ladder run 2 record)",
+  "TAP": "a5 brackets the unpublished FIA-F1-DOC-111 taper; it is not the R27 text",
+  "U2": "Monza slow r26 4 MJ: uncertified; its best basin came from one start of eight and no nested pair bounds r26 at Monza (Monza disclosure 2)",
+  "V1F": "V1 FAIL in this world: non-excused nodes <= 0.74 pp of power-limited time, below RES_F_eff (D-B3)",
+  "W55": "Monza fast R26 free lap from warm starts, the decision 55 fallback (D-B7)"
+ },
+ "forecast": "R27 v20 re-baseline",
+ "frozen": "2026-12-10",
+ "gates": [
+  {
+   "name": "L1[monza/fast]",
+   "ok": true
+  },
+  {
+   "name": "L2[monza/fast]",
+   "ok": true
+  },
+  {
+   "name": "L3[monza/fast]",
+   "ok": true
+  },
+  {
+   "name": "L1[monza/slow]",
+   "ok": true
+  },
+  {
+   "name": "L2[monza/slow]",
+   "ok": true
+  },
+  {
+   "name": "L3[monza/slow]",
+   "ok": true
+  },
+  {
+   "name": "L1[suzuka/fast]",
+   "ok": true
+  },
+  {
+   "name": "L2[suzuka/fast]",
+   "ok": true
+  },
+  {
+   "name": "L3[suzuka/fast]",
+   "ok": true
+  },
+  {
+   "name": "L1[suzuka/slow]",
+   "ok": true
+  },
+  {
+   "name": "L2[suzuka/slow]",
+   "ok": true
+  },
+  {
+   "name": "L3[suzuka/slow]",
+   "ok": true
+  },
+  {
+   "name": "D-B complete[monza/fast]",
+   "ok": true
+  },
+  {
+   "name": "D-B complete[monza/slow]",
+   "ok": true
+  },
+  {
+   "name": "D-B complete[suzuka/fast]",
+   "ok": true
+  },
+  {
+   "name": "D-B complete[suzuka/slow]",
+   "ok": true
+  }
+ ],
+ "inputs": {
+  "digest": "99fd675c353192fd69da5fe174c8738825fab5c007910a64706acd69dc584a36",
+  "files": {
+   "data/envelope/ladder_monza_W06/fast/R26-c5221inv/ds6_W06_max_r4_ref.npz": "6ff5ed6f83ecab2171118c3cdee133dceafede964298e46350666874927e1f2a",
+   "data/envelope/ladder_monza_W06/fast/R26-c5221inv/ds6_W06_max_r4_xs.npz": "e823a4e0dcc7914eff8b8c6fb7ce1d0f51959f578e68648f89808b26386c4241",
+   "data/envelope/ladder_monza_W06/fast/R26-c5221inv/ds6_W06_max_r8.5_ref.npz": "fa81e52ade06af2f7395629abd7443c94b64797370e0136ef043c568881c3a67",
+   "data/envelope/ladder_monza_W06/fast/R26-c5221inv/ds6_W06_max_r8.5_xs.npz": "edaec0ae8d86493d1cc69d8c9a17d39c05f2c958e7843a9184669a6f8c8028b0",
+   "data/envelope/ladder_monza_W06/fast/R26-c5221inv/ds6_W06_min_r4_ref.npz": "fd2e74f2e122adfdf5765cb6dc6d06f8595e9f39332bcd7b3986fe45357d4668",
+   "data/envelope/ladder_monza_W06/fast/R26-c5221inv/ds6_W06_min_r4_xs.npz": "583ab6e833ca0153df7e77b1bd50a28fa8fbf227b9d9246e7260e2904429e1fa",
+   "data/envelope/ladder_monza_W06/fast/R26-c5221inv/ds6_W06_min_r8.5_ref.npz": "0d1971198ac735aa32579f2a8c36042a2695738a731dd02918184659afd43ae7",
+   "data/envelope/ladder_monza_W06/fast/R26-c5221inv/ds6_W06_min_r8.5_xs.npz": "4afb44e46a2a8c954d649fa7b8e3f30d6b8cf2af78dfc92c74a53851b85d38d9",
+   "data/envelope/ladder_monza_W06/fast/R27-c5221inv/ds6_W06_max_r4_ref.npz": "78565bfeb36f25341c2443c8f3ec01b7cb4e39311814ef4ec1b85d45cd46bc98",
+   "data/envelope/ladder_monza_W06/fast/R27-c5221inv/ds6_W06_max_r4_xs.npz": "22e86cc81f3a0ef382c1438c43be30d1ac53981557299dd4a1bc4453fe19ec52",
+   "data/envelope/ladder_monza_W06/fast/R27-c5221inv/ds6_W06_max_r8.5_ref.npz": "738a2bb02fe18f64b282e4275d257557d814b729a14fa82bafdd0bc2897e879b",
+   "data/envelope/ladder_monza_W06/fast/R27-c5221inv/ds6_W06_max_r8.5_xs.npz": "6982c2cb139cabab180c28776d88a01008711d0b679a64fab8b45da892e2e76d",
+   "data/envelope/ladder_monza_W06/fast/R27-c5221inv/ds6_W06_min_r4_ref.npz": "76a762bae9caa0dd103f31619a78feff72cc4e9007e18c187f38feaf7d3dcf86",
+   "data/envelope/ladder_monza_W06/fast/R27-c5221inv/ds6_W06_min_r4_xs.npz": "40d27c874cfd205b7af34c30c7362f7f3ef4d8375038e43de98bcacb18e59ea4",
+   "data/envelope/ladder_monza_W06/fast/R27-c5221inv/ds6_W06_min_r8.5_ref.npz": "5a19839a4c9981ed6604bb56d9a5a9783c33b2d61bf51e79b52d272c25c33355",
+   "data/envelope/ladder_monza_W06/fast/R27-c5221inv/ds6_W06_min_r8.5_xs.npz": "048791461621498322e2320b187c18f662164baf7f875f928af480f36bb949a2",
+   "data/envelope/ladder_monza_W06/fast/R27_A5-c5221inv/ds6_W06_max_r4_ref.npz": "b6273591c4b68bd0eceb03fdd2f61668c5f7fa85c5f3f9e862d6b8178b0dca21",
+   "data/envelope/ladder_monza_W06/fast/R27_A5-c5221inv/ds6_W06_max_r4_xs.npz": "e0aa5534cc2d96e6da85789637d00ac6c6ec05872f2bc2cfe5a38f4dd4b39035",
+   "data/envelope/ladder_monza_W06/fast/R27_A5-c5221inv/ds6_W06_max_r8.5_ref.npz": "45a3a244930340c6650fe79dd0dc5eba1d9955efe743ff6783e2a80e341a6244",
+   "data/envelope/ladder_monza_W06/fast/R27_A5-c5221inv/ds6_W06_max_r8.5_xs.npz": "c1fa6cc655ec7810c6aa58a06089cc92a510b92317d5726e48408fb0a5776119",
+   "data/envelope/ladder_monza_W06/fast/R27_A5-c5221inv/ds6_W06_min_r4_ref.npz": "10932b89233ad2b7945a24a3ed1c97f63484954010fabcc59127f61296e8f2d1",
+   "data/envelope/ladder_monza_W06/fast/R27_A5-c5221inv/ds6_W06_min_r4_xs.npz": "521bf02dcc4b090100a5c2601e4ac14bc691e5c0f71caff9208260c967f07b6a",
+   "data/envelope/ladder_monza_W06/fast/R27_A5-c5221inv/ds6_W06_min_r8.5_ref.npz": "de9b869b583394cdc963615380ef8e041eeacd1c3f083ec7949b5d497b85f777",
+   "data/envelope/ladder_monza_W06/fast/R27_A5-c5221inv/ds6_W06_min_r8.5_xs.npz": "7434c56c408ffdd7cdf0a0ded7fb1ce64666420ba4e5855bac54a0da0e311d06",
+   "data/envelope/ladder_monza_W06/slow/R26-c5221inv/ds6_W06_max_r4_ref.npz": "6f698f841d8a2338d45182f3c5bb7fc24e9ee88b32b02f9c41ae641b98de5996",
+   "data/envelope/ladder_monza_W06/slow/R26-c5221inv/ds6_W06_max_r4_xs.npz": "396ea91aa6958c37efa1e338193062c283c96a01ebd8fcd12255ea691e044af2",
+   "data/envelope/ladder_monza_W06/slow/R26-c5221inv/ds6_W06_max_r8.5_ref.npz": "5cbab1d10302edd628644a2fcdbfa6d78774b6a374c59690432154ed053861cc",
+   "data/envelope/ladder_monza_W06/slow/R26-c5221inv/ds6_W06_max_r8.5_xs.npz": "177acf67c1e1e15eb496c11a83f0ce210a44e3d90c46156174223f15bdac8fff",
+   "data/envelope/ladder_monza_W06/slow/R26-c5221inv/ds6_W06_min_r4_ref.npz": "629c378aabacb840d37bf7accf31282d8c64d3f52daa7635e5fc8e96d22c6dab",
+   "data/envelope/ladder_monza_W06/slow/R26-c5221inv/ds6_W06_min_r4_xs.npz": "c92338e257c8e2a7148d8bfb914a785aa93eb9c038ab53264df422adc6260b89",
+   "data/envelope/ladder_monza_W06/slow/R26-c5221inv/ds6_W06_min_r8.5_ref.npz": "827527fb10d14a00ab8f96359e327a4a53f6c372e303f6f1e72ae6a7ccf121ca",
+   "data/envelope/ladder_monza_W06/slow/R26-c5221inv/ds6_W06_min_r8.5_xs.npz": "c6657e569b0421054375cd23a538258b79d71c42ac9574625a01af4721b8c727",
+   "data/envelope/ladder_monza_W06/slow/R27-c5221inv/ds6_W06_max_r4_ref.npz": "6bc75b8823a8714b17e971ec848bfe404c27911eff1fe365adc204c7871f66f2",
+   "data/envelope/ladder_monza_W06/slow/R27-c5221inv/ds6_W06_max_r4_xs.npz": "ecb6aa9dc7b7145ee44c84d5ab9d84e5e0f6e9bc78df4b7dac19db09244c4f04",
+   "data/envelope/ladder_monza_W06/slow/R27-c5221inv/ds6_W06_max_r8.5_ref.npz": "0689c4f6325d19bacb4283480d11c132a69a28ad207f20bb79cb77592933d6ee",
+   "data/envelope/ladder_monza_W06/slow/R27-c5221inv/ds6_W06_max_r8.5_xs.npz": "0231880b4bebeee40d473264ea76bbfc8484c7d3e65b334d4f18e7edf466bb37",
+   "data/envelope/ladder_monza_W06/slow/R27-c5221inv/ds6_W06_min_r4_ref.npz": "2afcf815abaaf416c7f4b151feaa34587591560967a8f7ece23ea98faecfb93d",
+   "data/envelope/ladder_monza_W06/slow/R27-c5221inv/ds6_W06_min_r4_xs.npz": "5e8ae515ab5877e1e672375514c444853bec2dfa33fda1dcbcacdcab96b5076d",
+   "data/envelope/ladder_monza_W06/slow/R27-c5221inv/ds6_W06_min_r8.5_ref.npz": "a57d34d129a15c3e1ea1251bac564c40c363e2393c45efdb1d3be57c452e591d",
+   "data/envelope/ladder_monza_W06/slow/R27-c5221inv/ds6_W06_min_r8.5_xs.npz": "05a516092c85def01cb302ebf87a0f205a921dcf7dab48f494ef85c85f180d5e",
+   "data/envelope/ladder_monza_W06/slow/R27_A5-c5221inv/ds6_W06_max_r4_ref.npz": "532c285a16ae410c6a4c6992500a9561621d1c170c9606b9f3ccddf203984b5a",
+   "data/envelope/ladder_monza_W06/slow/R27_A5-c5221inv/ds6_W06_max_r4_xs.npz": "71a56b69934f14d97395778373063c62c6888a90eafb94679451060f1438aa0b",
+   "data/envelope/ladder_monza_W06/slow/R27_A5-c5221inv/ds6_W06_max_r8.5_ref.npz": "e87436222fc5b38b779b443d687f2e06759cacbba86eff06d8a5bb02c9db06bb",
+   "data/envelope/ladder_monza_W06/slow/R27_A5-c5221inv/ds6_W06_max_r8.5_xs.npz": "cfc759639bc2dfbadc0e5481bf33f61e378150a49e969d3aa786dd0e2414aae8",
+   "data/envelope/ladder_monza_W06/slow/R27_A5-c5221inv/ds6_W06_min_r4_ref.npz": "ec3168d47e794bee5fa71918b580b99b82acd11548fc5dfd355192f19a5b8391",
+   "data/envelope/ladder_monza_W06/slow/R27_A5-c5221inv/ds6_W06_min_r4_xs.npz": "ea6738070acfe5ee1937bd4e372db22977b0bc26890658d753767dedb02fe0d8",
+   "data/envelope/ladder_monza_W06/slow/R27_A5-c5221inv/ds6_W06_min_r8.5_ref.npz": "a678d2f24cc0751c0033f01dd402a65ada01b492572bc155866eb2dd946f69c4",
+   "data/envelope/ladder_monza_W06/slow/R27_A5-c5221inv/ds6_W06_min_r8.5_xs.npz": "ea832b3e06b8df5d51db89fcd06b57f624da967df214122c656bc08300800269",
+   "data/envelope/ladder_suzuka_W08/fast/R26-c5221inv/ds6_W08_max_r4_ref.npz": "d267fa9ba4e350a6c0590deb8b13437e982b03d86105f9dff1321bdba24672ff",
+   "data/envelope/ladder_suzuka_W08/fast/R26-c5221inv/ds6_W08_max_r4_xs.npz": "c7bd1e1e63c355b3f0275d0cc13debb1194409fda78b1616ee528fadcf346382",
+   "data/envelope/ladder_suzuka_W08/fast/R26-c5221inv/ds6_W08_max_r8.5_ref.npz": "b3df134ca3116e477ac6da2f26e9461f92d151d0921952fe8403940b195409a5",
+   "data/envelope/ladder_suzuka_W08/fast/R26-c5221inv/ds6_W08_max_r8.5_xs.npz": "5b84c7f51c6c39b76d98cf6471149f8cbd19d883ad39d90b1a66069bfb15e9a2",
+   "data/envelope/ladder_suzuka_W08/fast/R26-c5221inv/ds6_W08_min_r4_ref.npz": "1b96c8a29a86af90bfef22b525e92a590a2f632c84d396f3e192db3293a72509",
+   "data/envelope/ladder_suzuka_W08/fast/R26-c5221inv/ds6_W08_min_r4_xs.npz": "81b2f43a43ce021301727ffb490b2f9ac2e106c19a89d684cac62b16c8ebc6c0",
+   "data/envelope/ladder_suzuka_W08/fast/R26-c5221inv/ds6_W08_min_r8.5_ref.npz": "f96909825887eded655bcac3622690268a14ee64a3b8268d6fefae540b2295c8",
+   "data/envelope/ladder_suzuka_W08/fast/R26-c5221inv/ds6_W08_min_r8.5_xs.npz": "32d254b7818c000ea60349702ca0f4f283352af415641067221d9c487411636d",
+   "data/envelope/ladder_suzuka_W08/fast/R27-c5221inv/ds6_W08_max_r4_ref.npz": "bbc83136c8ad5f1de80ee1be921f5c4acd4f16ffa7a2f2f28658fc425ffc4443",
+   "data/envelope/ladder_suzuka_W08/fast/R27-c5221inv/ds6_W08_max_r4_xs.npz": "f2b2aabed52db0b332eeb1657ff99d9cbb405786f658f4e06c3bc6fac3747f60",
+   "data/envelope/ladder_suzuka_W08/fast/R27-c5221inv/ds6_W08_max_r8.5_ref.npz": "b985bc5c5e6b9051bc7d80bc07fa6fc3e53d63400bd377a36d645b496a5a2499",
+   "data/envelope/ladder_suzuka_W08/fast/R27-c5221inv/ds6_W08_max_r8.5_xs.npz": "8d77c24fbfa892c6e058d60332cde35d91a482a61675b46f72e34a503ac4191a",
+   "data/envelope/ladder_suzuka_W08/fast/R27-c5221inv/ds6_W08_min_r4_ref.npz": "e0eb5ffa92e817019d0176eca86933d7fe268470fe5ce4c3144a9c734ca93a54",
+   "data/envelope/ladder_suzuka_W08/fast/R27-c5221inv/ds6_W08_min_r4_xs.npz": "fb5382acf40d7258342065fe3f62d244b9ec23ca0d382dd2300ae0b0825c9460",
+   "data/envelope/ladder_suzuka_W08/fast/R27-c5221inv/ds6_W08_min_r8.5_ref.npz": "cd320cae139e06f816d6d767ffba58f45a6d8160cb1c8c62904492c069de44ad",
+   "data/envelope/ladder_suzuka_W08/fast/R27-c5221inv/ds6_W08_min_r8.5_xs.npz": "223dd7cbf1f0290b32fc535e8b0e7ee07ad44a6033c8dff01d2bb449d4388724",
+   "data/envelope/ladder_suzuka_W08/fast/R27_A5-c5221inv/ds6_W08_max_r4_ref.npz": "561e34c9621b15c8b1c5342aa0df8c981e22a51911c97c39be06a8e61d62dc77",
+   "data/envelope/ladder_suzuka_W08/fast/R27_A5-c5221inv/ds6_W08_max_r4_xs.npz": "0f13b11104916fba779eb58d6e8d5c7785325a30544748652e5311e38b9d98df",
+   "data/envelope/ladder_suzuka_W08/fast/R27_A5-c5221inv/ds6_W08_max_r8.5_ref.npz": "aa5cf8e77886620c918635931ced5b817d3038e385abd5648ba957159b1bbce5",
+   "data/envelope/ladder_suzuka_W08/fast/R27_A5-c5221inv/ds6_W08_max_r8.5_xs.npz": "0f3a0db5d3f0ec9fa71d242b5ba20ce9b1eedae65463bdbf3646529b6c2244ca",
+   "data/envelope/ladder_suzuka_W08/fast/R27_A5-c5221inv/ds6_W08_min_r4_ref.npz": "559341ea4d4bfccf2d64c2bd22890c82a806936261d29c80b5ea36f84e596b96",
+   "data/envelope/ladder_suzuka_W08/fast/R27_A5-c5221inv/ds6_W08_min_r4_xs.npz": "9baeb440eed39ec42c2cbeb0c0dc6d9c7ba183b3bf40652b6728b9e90ba6ec31",
+   "data/envelope/ladder_suzuka_W08/fast/R27_A5-c5221inv/ds6_W08_min_r8.5_ref.npz": "bc8adc574375b844e9ebd4693c474faee8e93c2bec04bea3556a3eed34626e5d",
+   "data/envelope/ladder_suzuka_W08/fast/R27_A5-c5221inv/ds6_W08_min_r8.5_xs.npz": "ae9cd8cdd3ac45efad6226fd59b6d9fbd95b837ebba0fa22a50b3bef9878f03a",
+   "data/envelope/ladder_suzuka_W08/slow/R26-c5221inv/ds6_W08_max_r4_ref.npz": "21667c65b9830183718fff5dbd5a59abc56841d630ffcf6fdd4cd50f4e25bd52",
+   "data/envelope/ladder_suzuka_W08/slow/R26-c5221inv/ds6_W08_max_r4_xs.npz": "9f7091def25b26f03340010a6139bab538a9cdb174d45ae0fae37cb00f63fd82",
+   "data/envelope/ladder_suzuka_W08/slow/R26-c5221inv/ds6_W08_max_r8.5_ref.npz": "72b2d9492465bd007854b66fb16cb524bfff124a19799476fa4bcdb2b1f4c0c9",
+   "data/envelope/ladder_suzuka_W08/slow/R26-c5221inv/ds6_W08_max_r8.5_xs.npz": "605c381034b0451cacd20a7c5c9cdd0c0342fdf77f524c7ca3428d58ee8d508e",
+   "data/envelope/ladder_suzuka_W08/slow/R26-c5221inv/ds6_W08_min_r4_ref.npz": "c6b55af4b543414ec5e192ab9d1129a8b591b997fef4e16c12eaf14c69eaa308",
+   "data/envelope/ladder_suzuka_W08/slow/R26-c5221inv/ds6_W08_min_r4_xs.npz": "c0013836d895429327e8f2a604baf3406a6ae5c98674f3ee2372763f1a669a18",
+   "data/envelope/ladder_suzuka_W08/slow/R26-c5221inv/ds6_W08_min_r8.5_ref.npz": "152568e12bfdae2f2743f73a87e72bc8d446f7a32516659f7468dc36b1dc4f0c",
+   "data/envelope/ladder_suzuka_W08/slow/R26-c5221inv/ds6_W08_min_r8.5_xs.npz": "74793047fc8a2465f7776bd91b9bbdb1115e6e3fe1601520b44f736a2a3c1848",
+   "data/envelope/ladder_suzuka_W08/slow/R27-c5221inv/ds6_W08_max_r4_ref.npz": "65913bb010cbcc7efc90d1027582ecde2a892505080847f4c12ca015e2463f3a",
+   "data/envelope/ladder_suzuka_W08/slow/R27-c5221inv/ds6_W08_max_r4_xs.npz": "36c74bde8388c851e926b27e7f7ca196ab8353c3a6bf0cb5e5409b848138d8ef",
+   "data/envelope/ladder_suzuka_W08/slow/R27-c5221inv/ds6_W08_max_r8.5_ref.npz": "19cf70386f890ef387f849fded09b5ff2f34ad719d281aa67b1d128302352a48",
+   "data/envelope/ladder_suzuka_W08/slow/R27-c5221inv/ds6_W08_max_r8.5_xs.npz": "f148ac8258ff6cd974773ad2543f6df05b5bf37f10824b78fe7d61adae3f3265",
+   "data/envelope/ladder_suzuka_W08/slow/R27-c5221inv/ds6_W08_min_r4_ref.npz": "a6ed9123cf4aaf33efa1321b1aa111b2279f1f510f5547eca9c73c4ece085cb2",
+   "data/envelope/ladder_suzuka_W08/slow/R27-c5221inv/ds6_W08_min_r4_xs.npz": "49a6892d33f78056cfa8bda92350717398e9ace19f839c1e268110470e9b4eb6",
+   "data/envelope/ladder_suzuka_W08/slow/R27-c5221inv/ds6_W08_min_r8.5_ref.npz": "2b7e37e68dd9c107262eb8f42fbc827a2ef5e1d5d32474bc1182d88090674235",
+   "data/envelope/ladder_suzuka_W08/slow/R27-c5221inv/ds6_W08_min_r8.5_xs.npz": "78b2ce51d3cb30e1625391135a09c97f3c4141f5ec9c49cee86e1cdc460def94",
+   "data/envelope/ladder_suzuka_W08/slow/R27_A5-c5221inv/ds6_W08_max_r4_ref.npz": "148b9e3b5d5b12609ba1e2e52e966564361bc55901baeb2a002d855d94d581cf",
+   "data/envelope/ladder_suzuka_W08/slow/R27_A5-c5221inv/ds6_W08_max_r4_xs.npz": "ef902bdf44cfea944631ef502ddb2603e2c8d674b48f6ea4c7fd1f243b119fe0",
+   "data/envelope/ladder_suzuka_W08/slow/R27_A5-c5221inv/ds6_W08_max_r8.5_ref.npz": "aae6cab7901817f95ffdb031a8e017b0a858b52b40c831869039e5017b6c1033",
+   "data/envelope/ladder_suzuka_W08/slow/R27_A5-c5221inv/ds6_W08_max_r8.5_xs.npz": "b880fbfb371e96f1c6e7654f00d7e19e99bd1f9f05b824f0275e1a1c7d577542",
+   "data/envelope/ladder_suzuka_W08/slow/R27_A5-c5221inv/ds6_W08_min_r4_ref.npz": "f54aa0f3ea154f9b2c3d83f85d80c4a4e781376cb505d3af2a3a9061d5010364",
+   "data/envelope/ladder_suzuka_W08/slow/R27_A5-c5221inv/ds6_W08_min_r4_xs.npz": "5bd79573b8fea6a2c7ba51a081a2388a5b2251c0a472b97a498fbfaa9cf67777",
+   "data/envelope/ladder_suzuka_W08/slow/R27_A5-c5221inv/ds6_W08_min_r8.5_ref.npz": "f41cf7deaedfdc5e66e6730d1aafe1a12c326bf24770b34efedc89b8819f9e43",
+   "data/envelope/ladder_suzuka_W08/slow/R27_A5-c5221inv/ds6_W08_min_r8.5_xs.npz": "b26225a8c3a7e1ddba5b714f8854566906b4d143dbbc94098b542a724d70b6ef",
+   "data/mesh_conv/monza/fast/R26-c5221inv/ds6_r4_base.npz": "0c3cbe4cd62e57833f13e66757adbeb60f5ae69cbed00008daf09efaad009450",
+   "data/mesh_conv/monza/fast/R26-c5221inv/ds6_r4_pert.npz": "15b4b0ddad06b3bd897af89582a22164cee3b876b94e2c378ceddb721a9bb67f",
+   "data/mesh_conv/monza/fast/R26-c5221inv/ds6_r4_pert1.npz": "8a49f3bad490cd859fddcb2c7932939b859c38d18abc17338c2f18347cc00015",
+   "data/mesh_conv/monza/fast/R26-c5221inv/ds6_r8.5_base.npz": "f576e288a43b772060835926d7be6a4f884fe029c15be9090a209c1ad34cec13",
+   "data/mesh_conv/monza/fast/R26-c5221inv/ds6_r8.5_pert.npz": "22f1825e72a51a8a97a9dcd0dc55700bfb75b75b9fd7d8480bf4b00950365b63",
+   "data/mesh_conv/monza/fast/R26-c5221inv/ds6_r8.5_pert1.npz": "7301574163b9e7f029068eb6d630e29ab523408af6ecc3a0dbf5203f052658bb",
+   "data/mesh_conv/monza/fast/R26-c5221inv/free/ds6_r40_base.npz": "9db4b820387f3d89410b5ddc99ff3e08c613783f862170177b7150ccc778f028",
+   "data/mesh_conv/monza/fast/R26-c5221inv/free/ds6_r40_pert.npz": "4e12b4b8adbcc4f6206a4ce22b3359312a39c656df3fb7b3c456b20024564180",
+   "data/mesh_conv/monza/fast/R26-c5221inv/free/ds6_r40_pert1.npz": "51d682561fd25d3470ca041097515d3244034212eaf3d889514238929b53846f",
+   "data/mesh_conv/monza/fast/R26-c5221inv/free/ds6_r40_wpert.npz": "eab2e64dadb864065875dd5c634a20396218796d16cc17b1ba64df91b57e66fd",
+   "data/mesh_conv/monza/fast/R26-c5221inv/free/ds6_r40_wpert1.npz": "38a0beb2ba26f0f699a1c3b08e02cdd399b806de1df5c2aa83430bed630bdd9a",
+   "data/mesh_conv/monza/fast/R26-c5221inv/free/ds6_r40_wref.npz": "e6f0947064229f66531a96e91d0cd8e108bec12503db77b0e6179a03096c7b59",
+   "data/mesh_conv/monza/fast/R27-c5221inv/ds6_r4_base.npz": "a89a8d29237f61a2110be8360f7f4ba217a1a4164361a559ce97368ed52600e9",
+   "data/mesh_conv/monza/fast/R27-c5221inv/ds6_r4_pert.npz": "6d663863d88c94cc8318aa959aa94bf2258106f33e71ea36bed33d742dbbbd59",
+   "data/mesh_conv/monza/fast/R27-c5221inv/ds6_r4_pert1.npz": "c8b7613391726e86b2dd69ffb59251a551209d6eff2832117047cf0150e41dad",
+   "data/mesh_conv/monza/fast/R27-c5221inv/ds6_r8.5_base.npz": "7da98c9bbb0934caf3fed725e5141f81a6c20a29a21a1d3919a74b64a41c1a06",
+   "data/mesh_conv/monza/fast/R27-c5221inv/ds6_r8.5_pert.npz": "88a4a79ce95d146df3fef24875fa43091fb177c11eaa1a023fe9cccdcce3d074",
+   "data/mesh_conv/monza/fast/R27-c5221inv/ds6_r8.5_pert1.npz": "bb713dfa544903ef15a616a5a21ed88beeb2bef10b8dc45c7a2b43161c7030b3",
+   "data/mesh_conv/monza/fast/R27-c5221inv/free/ds6_r40_base.npz": "d1767afa0cbcbe385f7c621a2a34dd8eccb5606f40777dd1e6c83c6f6d0822f0",
+   "data/mesh_conv/monza/fast/R27-c5221inv/free/ds6_r40_pert.npz": "1dfa2431cd7b202d988dd1c1a5358f803c4836862d20511712050d021e7c07ae",
+   "data/mesh_conv/monza/fast/R27-c5221inv/free/ds6_r40_pert1.npz": "1769b9f6cf2a929404e0b527e9f1535586a54fbe25f38eddc2ab72b2aa390ea8",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/ds6_r4_base.npz": "0661eec04a4bc7ac7773e01eb16cb5bc5c1bf5e66db97e83983f16a4ec8de63e",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/ds6_r4_pert.npz": "78e87507f9bb1f0e12fab573d4ce762879870ee8bf43ad45f58d2bb369555662",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/ds6_r4_pert1.npz": "774eb411b62be0fe960f8b042cbc67a0a5881db659a10a6c16a0e7119c84779e",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/ds6_r4_pert2.npz": "c52ab323fd896a058ba9ca135cdbd5bcf02050b992dd3eff455a11c4d1d8eef9",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/ds6_r4_pert3.npz": "69a4d962d46207d8fcc5cfbaa2e0f50e905e80d3eb5ec76ffbac343e34505a61",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/ds6_r4_pert4.npz": "77aaadbd9472f7126abed13c254bfbf1dba1074c73aa863c16d9b2a19e92a223",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/ds6_r4_pert5.npz": "10126ac717dab838094ede35eac3a867ded7df98c8aef3ccd07b624edeccac8f",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/ds6_r4_pert6.npz": "eac4bdf7f156b0b9081b94cef59a5e88f51098a6aa5b89cb159e3c20a8c54317",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/ds6_r8.5_base.npz": "f0f522484e3de43c3090ff4379c92da8256620b08b71f89c41db9ea98b24353c",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/ds6_r8.5_pert.npz": "6c5864531f3579ea410d79953cb84786704bce3704fc2b017c7022bcde2a0381",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/ds6_r8.5_pert1.npz": "3aec6e4d80c8510e6fb6fddc7e0d79adc0d2f0ab83e1003346c21d60f5888eb2",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/free/ds6_r40_base.npz": "067ee5d83e94441f3d192a58148596b9ba8e7eee033d7e8581acb8761976e63a",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/free/ds6_r40_pert.npz": "38fe53990a89f671a51129c53f031d00e97ac3c791faadd8954effc2aab39aef",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/free/ds6_r40_pert1.npz": "53c21614cb0818ee562d6afd9cb8ed19257da28a376e565440cc2c0b31762a1c",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/free/ds6_r40_pert2.npz": "8bec3068432582ede2a7eb4a4104415f6fff30d79351ee55ebdc561f3e8c4c89",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/free/ds6_r40_pert3.npz": "c7e301e73a3df645ed2724f3b17e9644df729d6659513b1b45984d4bc3923128",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/free/ds6_r40_pert4.npz": "24c15fecf4cf1e8fea8723410f9f0af5ed20794c8f43b97e9acf4287e95abb4b",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/free/ds6_r40_pert5.npz": "bf9ee803f9737548dbe7fddddb174f513274023b2b9ba22f1074d301a2e6387a",
+   "data/mesh_conv/monza/fast/R27_A5-c5221inv/free/ds6_r40_pert6.npz": "6044c47eb35333b9d0bdd56798a232e5293da8878ea1bf6b1896a1093c879346",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r4_base.npz": "c4b7dabd0242bf7bdd231d8ed487ab161c6b89cf4c89aaea5f7b5152494694c6",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r4_pert.npz": "0f88f4d4e6f4d128dea29057e5d80eb6f35d185146ca2b0869caeea6b2a36897",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r4_pert1.npz": "af760c622dcaff47f652006d00c5b8fb65d2300f6d8a16bf3d0464c7eed6afdf",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r4_pert2.npz": "9c0c74f3012f19e3ad63390bfa76dc42155fb964618cbf1eddcf1479d3ca535c",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r4_pert3.npz": "10fce36b3b7b621c9984a35828ad031deede1bf3eae4688bfcbe9564d5ae0463",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r4_pert4.npz": "5f79fb89ce78633175e2123e276dbb5e491fb7a4586d6ccb4a5b68f6123476b8",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r4_pert5.npz": "73be7cf40ac42d3dc44701cf7f35c8292cb6aae5224b2fef4389b1cfc217f16c",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r4_pert6.npz": "35d69a0ea8a513687b8cdb2b2c273a1bf728f7bf0ee8c175c07e2f57acf7a134",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r8.5_base.npz": "26c5eeafb660497980abc9bf45050b1325a549f727d9c55e30186ec32d4543bb",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r8.5_pert.npz": "a0dfc24c664ba5267acac12c70503dc9df4311de2fdf2e1d7556abfd6051d7e3",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r8.5_pert1.npz": "c8384c9ba71f85bf7dc0f8b3b2ed2d84647d3cad063b4aaa7f3af71d0f01fc69",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r8.5_pert2.npz": "1445ffd71ad8040d0880c5be0efeedd97c39669262dfc809d7343784f21701a2",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r8.5_pert3.npz": "bbcbd122c59023d0c78b80fba93c633a92416fd4afdd5ce19238a590399bd4fb",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r8.5_pert4.npz": "f59ffafe297b349158b64bf8b21f5579cb8d2b273736b12301a47f2c6ac70cb0",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r8.5_pert5.npz": "bc689a6aa9a6df88c59d1bf2463e9a7b9524a8270ced3865b5411297d81ab623",
+   "data/mesh_conv/monza/slow/R26-c5221inv/ds6_r8.5_pert6.npz": "8b3d5558c29a0f5c2e1fb49956d4598a193faaf19ccd2b3429787baa2a1938fb",
+   "data/mesh_conv/monza/slow/R26-c5221inv/free/ds6_r40_base.npz": "7d647c3ee4926dc8cef3bebcaf1880d0d5f4cb948654609cfb4a770884227843",
+   "data/mesh_conv/monza/slow/R26-c5221inv/free/ds6_r40_pert.npz": "d61d94dfec6af9ba89fb55e8f51c2bf5974c375cadb3d97f55e42e201968cd6a",
+   "data/mesh_conv/monza/slow/R26-c5221inv/free/ds6_r40_pert1.npz": "53f0cfdcfcfa226b6da55a42a522333c85e0774c18a5b7003ca56e1b20439ecf",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r4_base.npz": "5d91c87cb90d9a2cf4c7c3abfcc4c881221e5341c2a1fb8ecaa45483e87ebeb7",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r4_pert.npz": "09c40fc71e09b5e1075e5d8d7bba5c8a1510b33378f005b0410160eba852d833",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r4_pert1.npz": "e09c3ad83bdf1c7ce1ec3a17ea03923cf216166923379deb67ad26a13f2c8e9a",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r4_pert2.npz": "b519a06e4b331f74869b0a7fc9b7ba9c5e953281d166216b752f08203b3cd280",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r4_pert3.npz": "7cf10388d5b8752f50c5c6182babc9b233d549f3d2e5131c3dfd723199729fad",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r4_pert4.npz": "6fcd26f562eb787e7f8c732858c110884ff2a035cc26a8051088f15c762ce8f2",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r4_pert5.npz": "dba0dcca4be7e6d0da7ee5c4432745cf4f52faac1e072d9ae39cddeeb4cb95cc",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r4_pert6.npz": "a217d2977ca83e2aadbdfae01dc494000e12d8461b1158d562bc91ce21e2ca1f",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r8.5_base.npz": "05c7d6ebd1800ae952954b63eed8c5d53d2b90812bd72be8eb1b3cd3aed26ff2",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r8.5_pert.npz": "b8c09a90559d0b469bce0d78409d440324c58b0aa3340e610abcd094be27ade9",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r8.5_pert1.npz": "4c1a35123f0feca2ef86c7d79ec9a325b36f1f399d4792817d4c2d1780ec354c",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r8.5_pert2.npz": "68eca6c60b26b45e1da35995a7742bf92f45c256e0e7e07562a0b1820a7b310a",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r8.5_pert3.npz": "ce73a735784e39d36a244fbe41b100e485cc453c67e76072d207a7ab9b9d899a",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r8.5_pert4.npz": "a0d199ca220dd8db7684b55ffccc6358507218d71bb04b8c50f83c911cba1cb8",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r8.5_pert5.npz": "44c9a76694a3607256e194b5e7968739b12f54c1613583a433180a68edd0ca11",
+   "data/mesh_conv/monza/slow/R27-c5221inv/ds6_r8.5_pert6.npz": "107b9b35ad1a8dbb3f272f896a4d32836070fffee92671145158d66eaa7219d8",
+   "data/mesh_conv/monza/slow/R27-c5221inv/free/ds6_r40_base.npz": "4746dd4297b6c4bd6dba3c0c0c93460160ac4f512ed6d20d96e4ad1b960099c1",
+   "data/mesh_conv/monza/slow/R27-c5221inv/free/ds6_r40_pert.npz": "42c5b1d195178ff0f05545f343fed30fe6863ac4c587c67f3e90115f813f0413",
+   "data/mesh_conv/monza/slow/R27-c5221inv/free/ds6_r40_pert1.npz": "f47401d2a039e48797bbe9002c67f6fc284df9da51064ba991257890dde7d1f2",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r4_base.npz": "1529764236fb28d1be737de92d38834377e71ab43898e7a3d16865c99c05556c",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r4_pert.npz": "fe7d0f8653b48f70f721ded68b30b7afb3ca2d81c59945eb07a31a0d8434ecd6",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r4_pert1.npz": "302af293e7c122291e0d4b1b518657bedac1a894c40236b83002ba5e968bf16f",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r4_pert2.npz": "e98c369d0621c878b6b95e079f8d00ac4225319ea4cad1a1c3496bac11023b56",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r4_pert3.npz": "4812cb8b8bb506b9e0a5f702082e2859efd187f96928f4a80d29c93169778ff4",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r4_pert4.npz": "a13a931be6121ac161223eee8fb0bd36e27c219e3e88be124a046a856522e749",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r4_pert5.npz": "08ff87ca2412ebd83740e7c99bc54aeb1cfe0b717d72844f74ee45fbc9794503",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r4_pert6.npz": "8144b37a585a20c79a3b6a0b8c4f3980ce08f942750062f7bc54b44324db8bae",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r8.5_base.npz": "ad15f59c7c3f9dea48f5af3c3338a2fa265db1493082c0199588e766b7ce34fa",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r8.5_pert.npz": "91ec5f712f8c50294ba0d4edf552135754ed2dbc611afcd14e6e76803c147ba7",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r8.5_pert1.npz": "a4fa269a637f81ef6fcd9cfd7d775a9f043b67f1154e3a5815c191f69abd5365",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r8.5_pert2.npz": "8cc80213e5ed4a52453333f68a456e952545aee0bd52973f2b9443cb685860aa",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r8.5_pert3.npz": "7b89606acc3844ddab4e3eb32ac28b43aa045a4c30649e2229f1e711805b3216",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r8.5_pert4.npz": "602458fd4257f8dd2466c000f2b812672855103b64c158d5cfb83a2bc92b3644",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r8.5_pert5.npz": "f4e836f9638ef69de350bf6d7e9e81f42100f112c472daf78949a557b3990e17",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/ds6_r8.5_pert6.npz": "1463bc46e316144c54afecec9cc43145644dd441661350f70c0d674c1d877076",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/free/ds6_r40_base.npz": "6030c466ac12e9d064c57c30f13beec5a5900c70c472e77df31903968548e089",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/free/ds6_r40_pert.npz": "6705ce94880aeae1c6abc649e55cd8193133c08daabe16c7e9193a337ec3141b",
+   "data/mesh_conv/monza/slow/R27_A5-c5221inv/free/ds6_r40_pert1.npz": "5e754a22c169868386e639958f4b1686d3789823c1490ddb6bd0afec4b01ef9a",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r4_base.npz": "2ef66e86acaed327d842c68cec2f5c1a2e699ee83134c6a1653af87edc060147",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r4_pert.npz": "e87307a64a88cd3f27f3d7fb8deb90de29c816888111fb0f704c99d088e4fbbd",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r4_pert1.npz": "a742ee2221cf9599bfb69ad24d30573aba81bca6dc792909192da9e4928cd65d",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r4_pert2.npz": "51ff1f2df9cb3bad1a20e7d9ddb6a19b7bc5dbe91f72c6d5017ed5626a4d0364",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r4_pert3.npz": "3e29205a07a6ae5bd7683adad43d5e5ca9c87cace304a1fb30e8afe3b29ad38f",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r4_pert4.npz": "abe1e758ec316d0587465f222f24bff52f422fc5cce6703933c198d715df8b46",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r4_pert5.npz": "b4df9e3467abbea94e422f2761fc25415032835763e935e985c63d43ff06a9bd",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r4_pert6.npz": "279d4a8886b2d2eede7dc8a0af9e97d66cf6ad472ecc63e7bd55d6b875ad01ec",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r8.5_base.npz": "787bdbf7c8649f538c8e3f44e8b3ebeaa2256d482181c8aa8da9d43f361bbe1c",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r8.5_pert.npz": "27e40c7f3a826657e5f9e4511d303b2b6693270375b7eee36dc816e65f57dcbd",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r8.5_pert1.npz": "e99cbe5dbabd531546a167a090a9592fddf82e2f31ddd01090de2e559db013fe",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r8.5_pert2.npz": "bf4702624d9a7906d460e5bf8a28cc6e4756c757ff70e8b3010a148450674662",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r8.5_pert3.npz": "310656c6eea1d14ee7364704d85dcbdb54542731e9c44fb6f089c8d84c694393",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r8.5_pert4.npz": "3425ec98d4673dda9b07d1f12bf445dd98440e6ccd0fa2803da205555e29b2cf",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r8.5_pert5.npz": "a991c9e3084789f16038415e8c7806292da39ab10bbcf52093a5481a4934d874",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/ds6_r8.5_pert6.npz": "e10a992e0b0db3af566d16ce14fd268f32eca29c5cfecc5d79b4f964e5a28ec7",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/free/ds6_r40_base.npz": "d191ae0f917b920f80edc81286a5ac51b9986ca41a006320a5cd554231c3b5c0",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/free/ds6_r40_pert.npz": "dad9ef7322022539204d609dc46126f7fe4281e4d71b26fffd8b38c60649b985",
+   "data/mesh_conv/suzuka/fast/R26-c5221inv/free/ds6_r40_pert1.npz": "92d72f040911d20457858dba94c9ed05d3550c47c0d2fc7cd6d40b1d58a21bba",
+   "data/mesh_conv/suzuka/fast/R26_L_DEPLOY-c5221inv/ds6_r4_base.npz": "a57a2c93c0ec72c669fb903c1216ad47b9f94137f97d50190eaaee0518416851",
+   "data/mesh_conv/suzuka/fast/R26_L_DEPLOY-c5221inv/ds6_r4_pert.npz": "9946577778c55ce9d6478703ea68068d413c0379deedb65c947919b167ea48ca",
+   "data/mesh_conv/suzuka/fast/R26_L_DEPLOY-c5221inv/ds6_r4_pert1.npz": "baf150f454751d10472222ead2d195f306c7b61fbf42768ace41bbb547181a50",
+   "data/mesh_conv/suzuka/fast/R26_L_DEPLOY-c5221inv/ds6_r8.5_base.npz": "e59c95795234770628ff16f9549e8c323f36c0908dd46077a37e100d7c4f6e0a",
+   "data/mesh_conv/suzuka/fast/R26_L_DEPLOY-c5221inv/ds6_r8.5_pert.npz": "34653979d53aac0803acfe7c465a9e01e0eb6560287af2e703bf520971047cce",
+   "data/mesh_conv/suzuka/fast/R26_L_DEPLOY-c5221inv/ds6_r8.5_pert1.npz": "02131e1ff1325fd8cf84097e9d8fdf4953bfdc73f8557d10d6d50f4f6f2afb0e",
+   "data/mesh_conv/suzuka/fast/R26_L_ERS-c5221inv/ds6_r4_base.npz": "9c5303cac8861da7f65b901ef448a4627599fec28fcfef8e4f429fccbb34a962",
+   "data/mesh_conv/suzuka/fast/R26_L_ERS-c5221inv/ds6_r4_pert.npz": "29b6791f9d410d054a70798fdb9912dacf01550a5b590c29de304a6c3e290a21",
+   "data/mesh_conv/suzuka/fast/R26_L_ERS-c5221inv/ds6_r4_pert1.npz": "69c71c53bf01318739a12b58035a8507c6bdfa6f42a7cc3c3af1297a91ecdc4e",
+   "data/mesh_conv/suzuka/fast/R26_L_ERS-c5221inv/ds6_r8.5_base.npz": "7d4c0219a1eee9b945369d40a6de9d3abf8529cbcf982669a19736b12ea3cf74",
+   "data/mesh_conv/suzuka/fast/R26_L_ERS-c5221inv/ds6_r8.5_pert.npz": "7be62a1b4d3558637400830cd5a8c9949cf3d44c7cf16f018b432f8a11418e80",
+   "data/mesh_conv/suzuka/fast/R26_L_ERS-c5221inv/ds6_r8.5_pert1.npz": "c6a30bf884cc98578973e64f387f261e1227d942991283997ccf4161b3eff645",
+   "data/mesh_conv/suzuka/fast/R26_L_FUEL-c5221inv/ds6_r4_base.npz": "1736edecd7b0705ea1a15fceb48eb603740089aee9e2f83d4293631e15cc1c3b",
+   "data/mesh_conv/suzuka/fast/R26_L_FUEL-c5221inv/ds6_r4_pert.npz": "6a77a227340facc6222d916928ce4d55e286e8f93bc15a5f7aa52c4b06332e36",
+   "data/mesh_conv/suzuka/fast/R26_L_FUEL-c5221inv/ds6_r4_pert1.npz": "1952167397730d6b6ef57641b20be0146d1f28391cb276b7d34fbc6b8f245223",
+   "data/mesh_conv/suzuka/fast/R26_L_FUEL-c5221inv/ds6_r8.5_base.npz": "cf50d7fa260499252d336a90045d5b3ec81c985c0eb5d02106d61bdc26209cdd",
+   "data/mesh_conv/suzuka/fast/R26_L_FUEL-c5221inv/ds6_r8.5_pert.npz": "20b154102c6c7718669fe3e4856d7d5fa2f931bbf67ebcd3447d0c8558c16ee9",
+   "data/mesh_conv/suzuka/fast/R26_L_FUEL-c5221inv/ds6_r8.5_pert1.npz": "0f785072f557eaaac7ca8c8116039527ed71bc5ad22c94a737352cb91ed38785",
+   "data/mesh_conv/suzuka/fast/R26_L_SOC-c5221inv/ds6_r4_base.npz": "cdedcd3a06889d074b7444a9d4fe92e5a97f1a65a4dad07d8dab1b5a21ec2366",
+   "data/mesh_conv/suzuka/fast/R26_L_SOC-c5221inv/ds6_r4_pert.npz": "f21ff4d7a25993776102aacf36832606ff7e928aedbac7babd0360ac69a1b490",
+   "data/mesh_conv/suzuka/fast/R26_L_SOC-c5221inv/ds6_r4_pert1.npz": "819c67a6c4c46a753ca27d46cd86c96473569bcf1a8361d954a9775ae3176142",
+   "data/mesh_conv/suzuka/fast/R26_L_SOC-c5221inv/ds6_r8.5_base.npz": "5761c0ba471562c400e61cb9f6bfaaa2680d9c8d71429a57f894f667cf8f0346",
+   "data/mesh_conv/suzuka/fast/R26_L_SOC-c5221inv/ds6_r8.5_pert.npz": "06f97983dc76e7c7bfb8ee0b70f78981b8daac9351cf10d45fd1264c2bb08b13",
+   "data/mesh_conv/suzuka/fast/R26_L_SOC-c5221inv/ds6_r8.5_pert1.npz": "469d81185ebb3879d00a71f4ac53f6eb52e0441101763aa8b14181f37715a1ba",
+   "data/mesh_conv/suzuka/fast/R27-c5221inv/ds6_r4_base.npz": "2afdb44af02c6b4dbeaceaac4a288b76101f7409e9289a9699dbe1a26e7333e2",
+   "data/mesh_conv/suzuka/fast/R27-c5221inv/ds6_r4_pert.npz": "62f770e7a37f754cb4e442f0813e28534aa261b8879a83f13b50e15ad4b380ad",
+   "data/mesh_conv/suzuka/fast/R27-c5221inv/ds6_r4_pert1.npz": "df35b7afc6d7a14fda246afbbdc6fa73920258e68e7c8a35f598ac19e8a0bf1a",
+   "data/mesh_conv/suzuka/fast/R27-c5221inv/ds6_r8.5_base.npz": "6e99ab23ce925d059b7c9a878d1a098e13bec90c9235abb1059386f378d12099",
+   "data/mesh_conv/suzuka/fast/R27-c5221inv/ds6_r8.5_pert.npz": "53a83840f4f6b1d2c61338102a9d689e833309a3377a46901b3a014c12b06140",
+   "data/mesh_conv/suzuka/fast/R27-c5221inv/ds6_r8.5_pert1.npz": "60e215ad2a38d92a6005bc535650930973e03ce31c80db20b24f7e3fbf2e2dd4",
+   "data/mesh_conv/suzuka/fast/R27-c5221inv/free/ds6_r40_base.npz": "1747546a053a79261154e2591a9a9db98ff35903f7bf859944eff6bae2b0cb64",
+   "data/mesh_conv/suzuka/fast/R27-c5221inv/free/ds6_r40_pert.npz": "81fad288addf8b2d4ca812e42ed1ac21ddcbe42b78df4cb639494d3bed7e09dd",
+   "data/mesh_conv/suzuka/fast/R27-c5221inv/free/ds6_r40_pert1.npz": "6ab1620d8973b2353b7e95dd927051dd87ebf3285cc72e9eb628d19aec402d3a",
+   "data/mesh_conv/suzuka/fast/R27_A5-c5221inv/ds6_r4_base.npz": "d4ce27d7d9076f953ad6e428d4cefc667013f11fdc1f028ffed62c95130bae02",
+   "data/mesh_conv/suzuka/fast/R27_A5-c5221inv/ds6_r4_pert.npz": "759d4fc77fdbf5bce59460771c6906f3205da5d9278413e923af64287b3e1ff6",
+   "data/mesh_conv/suzuka/fast/R27_A5-c5221inv/ds6_r4_pert1.npz": "987388d511745bcf5c18d4e13943b05f35a02fb95bace13161626690906167a1",
+   "data/mesh_conv/suzuka/fast/R27_A5-c5221inv/ds6_r8.5_base.npz": "69e086eeab859625df66217b72e68d3cdcd4c791cfbe3b49cf9d4b10dbe5ce55",
+   "data/mesh_conv/suzuka/fast/R27_A5-c5221inv/ds6_r8.5_pert.npz": "9fb8e27bd2cce8dbc6f3c542c80542431e3b23023b0cc21af881a0c07c797753",
+   "data/mesh_conv/suzuka/fast/R27_A5-c5221inv/ds6_r8.5_pert1.npz": "4b555e377535400f31ea0fcb85483ea175583653b3b82a43c779894a0856782b",
+   "data/mesh_conv/suzuka/fast/R27_A5-c5221inv/free/ds6_r40_base.npz": "4b2549ff2669222cc269491b51bfb0649c67f8adda64034b038a7b32d8db603d",
+   "data/mesh_conv/suzuka/fast/R27_A5-c5221inv/free/ds6_r40_pert.npz": "9c0a10c32a7818ab1e5057abd6deb78abeb14952cfe5bacbc359d9b7d3ef8675",
+   "data/mesh_conv/suzuka/fast/R27_A5-c5221inv/free/ds6_r40_pert1.npz": "b50eeb38b99e668723517fc2f96428b9d8b4f40ac7266d9111fe20cebee80080",
+   "data/mesh_conv/suzuka/fast/R27_A5-c5221inv/free/ds6_r40_wpert.npz": "4f1944518446e2ed23e4294490e0a40b665ae644868266a042c88f539f8e0fb7",
+   "data/mesh_conv/suzuka/fast/R27_A5-c5221inv/free/ds6_r40_wpert1.npz": "4e0a5628b795529de2f905033a62402b9d93aed3dd3db5f6ebb961d8fb810c0a",
+   "data/mesh_conv/suzuka/fast/R27_A5-c5221inv/free/ds6_r40_wref.npz": "cfdc23e883209bb76481242e5c5cae6763c3e47f1f63f2de56052ec8062d1ccc",
+   "data/mesh_conv/suzuka/fast/R27_A7-c5221inv/ds6_r4_base.npz": "60897a1c46a82fd08f8b0366fc96d5a15cd142f4b08c014e41a4d5a4b11389e1",
+   "data/mesh_conv/suzuka/fast/R27_A7-c5221inv/ds6_r4_pert.npz": "feb18a418b7789ba51214ef4298d7d8ef8126ecc7045ba4789f9f1936c14d5b3",
+   "data/mesh_conv/suzuka/fast/R27_A7-c5221inv/ds6_r4_pert1.npz": "b0f647c8bfdbe363abf3f01788bddd924b3e8c89de87fd88b47a779aadce3f8c",
+   "data/mesh_conv/suzuka/fast/R27_A7-c5221inv/ds6_r8.5_base.npz": "6472b542a4463cae1d59ac560556b23a115dbeab5b11ba64dfe9ed0a8aab574e",
+   "data/mesh_conv/suzuka/fast/R27_A7-c5221inv/ds6_r8.5_pert.npz": "f3d30de2e287f7a427fe93e00948ba04396d892cc7b0e655e208079f3934b67c",
+   "data/mesh_conv/suzuka/fast/R27_A7-c5221inv/ds6_r8.5_pert1.npz": "937977710c310e54e9b61886ceb7da486b534f9e60683fd5ad2fb1d1255e8e82",
+   "data/mesh_conv/suzuka/fast/R27_A7-c5221inv/free/ds6_r40_base.npz": "bfff8543dbec7a06770699282bcb0f92261d0a0340bbbf46be9e33a7ac7729d8",
+   "data/mesh_conv/suzuka/fast/R27_A7-c5221inv/free/ds6_r40_pert.npz": "05a37c26b49773131876467822431f734828f757bc4c83be818c105b20faa906",
+   "data/mesh_conv/suzuka/fast/R27_A7-c5221inv/free/ds6_r40_pert1.npz": "ea48cecf6cb91e9575b66f5d629ff2b7578fd02be23347ca65e6250f516ae400",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r4_base.npz": "13a2929c0d2a2452f804eb1916ef7365db3c60d42c9447090f6c535c44481423",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r4_pert.npz": "6d2f5540b3c329088bc40b3322035987447c7bf1accf7054ac03bdcbb5ba5c35",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r4_pert1.npz": "5cd28a28e544ac65ec980aaa4933afbe95bc547d91851d9451d0d98384d1956c",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r4_pert2.npz": "f81acdfb67f455ed54c93af14f6b4c3aee9b43f8bccf2e7374be8efc7baa19d9",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r4_pert3.npz": "c5af5ac5c488f3d6b4b0d3ac7ecf3e7ceeb51352b639bd2282126181c1873060",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r4_pert4.npz": "2303fb8aa419251c45e495b4bd0b45cbe4665d4d79d0872cff8014a4fbed0778",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r4_pert5.npz": "c74c7b2b499cac23ab38d99bf4bf5d34bf81ab1f6a20eb72047df1c1eadbbe68",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r4_pert6.npz": "b7e092584db7fc5e99d4ff4951b1a92670c374b9a0fcfbafe681e6d51138a92a",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r8.5_base.npz": "0bb6fed11e2d66cf47fe19f3c370dfeed4384fc845e69851cebd4f92b45f9781",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r8.5_pert.npz": "21b197f7ed207cf2c982bd08939f91204edd3e60ddc2d9c4773730e213563a60",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r8.5_pert1.npz": "338d86fe85346bceae9564d6b6234102aefe4dd161cd91702bd6250084a5d8cb",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r8.5_pert2.npz": "f00218b77d71b76d16ea22a4746bc2babd438ced28bd044493f051ab936d8326",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r8.5_pert3.npz": "e6ee396771c0e289eb2299ab042ad8ca3468c1b5f52a41f386b8cdc39b41b417",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r8.5_pert4.npz": "1bb957748b2d6791408d1e67787f4e6f6ddf89844b810a72de80589f75074405",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r8.5_pert5.npz": "e95e2894098dd670507dbc1b0ed4b1cd2cf66b6e63d8642f0991029add607044",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/ds6_r8.5_pert6.npz": "c2819755b090d674dbd24aa06e965e2160ff5714b41cc82d8792f713b942177e",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/free/ds6_r40_base.npz": "8b61a64aa15902972056c782264abc4d21b502612ed8183581fb5796c50b2df0",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/free/ds6_r40_pert.npz": "e761b1eedf24cb1e89fbe12731cf4e17951f4c1429e36bacfe3937c001113fb6",
+   "data/mesh_conv/suzuka/slow/R26-c5221inv/free/ds6_r40_pert1.npz": "658c5578a37f61cfe2ed56ebe96dab2484f8d374cf1f8d1245ee9cde2ca3189a",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r4_base.npz": "1bf1a2821320287b9889424a7f91717ff5af8fb6395fe04eccafd3af54b61ed8",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r4_pert.npz": "f4d5239bb1c3cc387aa3e2ffc53d4d2bf483604c2eb6912a633e285f024cc2c8",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r4_pert1.npz": "fb280c061d7f40eedd5d816b89b8cf447eafefc1d1fdd0cc79fb533c60842b96",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r4_pert2.npz": "0f4dca9a9b7be4e1ca25caf21a2767a348f3e0faa88a100154eb7623d86f0fd0",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r4_pert3.npz": "5bbda87afb0cd24ebbeb89734466b30001adf56e51d8940ede75d2655d9678c5",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r4_pert4.npz": "3378a5a15d8a4f8017f57504216ea328c7dbc104c84e0d3d1aab6a72cd60308e",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r4_pert5.npz": "52d5ea377bd675b0bf50db990adf031a41dda3bed07737d9ddc4fe07a76c755e",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r4_pert6.npz": "0638b15ffa4437127cdd46b5d97ae785b01b26045697cccdcb9c0408bf3c634e",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r8.5_base.npz": "90d2ab8bbd76c285e7f7a9f7d256fc93bd03a0f9128aec0b5d05e204b8312d4c",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r8.5_pert.npz": "9f0e0b163315dccd172e92230ed51e3d4d6cbf3414fdd0cc523b52e543f580ce",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r8.5_pert1.npz": "b3334c8a25082e7e573e68099ad392bafebff096d505a6477a180d34e1dfe903",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r8.5_pert2.npz": "38404b4b9fd7ea1af99915f306e01fac49389b1001eba76cc9d25bd82052dff8",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r8.5_pert3.npz": "829e1c067ed3cc775a81af6c8b27682fa68f9e2c7ef62e1e2657aa2f80558bd5",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r8.5_pert4.npz": "81ad22ee468dac1e4f2cabc32929d91c4df309f5d7ece764ab01368c30540f08",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r8.5_pert5.npz": "d3d588f5cb469f75bfe7442e182ade304ab9dbee9cc33853ec3243759c695825",
+   "data/mesh_conv/suzuka/slow/R26_L_DEPLOY-c5221inv/ds6_r8.5_pert6.npz": "c21e2df53f0e8849c6e836001871a74b4ccd12f00632a7708b32758a910227e3",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r4_base.npz": "75743d256ae293af90c0a3b8e5e482a27aa76ac31dcad5950fed12bd3262f779",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r4_pert.npz": "582f38137fb6fd4c51e08406ca3cae7edeed5783c5ccfdb2e472660833d248d1",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r4_pert1.npz": "986746fc7a027ec41cac76f2991696cd28540bf9aa5c70ff92343aba0f742ab7",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r4_pert2.npz": "bb821e3d745947824e28573a6a92c2df50c98b7d676df3c7af1f0fbe302bf20e",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r4_pert3.npz": "d71fd8f1e5de7c1a1257d0acacf13417f5ffed5e5a835acf668e78d14a672810",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r4_pert4.npz": "83922efd46e3197a62925553c4f274d4b7e77efc5a265542c58b7183af41d0ba",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r4_pert5.npz": "dbdac64eaea3c100d038109041888badac327a37693145682b39e4a26036ffe4",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r4_pert6.npz": "3ca709cdb33ccb567ae20048f190aa2554ec5b484defcdb8c9e9b6b2c66654fd",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r8.5_base.npz": "d7e1ebfb0e10521f6ce94e40c8a60c7db8e7576274f2f7e1a5500b193d97181e",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r8.5_pert.npz": "af83a3c04797aa3d0e719591ad83b1a344b65e6ffaf85b781f8c429f7e30fb50",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r8.5_pert1.npz": "493f4f13d8511397f47323032e4a5129d0d8c2981068c6e1cdb06ef5c3be065f",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r8.5_pert2.npz": "71369ac9ea9ee01875ae1e63c1f755125fb537995d7d0689a3f18ff8a8d8db9d",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r8.5_pert3.npz": "1f02811587d8d91e056de6a1523701dd5835852b3e608d220ea6dc90ac6984a3",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r8.5_pert4.npz": "dbf48b386ed475c185737573b4f056161000109b991b0d86bdfc88c226f93327",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r8.5_pert5.npz": "8cb8c13c2c26826bfe239fadc93c61681bdb70e890f43c173e24206766ca5177",
+   "data/mesh_conv/suzuka/slow/R26_L_ERS-c5221inv/ds6_r8.5_pert6.npz": "da7f844c9211641edac99e3ccab3914f7b7690f6209c2b720cbdad5ded8d5432",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r4_base.npz": "06873f319ba6b1823be75f6b817e2cabdef2cfba7f8980a11a3a2bdee1ecfd5c",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r4_pert.npz": "52cae3228a075eefb866e75851f7a06342070adf6c2f8dcb40c8b89f04c00a0f",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r4_pert1.npz": "588de1feae8841db49b3bfa2d9670f7c0048a3670376dc342c56ff345e089d8f",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r4_pert2.npz": "5047ad91fbe48c8877118c5e2fb6db1f12cf323fd16a8ff68bae958da9f2b5b8",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r4_pert3.npz": "c176f08e11f0805fd1970ecee0250c9122d20c862517ca0790aa7232956db286",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r4_pert4.npz": "b7228f5d593223fa7f015c0b80a56268cbc7c921dd81360ab15d3e5567b50ba9",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r4_pert5.npz": "bbf091198fe139a88ee6d3eeffb84e76baf66ef6a46b3777a32fe4ada0e9248b",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r4_pert6.npz": "3270e562f7f719074605aa517defd09ac6616b3144d6338d1945188288e714ee",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r8.5_base.npz": "5ee03aaa7d664b59da72ce9d4313a8e593f8e43943a4cb5835ca3736386c3f67",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r8.5_pert.npz": "31b6670b5ede3a5ce40c8708ee1a4d012039fb252f42f6f0eaf5d72cc2867537",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r8.5_pert1.npz": "6d6e9a30b64703118452688eb41ddf678db02ff3e652a413022397c1a09208b8",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r8.5_pert2.npz": "68d91bc9a9384349ca793c75b924285c54a91cafff1269238e8641b8b0da6c7d",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r8.5_pert3.npz": "b21afd4c52bc3fc3b3467b087c56fc7c3e31c13f4272ecea56d6bf704a6904cc",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r8.5_pert4.npz": "a301eaa07cf296080399477a27c11dc60e9fde620d262916c0762934e7d4c556",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r8.5_pert5.npz": "6c6e42f716d374dc183693c5ed988b00ffeee6736adf1272596516a1d5f9b66e",
+   "data/mesh_conv/suzuka/slow/R26_L_FUEL-c5221inv/ds6_r8.5_pert6.npz": "3585f367a5937cab1fcac2d4d2759ea3993373e335ca1bb8fd5387ed5d082ef5",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r4_base.npz": "315d98315d1fc715caa260c157cfe5ec013ddd021aa5dc10ba19a9f391c0eba4",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r4_pert.npz": "237e5c3849ee042b83604352c7a838385f84dfc2c8bcd5e1813344a5bf848377",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r4_pert1.npz": "22bffff8a09542dfa2cdd4ca7c43a57adc9892047a0e31e8444c332359789ca3",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r4_pert2.npz": "dbd748e315d87779d3cc18e72f585240dc7711e4ee2357e77c0d8f189df3a826",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r4_pert3.npz": "b3164a7bf7a5f3b8caa3c0854485d8b7ae5fc4f66c33ebc07bf782da2dc0dc58",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r4_pert4.npz": "8623c6b313a98b81baf5ba8f02ec558903a286e71d2c8127ff1ab40a49cb3a82",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r4_pert5.npz": "a97d0bb2665ee16f050736d0c4ef5dea2065c459e2b8083198a129e370b22ae6",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r4_pert6.npz": "584c23048b696610fcd619f9debea9e2b28e3fc9b0e61e222fced8c9f1de7ef2",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r8.5_base.npz": "ae07a8a6b6240e145a5d235a447c446b94ee2754c703820c20258761e61a3e2f",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r8.5_pert.npz": "92e29a933c4991debc197f61912ca8ccf3682032177997c272c43d891058c30f",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r8.5_pert1.npz": "453583b96dcfc8efa80d19d1043cf428b205bbfa85393d73d9aa9980226bdece",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r8.5_pert2.npz": "f27e997ebff1493e676940a53959728b004cc30d8030a7f4fef9f6d29cdecb39",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r8.5_pert3.npz": "d6d1db2926b225c10a75fe7efad246276b8785f33db31d2634f53386e0d3f64b",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r8.5_pert4.npz": "cb088eb6f33d9112078eb1888fa36fcbb09d527b7cf92031aacfb7c50d556757",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r8.5_pert5.npz": "2279185e282766aa6e4bad2198ebd72b294bba7fdc66a6e7bd1f43010765fa6f",
+   "data/mesh_conv/suzuka/slow/R26_L_SOC-c5221inv/ds6_r8.5_pert6.npz": "0964286cf685a77d4878292911026fbcd161792ccf60537f589b932182fd7f40",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r4_base.npz": "a755b4e14878f52a6b617b797d785fbc3d5b3bb5a19f3554686c2b631c5d9af6",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r4_pert.npz": "bb0e667a5866b14b5b287be22ceebf470ad0ddd23fe14275228c2611bc8640ab",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r4_pert1.npz": "f1fe994c72d9348463799c0c91188ce6448a806aa8ceca729cf302728941c60c",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r4_pert2.npz": "6b6302099aa053d4f59ee2b5274c9f3d0ed3a2b2e08d1290e5f15bcc3e5e761e",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r4_pert3.npz": "2dd2325b91fdb84f6384db13514fe9298059752517420268dab98b706edce55c",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r4_pert4.npz": "884fd9427f561eef6ed27fc65202ff3eb0f03a5ac1e5dfc3424a671a420bd097",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r4_pert5.npz": "8b18cc973dde28a55846d9bd9df5a09e05a2e73672d4772210ec83f46ff8969c",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r4_pert6.npz": "46dbc3cd775a7aecfa7da128cdf4f8fa250fa2482571aa9e34fc933af1a17530",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r8.5_base.npz": "3a5c93519c245f7f9344b0dd8882439cdf4b4ca9b0a2ecf97a1dce880e77895f",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r8.5_pert.npz": "e5cb1f30aba4fb7ee3a8f483ee2487c99078b14908e3ee81a19c3dc1b2080ccc",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r8.5_pert1.npz": "185289b7bb27ad42485aa5b9c4e081f27a1700d3c74096fc08289470c0b276bf",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r8.5_pert2.npz": "a058c7dfa187a9f8d3c683a08fd3a53df517a90fd8bdeed222d5dad54e73fb79",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r8.5_pert3.npz": "aff926e0b2a77f2f1983ae4b7f48fc2960519c65d674ceefd4a6d84322eae4c0",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r8.5_pert4.npz": "3e9caaa2475140b369c9710a31a456e37e7ad7bf41cc7ace1f36c72b2bfe0e3b",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r8.5_pert5.npz": "3442f274e7509f9d5eb7c983a7272df89c4b95be034429759b347841dbf6bd5f",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r8.5_pert6.npz": "c994fbf92dce05fab1bd46a669ff110c26b6e8b2f91002dd1dfbb3ed7de85d81",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/ds6_r8.5_wref.npz": "4ee2f25a4e7edcaf2b4068970b10d70698aa36cbf95135538ea883e7ccdf3f3a",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/free/ds6_r40_base.npz": "95e76623147765e524625548ee4fef6fdd24b821c88256627a7391cfaa8521ef",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/free/ds6_r40_pert.npz": "3eb48cb9307beef9683b6dd26e67a442a7e222e383ff16cfb5451f46dbb9d38a",
+   "data/mesh_conv/suzuka/slow/R27-c5221inv/free/ds6_r40_pert1.npz": "9e397985c916d1255ab3024cd7626ea2a415040efb74fc60d9b6f9d5c599354c",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r4_base.npz": "08ed103966f57b2b14020cb84efb5d7e92b3da1a0ec23f90fda6612969435cb1",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r4_pert.npz": "a5ca89601129ac86f89720942c855f6dba47c0eb5cf79caa43602070b30bd035",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r4_pert1.npz": "aea6b0f0e050f19c69d109f4bc24c9276d4e91c573c85e25c10983d5262227e8",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r4_pert2.npz": "adbf29de58121e8d8d94c8f0f10d6a59cad6313e67a48aa29ab38534e6f756ec",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r4_pert3.npz": "472b417b30e01fb8758245411f1b956e94f19030300e1a4e4a5ca6a12542789e",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r4_pert4.npz": "b63555e54c7058fa9ceeae1643d14d9fa7578701f0b5e2ab0f7de6398a89ac75",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r4_pert5.npz": "713f9afad42ec3613c5f773d50d7b7d44805621c8319543661173925d3f4b2d8",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r4_pert6.npz": "f3b380cdbfd5ea1b1c1672359eca6a4bf43b49bde398eb5c3f66c4d1ebd047cc",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r8.5_base.npz": "197f7f264b27714a5ee83d49344e99a7e705a2e09757530984f0b0f444694767",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r8.5_pert.npz": "5a30423af42e309cb373fd0d414396807c18292d5b20410a1d2b7434b4493b95",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r8.5_pert1.npz": "b525bbbcc4624d418cf2bb36720945e12f17108428773be719441e545d2abd0f",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r8.5_pert2.npz": "1d6145050d74790ff74b197fdbb1a173cf2233768a90f121c9ec9d8ed2f62457",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r8.5_pert3.npz": "8fc99767cdaead39c95ed3f2dc6976f6bbb6241dad77cbc0036c4a8bbb86fa09",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r8.5_pert4.npz": "247f5ce54e1e81cbcd972816c5017e6675774a6c1b300795a0d8a16b3edfc122",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r8.5_pert5.npz": "3c60d1749b8a5343a543a7979eb11f21e9fe6cf3da45c1a0b53abd8d6971b461",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/ds6_r8.5_pert6.npz": "748144b9e96d0dad187333feb141541aa0422d49bf0d8a655359e469a0d04b13",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/free/ds6_r40_base.npz": "da3f2a4b0502e405e82c632e24c69ee69e9d049e83fa15b3bf93a1921207984b",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/free/ds6_r40_pert.npz": "2e9838b0e9666357a630f3142decbed0442cade95d4f97c683a55c5b44a2db77",
+   "data/mesh_conv/suzuka/slow/R27_A5-c5221inv/free/ds6_r40_pert1.npz": "6d15750860b3d4c926a7ceb716342e48723b43b3c937e216f5ab09144a79f7f1",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r4_base.npz": "fde4073260752f09fab378de2bc7e121a558ca010916483791b4057e91c3047b",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r4_pert.npz": "512b3ddb72e5bd7b982dc9e0b4906f5b6d1eafc795db5c49bb84788c6dbfc461",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r4_pert1.npz": "93e4cff5c42cb53bc79c3490805d790ecae9dd38b9c658f62ae531492814e737",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r4_pert2.npz": "50d798df64c54b519fc8fb81cf63977d6380e884bd50317ca28ffc1dc7b606b7",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r4_pert3.npz": "f95b35107f83c6c8dd7946aba16d0f962d33d387daaf0d9ce7cc6116b213b16e",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r4_pert4.npz": "33aaa8c7ca02ff6460fc67bf5400dca958f94a605cba333520140f588c6b9e8b",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r4_pert5.npz": "30c8b789fe1fcf6aca08470165d45e732057183fb9fcf85054398811beb51cb1",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r4_pert6.npz": "39d4243be056b35d8361d5c3ee147161422aa58346260904c570df9890b7c2e6",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r8.5_base.npz": "e41fedb546a173074738f69a7011924437f341f9a46143f77e0fe2808d91430a",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r8.5_pert.npz": "de20e63c45a75a74e05401e3c004b40c73d808886618853a50caeef6260f8abc",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r8.5_pert1.npz": "0073e1f1424ae92f5f78715a4b12f689feabcbd467cb1c247fce6426812db23a",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r8.5_pert2.npz": "0178e066fa13cc7474c3b4726d4272d4089c5f501a1273a9df671c505d920533",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r8.5_pert3.npz": "892fab6b46cb7735356d51b7f17652115fe49ef41cfc454425348c6d09ace2db",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r8.5_pert4.npz": "3eb44badcba368589e607abfabcd0fadf12191018766236178005ef0bde02c2e",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r8.5_pert5.npz": "bb26d355af18418fed1b2c3d4ed588ea37bcf3c6a9b84e2f8b70d05aabbd7979",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/ds6_r8.5_pert6.npz": "a048c5046c28aa9edd23cca1e0742e8fc2e6aa4aca3852b57e7121c71514c9ed",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/free/ds6_r40_base.npz": "c5d22b87e33c003b473f14b0f046b91784110f74f16b978fe928103d5cfac264",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/free/ds6_r40_pert.npz": "1a23427172652b1961f3fee4862d64e630e8067cbdf8a5aac1d2862b9ec7b476",
+   "data/mesh_conv/suzuka/slow/R27_A7-c5221inv/free/ds6_r40_pert1.npz": "7b12cbb79d3ae66052975e3e035d4494cff1e5464d7ff87d22d5c3426530a68f"
+  },
+  "n": 407
+ },
+ "res_t_s": 0.03521391770309007,
+ "rows": [
+  {
+   "across": "same sign in both worlds",
+   "cap": 8.5,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "+5.8",
+    "slow": "+9.6"
+   },
+   "flags": [
+    "RS[slow]"
+   ],
+   "id": "L1",
+   "label": "window peak phi_ref, r27 - r26",
+   "test": "direction: quali speed trace through the window",
+   "unit": "km/h",
+   "values": {
+    "fast": 5.7788638355082185,
+    "slow": 9.612481203863467
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 4.0,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "+8.2",
+    "slow": "+4.7"
+   },
+   "flags": [],
+   "id": "L1",
+   "label": "window peak phi_ref, r27 - r26",
+   "test": "direction: quali speed trace through the window",
+   "unit": "km/h",
+   "values": {
+    "fast": 8.185395981230272,
+    "slow": 4.672672499569671
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 8.5,
+   "circuit": "monza",
+   "detail": {
+    "fast": "+46.4",
+    "slow": "+5.6"
+   },
+   "flags": [
+    "P50[slow]"
+   ],
+   "id": "L1",
+   "label": "window peak phi_ref, r27 - r26",
+   "test": "direction: quali speed trace through the window",
+   "unit": "km/h",
+   "values": {
+    "fast": 46.35740537568864,
+    "slow": 5.631500384345372
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 4.0,
+   "circuit": "monza",
+   "detail": {
+    "fast": "+21.1",
+    "slow": "+11.1"
+   },
+   "flags": [
+    "U2[slow]"
+   ],
+   "id": "L1",
+   "label": "window peak phi_ref, r27 - r26",
+   "test": "direction: quali speed trace through the window",
+   "unit": "km/h",
+   "values": {
+    "fast": 21.129011416745982,
+    "slow": 11.102556097620322
+   }
+  },
+  {
+   "across": "SIGN FLIPS with drag",
+   "cap": 8.5,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "348.1 -> 358.7 (+10.6)",
+    "slow": "310.6 -> 308.8 (-1.8)"
+   },
+   "flags": [
+    "RS[slow]"
+   ],
+   "id": "L2",
+   "label": "whole-lap top speed v_max, r26 -> r27",
+   "test": "direction: quali top speed (speed trap)",
+   "unit": "km/h",
+   "values": {
+    "fast": 10.562038770626941,
+    "slow": -1.7672402974233705
+   }
+  },
+  {
+   "across": "below resolution in the slow world",
+   "cap": 4.0,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "329.3 -> 336.0 (+6.7)",
+    "slow": "290.4 -> 290.4 (-0.0)"
+   },
+   "flags": [],
+   "id": "L2",
+   "label": "whole-lap top speed v_max, r26 -> r27",
+   "test": "direction: quali top speed (speed trap)",
+   "unit": "km/h",
+   "values": {
+    "fast": 6.708640967626252,
+    "slow": -0.015457466207521975
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 8.5,
+   "circuit": "monza",
+   "detail": {
+    "fast": "353.1 -> 399.5 (+46.4)",
+    "slow": "341.1 -> 346.8 (+5.6)"
+   },
+   "flags": [],
+   "id": "L2",
+   "label": "whole-lap top speed v_max, r26 -> r27",
+   "test": "direction: quali top speed (speed trap)",
+   "unit": "km/h",
+   "values": {
+    "fast": 46.35618817707024,
+    "slow": 5.631500384345372
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 4.0,
+   "circuit": "monza",
+   "detail": {
+    "fast": "352.5 -> 373.6 (+21.1)",
+    "slow": "312.0 -> 323.1 (+11.1)"
+   },
+   "flags": [
+    "U2[slow]"
+   ],
+   "id": "L2",
+   "label": "whole-lap top speed v_max, r26 -> r27",
+   "test": "direction: quali top speed (speed trap)",
+   "unit": "km/h",
+   "values": {
+    "fast": 21.129011416745982,
+    "slow": 11.102556097620322
+   }
+  },
+  {
+   "across": "below resolution in the fast world",
+   "cap": 4.0,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "+1.2",
+    "slow": "-1.9"
+   },
+   "flags": [],
+   "id": "L3",
+   "label": "near-optimal spread S_4, r27 - r26",
+   "test": "model-only",
+   "unit": "km/h",
+   "values": {
+    "fast": 1.1976093164239359,
+    "slow": -1.8899981329139486
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 4.0,
+   "circuit": "monza",
+   "detail": {
+    "fast": "+19.7",
+    "slow": "+6.4"
+   },
+   "flags": [
+    "LB[slow]"
+   ],
+   "id": "L3",
+   "label": "near-optimal spread S_4, r27 - r26",
+   "test": "model-only",
+   "unit": "km/h",
+   "values": {
+    "fast": 19.708047273986935,
+    "slow": 6.358129045933072
+   }
+  },
+  {
+   "across": "below resolution in the slow world",
+   "cap": 8.5,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "-10.0",
+    "slow": "+0.2"
+   },
+   "flags": [
+    "RS[slow]",
+    "TAP"
+   ],
+   "id": "L4a",
+   "label": "window peak phi_ref, a5 - r27",
+   "test": "only if DOC-111 enacts a taper (top speed held near 345 km/h)",
+   "unit": "km/h",
+   "values": {
+    "fast": -9.957668703257923,
+    "slow": 0.18977150183263802
+   }
+  },
+  {
+   "across": "below resolution in the slow world",
+   "cap": 4.0,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "+1.0",
+    "slow": "-0.0"
+   },
+   "flags": [
+    "TAP"
+   ],
+   "id": "L4a",
+   "label": "window peak phi_ref, a5 - r27",
+   "test": "only if DOC-111 enacts a taper (top speed held near 345 km/h)",
+   "unit": "km/h",
+   "values": {
+    "fast": 0.9558123013574118,
+    "slow": -0.0008325607374786159
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 8.5,
+   "circuit": "monza",
+   "detail": {
+    "fast": "-52.5",
+    "slow": "-19.4"
+   },
+   "flags": [
+    "P50[slow]",
+    "TAP"
+   ],
+   "id": "L4a",
+   "label": "window peak phi_ref, a5 - r27",
+   "test": "only if DOC-111 enacts a taper (top speed held near 345 km/h)",
+   "unit": "km/h",
+   "values": {
+    "fast": -52.53130381828964,
+    "slow": -19.444222410040993
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 4.0,
+   "circuit": "monza",
+   "detail": {
+    "fast": "-26.7",
+    "slow": "-2.4"
+   },
+   "flags": [
+    "TAP"
+   ],
+   "id": "L4a",
+   "label": "window peak phi_ref, a5 - r27",
+   "test": "only if DOC-111 enacts a taper (top speed held near 345 km/h)",
+   "unit": "km/h",
+   "values": {
+    "fast": -26.65535089617174,
+    "slow": -2.4212488498936295
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 8.5,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "358.7 -> 340.6 (-18.1)",
+    "slow": "308.8 -> 307.1 (-1.8)"
+   },
+   "flags": [
+    "RS[slow]",
+    "TAP"
+   ],
+   "id": "L4b",
+   "label": "whole-lap top speed v_max, r27 -> a5",
+   "test": "only if DOC-111 enacts a taper (top speed held near 345 km/h)",
+   "unit": "km/h",
+   "values": {
+    "fast": -18.09066822006315,
+    "slow": -1.7600587549085844
+   }
+  },
+  {
+   "across": "below resolution in the slow world",
+   "cap": 4.0,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "336.0 -> 332.8 (-3.2)",
+    "slow": "290.4 -> 290.4 (+0.0)"
+   },
+   "flags": [
+    "TAP"
+   ],
+   "id": "L4b",
+   "label": "whole-lap top speed v_max, r27 -> a5",
+   "test": "only if DOC-111 enacts a taper (top speed held near 345 km/h)",
+   "unit": "km/h",
+   "values": {
+    "fast": -3.1857956261442837,
+    "slow": 2.077902689734401e-05
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 8.5,
+   "circuit": "monza",
+   "detail": {
+    "fast": "399.5 -> 347.0 (-52.5)",
+    "slow": "346.8 -> 327.3 (-19.4)"
+   },
+   "flags": [
+    "TAP"
+   ],
+   "id": "L4b",
+   "label": "whole-lap top speed v_max, r27 -> a5",
+   "test": "only if DOC-111 enacts a taper (top speed held near 345 km/h)",
+   "unit": "km/h",
+   "values": {
+    "fast": -52.53130381828964,
+    "slow": -19.444222410040993
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 4.0,
+   "circuit": "monza",
+   "detail": {
+    "fast": "373.6 -> 347.0 (-26.7)",
+    "slow": "323.1 -> 320.7 (-2.4)"
+   },
+   "flags": [
+    "TAP"
+   ],
+   "id": "L4b",
+   "label": "whole-lap top speed v_max, r27 -> a5",
+   "test": "only if DOC-111 enacts a taper (top speed held near 345 km/h)",
+   "unit": "km/h",
+   "values": {
+    "fast": -26.65535089617174,
+    "slow": -2.4212488498936295
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 8.5,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "+362.3",
+    "slow": "+6.8"
+   },
+   "flags": [
+    "RS[slow]",
+    "TAP"
+   ],
+   "id": "L4c",
+   "label": "lap, a5 - r27",
+   "test": "only if DOC-111 enacts a taper (top speed held near 345 km/h)",
+   "unit": "ms",
+   "values": {
+    "fast": 362.32375530395075,
+    "slow": 6.794223771838006
+   }
+  },
+  {
+   "across": "below resolution in the slow world",
+   "cap": 4.0,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "+33.5",
+    "slow": "-0.0"
+   },
+   "flags": [
+    "TAP"
+   ],
+   "id": "L4c",
+   "label": "lap, a5 - r27",
+   "test": "only if DOC-111 enacts a taper (top speed held near 345 km/h)",
+   "unit": "ms",
+   "values": {
+    "fast": 33.51562762388494,
+    "slow": -0.011354516493156552
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 8.5,
+   "circuit": "monza",
+   "detail": {
+    "fast": "+1249.5",
+    "slow": "+288.0"
+   },
+   "flags": [
+    "TAP"
+   ],
+   "id": "L4c",
+   "label": "lap, a5 - r27",
+   "test": "only if DOC-111 enacts a taper (top speed held near 345 km/h)",
+   "unit": "ms",
+   "values": {
+    "fast": 1249.5467640612478,
+    "slow": 288.03214924373606
+   }
+  },
+  {
+   "across": "below resolution in the slow world",
+   "cap": 4.0,
+   "circuit": "monza",
+   "detail": {
+    "fast": "+165.1",
+    "slow": "-4.1"
+   },
+   "flags": [
+    "N1[slow]",
+    "TAP"
+   ],
+   "id": "L4c",
+   "label": "lap, a5 - r27",
+   "test": "only if DOC-111 enacts a taper (top speed held near 345 km/h)",
+   "unit": "ms",
+   "values": {
+    "fast": 165.12785684644768,
+    "slow": -4.097462541278219
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 8.5,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "-214.1",
+    "slow": "-509.5"
+   },
+   "flags": [
+    "RS[slow]"
+   ],
+   "id": "L5",
+   "label": "lap, r27 - r26",
+   "test": "context only, never the headline",
+   "unit": "ms",
+   "values": {
+    "fast": -214.14977151226776,
+    "slow": -509.4681856068637
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 4.0,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "-587.4",
+    "slow": "-873.8"
+   },
+   "flags": [],
+   "id": "L5",
+   "label": "lap, r27 - r26",
+   "test": "context only, never the headline",
+   "unit": "ms",
+   "values": {
+    "fast": -587.448256463249,
+    "slow": -873.8263416777918
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 8.5,
+   "circuit": "monza",
+   "detail": {
+    "fast": "-1088.4",
+    "slow": "-848.4"
+   },
+   "flags": [],
+   "id": "L5",
+   "label": "lap, r27 - r26",
+   "test": "context only, never the headline",
+   "unit": "ms",
+   "values": {
+    "fast": -1088.3628908817627,
+    "slow": -848.3639139239094
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 4.0,
+   "circuit": "monza",
+   "detail": {
+    "fast": "-769.1",
+    "slow": "-1099.4"
+   },
+   "flags": [
+    "U2[slow]",
+    "N1[slow]"
+   ],
+   "id": "L5",
+   "label": "lap, r27 - r26",
+   "test": "context only, never the headline",
+   "unit": "ms",
+   "values": {
+    "fast": -769.0682081191335,
+    "slow": -1099.4182444801263
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 8.5,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "-0.461",
+    "slow": "-1.196"
+   },
+   "flags": [
+    "RS[slow]",
+    "DBB"
+   ],
+   "id": "D2",
+   "label": "DB2: energy-management time dT_EM, r27 - r26",
+   "test": "model-only",
+   "unit": "s",
+   "values": {
+    "fast": -0.4605041878324698,
+    "slow": -1.1959847304576243
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 4.0,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "-0.834",
+    "slow": "-1.560"
+   },
+   "flags": [
+    "DBB"
+   ],
+   "id": "D2",
+   "label": "DB2: energy-management time dT_EM, r27 - r26",
+   "test": "model-only",
+   "unit": "s",
+   "values": {
+    "fast": -0.8338026727834489,
+    "slow": -1.5603428865285593
+   }
+  },
+  {
+   "across": "SIGN FLIPS with drag",
+   "cap": 8.5,
+   "circuit": "monza",
+   "detail": {
+    "fast": "+0.387",
+    "slow": "-1.331"
+   },
+   "flags": [
+    "DBB",
+    "W55[fast]"
+   ],
+   "id": "D2",
+   "label": "DB2: energy-management time dT_EM, r27 - r26",
+   "test": "model-only",
+   "unit": "s",
+   "values": {
+    "fast": 0.3872401051648495,
+    "slow": -1.3309644453456002
+   }
+  },
+  {
+   "across": "SIGN FLIPS with drag",
+   "cap": 4.0,
+   "circuit": "monza",
+   "detail": {
+    "fast": "+0.707",
+    "slow": "-1.582"
+   },
+   "flags": [
+    "U2[slow]",
+    "DBB",
+    "W55[fast]"
+   ],
+   "id": "D2",
+   "label": "DB2: energy-management time dT_EM, r27 - r26",
+   "test": "model-only",
+   "unit": "s",
+   "values": {
+    "fast": 0.7065347879274668,
+    "slow": -1.5820187759018154
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 8.5,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "45.6 -> 56.4 (+10.8)",
+    "slow": "35.2 -> 48.9 (+13.7)"
+   },
+   "flags": [
+    "RS[slow]",
+    "LS[slow]",
+    "V1F[fast]"
+   ],
+   "id": "D3",
+   "label": "DB3: flat-out time share f_flat, r27 - r26 (measured)",
+   "test": "model-only",
+   "unit": "pp",
+   "values": {
+    "fast": 10.808569785465203,
+    "slow": 13.705387861377716
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 4.0,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "22.0 -> 31.7 (+9.7)",
+    "slow": "14.8 -> 24.1 (+9.4)"
+   },
+   "flags": [
+    "V1F[fast]"
+   ],
+   "id": "D3",
+   "label": "DB3: flat-out time share f_flat, r27 - r26 (measured)",
+   "test": "model-only",
+   "unit": "pp",
+   "values": {
+    "fast": 9.661640094314901,
+    "slow": 9.37393249967188
+   }
+  },
+  {
+   "across": "below resolution in the fast world",
+   "cap": 8.5,
+   "circuit": "monza",
+   "detail": {
+    "fast": "60.9 -> 61.4 (+0.5)",
+    "slow": "42.9 -> 58.5 (+15.6)"
+   },
+   "flags": [
+    "V1F[fast]"
+   ],
+   "id": "D3",
+   "label": "DB3: flat-out time share f_flat, r27 - r26 (measured)",
+   "test": "model-only",
+   "unit": "pp",
+   "values": {
+    "fast": 0.48405268585672445,
+    "slow": 15.597493118505106
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 4.0,
+   "circuit": "monza",
+   "detail": {
+    "fast": "27.9 -> 33.1 (+5.1)",
+    "slow": "21.0 -> 29.0 (+8.0)"
+   },
+   "flags": [
+    "U2[slow]",
+    "V1F[fast]"
+   ],
+   "id": "D3",
+   "label": "DB3: flat-out time share f_flat, r27 - r26 (measured)",
+   "test": "model-only",
+   "unit": "pp",
+   "values": {
+    "fast": 5.144352445306868,
+    "slow": 8.036009533948832
+   }
+  },
+  {
+   "across": "n/a: not judged in the fast world",
+   "cap": 8.5,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "n/a",
+    "slow": "-0.054"
+   },
+   "flags": [
+    "RS[slow]",
+    "TAP",
+    "DBB",
+    "NJ[fast]"
+   ],
+   "id": "D4",
+   "label": "DB4: energy-management time dT_EM, a5 - r27",
+   "test": "model-only",
+   "unit": "s",
+   "values": {
+    "fast": null,
+    "slow": -0.05431850304866259
+   }
+  },
+  {
+   "across": "n/a: not judged in the fast world",
+   "cap": 4.0,
+   "circuit": "suzuka",
+   "detail": {
+    "fast": "n/a",
+    "slow": "-0.061"
+   },
+   "flags": [
+    "TAP",
+    "DBB",
+    "NJ[fast]"
+   ],
+   "id": "D4",
+   "label": "DB4: energy-management time dT_EM, a5 - r27",
+   "test": "model-only",
+   "unit": "s",
+   "values": {
+    "fast": null,
+    "slow": -0.06112408133699887
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 8.5,
+   "circuit": "monza",
+   "detail": {
+    "fast": "-1.337",
+    "slow": "-0.827"
+   },
+   "flags": [
+    "TAP",
+    "DBB"
+   ],
+   "id": "D4",
+   "label": "DB4: energy-management time dT_EM, a5 - r27",
+   "test": "model-only",
+   "unit": "s",
+   "values": {
+    "fast": -1.3367054366272555,
+    "slow": -0.8274500315104376
+   }
+  },
+  {
+   "across": "same sign in both worlds",
+   "cap": 4.0,
+   "circuit": "monza",
+   "detail": {
+    "fast": "-2.421",
+    "slow": "-1.120"
+   },
+   "flags": [
+    "TAP",
+    "DBB"
+   ],
+   "id": "D4",
+   "label": "DB4: energy-management time dT_EM, a5 - r27",
+   "test": "model-only",
+   "unit": "s",
+   "values": {
+    "fast": -2.4211243438420524,
+    "slow": -1.1195796432954523
+   }
+  }
+ ]
+}

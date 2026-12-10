@@ -58,6 +58,38 @@ Modes (repo root):
   .venv\\Scripts\\python scripts\\freeze_forecast.py dry > data\\forecast_dry_v20.txt 2>&1
   .venv\\Scripts\\python scripts\\freeze_forecast.py freeze --date YYYY-MM-DD > data\\forecast_freeze_v20.txt 2>&1
   .venv\\Scripts\\python scripts\\freeze_forecast.py verify
+
+v20 FREEZE RECORD (decisions 59-62; commit 1f4db98, the script as committed).
+  dry --ladder-only (before the commit; a code fix followed, see below): A1-A7 PASS
+    (largest offset A4 0.043 km/h), L1-L3 PASS in all four ladder contexts, 244 saved
+    laps.
+  Code fix before the full dry run, found in review: the dirty check read tracked files
+    only, so a freeze run before this script was committed would have recorded a
+    commit without it. git_state() now also counts any CODE_FILES path that is
+    untracked or modified (test: a temporary git repo; the mutation dropping the code
+    check is killed).
+  dry (data\\forecast_dry_v20.txt): A1-A12 PASS (largest offset A4 0.043 km/h; every
+    D-B anchor within 0.4 ms); L1-L3 and D-B complete PASS in all four contexts; the
+    five expected D-B notes (Monza fast r26 warm-started, Suzuka fast r27_a5 no free
+    lap, protocol K = 3 for Monza slow r26 and Suzuka slow r27_a5); D1 no LIFT on any
+    of 44 references; every DB2 / DB3 / DB4 value equals D-B report 3 to the printed
+    digit. 407 saved laps, digest 99fd675c353192fd69da5fe174c8738825fab5c007910a64706acd69dc584a36.
+  freeze (data\\forecast_freeze_v20.txt): identical to the dry run line for line, same
+    407 laps and digest; FROZEN, forecast\\r27_v20_forecast.md and .json written.
+  verify: inputs PASS (407 files, frozen digest as above); the four code files
+    unchanged. This record was added after the freeze, so verify now reports
+    scripts/freeze_forecast.py "changed since the freeze (info)": expected, the
+    frozen inputs are the saved laps.
+  Read from the rows (for the findings; not re-judged):
+  - Monza DB2 flips sign with drag at both caps (fast +0.387 / +0.707 s, slow -1.331 /
+    -1.582 s); every Suzuka DB2 row keeps its sign across the bracket.
+  - Not in the earlier records: Suzuka L2 (whole-lap top speed, r26 -> r27) at 8.5 MJ
+    flips with drag, fast +10.6 km/h (348.1 -> 358.7), slow -1.8 km/h (310.6 ->
+    308.8); the slow cell carries RS (reference-sensitive). At 4 MJ the slow-world top
+    speed is 290.4 km/h for r26, r27 and a5 alike (the open "290.4 for every set"
+    item).
+  - Every L1 row (window peak) keeps its sign: R27 raises the W8 / W6 peak in both
+    worlds at both caps (+4.7 to +46.4 km/h).
 """
 import argparse
 import hashlib
