@@ -175,3 +175,18 @@ def test_v20_suzuka_runs_in_worlds_like_monza():
     fi.CIRCUIT, fi.WORLD = "suzuka", "fast"
     assert fi.suzuka_ctx() and fi.tag() == "suzuka_fast"
     assert fi.ref_dir("r26").parts[-3:-1] == ("suzuka", "fast")
+
+def test_melbourne_carries_the_suzuka_car_with_a_mu_bracket():
+    from stresstest.world.circuits import bracket_world
+    c = get_circuit("melbourne")
+    s = get_circuit("suzuka")
+    assert (c.year, c.country, c.session, c.openf1_short) == (2026, "Australia",
+                                                               "Qualifying", None)
+    assert c.q_d is None and not c.legacy_paths
+    assert c.q_d_bracket == s.q_d_bracket                 # decision 76 (a)
+    assert c.grip_fixed == (1.6574898795376316, 3.332071119105189)   # decision 77 (b)
+    assert c.mu_scale_bracket == (0.9, 1.1)               # decision 78 (a)
+    assert bracket_world(c, "fast") == dict(name="fast", q_d=0.4798, mu_scale=1.1)
+    assert bracket_world(c, "slow") == dict(name="slow", q_d=0.9347, mu_scale=0.9)
+    with pytest.raises(ValueError):
+        bracket_world(c, None)

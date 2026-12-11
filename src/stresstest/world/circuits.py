@@ -54,6 +54,17 @@ What lives here (rule-free inputs only; rule values stay in the rulebook):
                            point below 100 m/s is unchanged, and the T1 table check
                            found the R26 Suzuka references unaffected (|dP_ice| <=
                            6e-12 kW, linear caps identical), so they stand.
+  melbourne                Gate 2b (decision 75 (a)): 2026 Australian GP qualifying,
+                           R26 only, one cap (7 MJ, press, PUBLIC). The Suzuka car,
+                           ASSUMED transfer: q_d bracket [0.4798, 0.9347] (decision 76
+                           (a): no Melbourne trap at a known deploy level) and grip
+                           (mu, q_l^C) = Suzuka's live fit at full precision (decision
+                           77 (b)). grip_check_melbourne.py: T2 FAILED (rms residual
+                           10.13 kN vs the Suzuka control 2.63 kN, 4 grip-limited
+                           corners, residuals of both signs); decision 78 (a): the
+                           transfer is kept with mu carried as x0.9 / x1.1, as Monza,
+                           and every Melbourne result is labelled "grip not validated
+                           at Melbourne". v_grid_hi: default until grid_preflight runs.
   legacy_paths             False for every circuit since v20 (Suzuka's v19 folders
                            at data/mesh_conv/<VERSION>-<FORM>/ were archived as *_v19).
                            Every circuit writes one level down, and each bracket world
@@ -119,6 +130,18 @@ CIRCUITS = {
         mu_scale_bracket=(0.9, 1.1),
         q_d_bracket=(0.3516, 0.6311),
         v_grid_hi=120.0),
+    "melbourne": Circuit(
+        key="melbourne", name="Melbourne", year=2026, country="Australia",
+        session="Qualifying", openf1_short=None,
+        q_d=None,
+        q_d_note="no point value and no own trap: Suzuka's q_d bracket, ASSUMED "
+                 "transfer (decision 76 (a): probe_circuit.py, the trap is the start "
+                 "of a 52 km/h full-throttle decay and the one plateau holds 298 km/h, "
+                 "so no measured trap sits at a known deploy level)",
+        legacy_paths=False,
+        grip_fixed=(1.6574898795376316, 3.332071119105189),
+        mu_scale_bracket=(0.9, 1.1),
+        q_d_bracket=(0.4798, 0.9347)),
 }
 
 

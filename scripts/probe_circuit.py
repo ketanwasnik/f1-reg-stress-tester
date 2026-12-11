@@ -79,9 +79,38 @@ Reading: the Monza trap is the START of a full-throttle decay, not a held top sp
 (Suzuka's: plateau 184 m, decay 1 km/h). The trap-equilibrium premise (rule-maximum
 deploy at v*) is therefore not shown at Monza; the q_d method is decision 29c.
 
+Melbourne 
+  AU1  lap length within 1.5 % of 5278 m (centreline; Suzuka and Monza read -0.8 %)
+  AU2  >= 5 straights (five Straight Mode zones: start/finish, T2-T3, T5-T6, T8-T9,
+       T10-T11)
+  AU3  decay >= 5 km/h at full throttle on >= 2 straights (super clipping, 7 MJ cap)
+  AU4  the largest decay >= 20 km/h (press: up to 50 km/h lost on a straight)
+This run is also Gate 2b's measured observation: decay at full throttle per straight
+is the super-clipping signature, read from throttle and speed (OpenF1 car_data), not
+from the car's line (Gate 2a showed OpenF1 x, y cannot show a line).
+
+Melbourne RUN RECORD (data\\probe_melbourne.txt): session 11230, pole #63 lap 21
+78.518 s, 293 points, 0 repeats, max step 42.2 m at 1553 m (not a corner). L 5239.1 m,
+15 corners, 7 straights. C1 1.6 m / C2 0.987 / C3 0.000: PASS. AU1 5239 within 1.5 %
+of 5278 (-0.7 %): PASS. AU2 7 >= 5: PASS. AU3 3 straights with decay >= 5 km/h: PASS.
+AU4 largest decay 52.0 km/h: PASS. Per straight (peak -> end of the on-power run):
+  1  527-1018 m   304 -> 304 (0)       5  3432-4044 m  301 -> 292 (9)
+  2  1478-1807 m  269 -> 262 (7)       6  4145-4314 m  234 -> 234 (0)
+  3  2149-2743 m  327 -> 327 (0)       7  4827-302 m   298 -> 298 (0), plateau 262 m
+  4  2754-3232 m  326 -> 274 (52)
+Straights 3 and 4 are one full-throttle run (T6 exit through the T8 kink to T9) that
+segment_track splits at the kink; on it the car peaks at 327 km/h (2619 m) and loses
+52 km/h at 100 % throttle before T9: the reported T8-T9 super clipping, measured.
+Trap s* 2619 m, v* 327.0 km/h: +-20 m 1 sample (n/a), +-60 m 3 samples dv/ds +0.0133.
+Reading for the drag method (decision 76): the trap is the START of the 52 km/h
+decay (deploy -> harvest there), and the one plateau (main straight) holds 298 km/h,
+below the 327 reached elsewhere, so no measured trap is at a known deploy level;
+decision 76 (a): Melbourne carries Suzuka's drag bracket, ASSUMED transfer.
+
 Run (repo root):
   .venv\\Scripts\\python scripts\\probe_circuit.py --circuit suzuka > data\\probe_suzuka.txt 2>&1
   .venv\\Scripts\\python scripts\\probe_circuit.py --circuit monza  > data\\probe_monza.txt 2>&1
+  .venv\\Scripts\\python scripts\\probe_circuit.py --circuit melbourne > data\\probe_melbourne.txt 2>&1
 """
 import argparse
 import sys
@@ -113,6 +142,10 @@ HELD_MAX = 0.40            # C3 (Suzuka's hole 3998-5752 m is ~30 % of the lap)
 V1_DECAY_KMH = 2.0
 M1_LEN_M, M1_TOL = 5793.0, 0.015
 M3_DECAY_KMH, M3_MIN_N = 5.0, 2
+AU1_LEN_M, AU1_TOL = 5278.0, 0.015   # FIA event circuit map: centreline 5.278 km
+AU2_MIN_STRAIGHTS = 5                # five Straight Mode zones (F1.com circuit guide)
+AU3_DECAY_KMH, AU3_MIN_N = 5.0, 2    # super clipping at full throttle (press)
+AU4_MAX_DECAY_KMH = 20.0             # press: up to 50 km/h lost on a straight
 
 
 # ----------------------------------------------------------------- kernel -------
@@ -272,6 +305,17 @@ def report(r):
         n_dec = sum(w["prof"]["decay"] >= M3_DECAY_KMH for w in profs)
         print(f"M3 straights with decay >= {M3_DECAY_KMH:g} km/h: {n_dec} >= {M3_MIN_N} : "
               f"{pred(n_dec >= M3_MIN_N)}")
+    if c.key == "melbourne":
+        ok_a1 = abs(r["L"] / AU1_LEN_M - 1.0) <= AU1_TOL
+        print(f"AU1 lap length {r['L']:.0f} within {AU1_TOL:.1%} of {AU1_LEN_M:g} : {pred(ok_a1)}")
+        print(f"AU2 straights {len(r['rows'])} >= {AU2_MIN_STRAIGHTS} : "
+              f"{pred(len(r['rows']) >= AU2_MIN_STRAIGHTS)}")
+        n_dec = sum(w["prof"]["decay"] >= AU3_DECAY_KMH for w in profs)
+        print(f"AU3 straights with decay >= {AU3_DECAY_KMH:g} km/h: {n_dec} >= {AU3_MIN_N} : "
+              f"{pred(n_dec >= AU3_MIN_N)}")
+        mx = max((w["prof"]["decay"] for w in profs), default=float("nan"))
+        print(f"AU4 largest decay {mx:.1f} >= {AU4_MAX_DECAY_KMH:g} km/h : "
+              f"{pred(mx >= AU4_MAX_DECAY_KMH)}")
 
 
 def make_figures(r):
