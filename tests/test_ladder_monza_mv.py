@@ -79,7 +79,9 @@ def _edit(world, st, field, i, value):
 def test_registered_constants():
     assert lw.MV_SETS == ("r26", "r27", "r27_a5")
     assert lw.MV8_KMH == 355.0
-    assert lw.FORCE_K8 == {"suzuka": ("slow",), "monza": ("slow",)}
+    assert {k: lw.FORCE_K8[k] for k in ("suzuka", "monza")} == {"suzuka": ("slow",),
+                                                              "monza": ("slow",)}
+    assert set(lw.FORCE_K8) == {"suzuka", "monza", "melbourne"}   # decision 81 (c)
     assert lw.NEST_PAIRS["a5"][:2] == ("r27", "r27_a5")
     for w in ("fast", "slow"):
         for c in CAPS:

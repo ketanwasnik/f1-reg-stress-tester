@@ -588,6 +588,20 @@ Run (order: core claim first, brackets last):
   .venv\\Scripts\\python -u scripts\\ladder_w8.py run > data\\ladder_w8_run.txt 2>&1
   .venv\\Scripts\\python scripts\\ladder_w8.py report > data\\ladder_w8_report.txt 2>&1
 Progress in a second window: type data\\ladder_w8_run.txt
+
+MELBOURNE (Gate 2b; decisions 75 (a), 80 (a), 81 (c)) [grip not validated at Melbourne]
+  W3 only (the window decision 80 (a) named by containment; any other --window exits),
+  set r26 only by default (decision 75 (a); an R27 set is refused by energy_rules
+  before any solve), cap 7 MJ from the registry (decision 79 (a')), K = 8 forced in
+  both worlds (FORCE_K8). --refs-only (Melbourne only) solves the reference laps and
+  no window envelope; whether the W3 envelopes run is for the Gate 2b criterion to
+  register before any solve. --refs-only has no ladder report: D-B (flatout_index)
+  judges the references. The references are identical with or without the flag (they
+  are solved first; the envelopes only read them).
+  plan a-priori, each world: "r26 [R26] references 8 envelopes 0", the refs-only line,
+  "total pending: 8 reference + 0 envelope solves (K = 8 forced ...)".
+  .venv\\Scripts\\python scripts\\ladder_w8.py plan --circuit melbourne --window 3 --world fast --refs-only
+  .venv\\Scripts\\python scripts\\ladder_w8.py plan --circuit melbourne --window 3 --world slow --refs-only
 """
 import argparse
 import sys
@@ -639,7 +653,8 @@ MZ4_V20 = {"fast": "uncapped", "slow": "binding"}   # decision 40 (a): MZ4 per w
 MZ_SETS = ("r26", "r27")   # decision 29a (i)
 # Suzuka W8 v20 registration (decisions 41-45, registered before the Step 5 run)
 # K = 8 for every set and cap in these worlds: decision 42 (c) (Suzuka), 48 (b) (Monza)
-FORCE_K8 = {"suzuka": ("slow",), "monza": ("slow",)}
+FORCE_K8 = {"suzuka": ("slow",), "monza": ("slow",),
+            "melbourne": ("fast", "slow")}      # decision 81 (c): K = 8 in both worlds
 NEST_GAP_S = ESC_GAP_S            # nested-pair checks and lap predictions: 5 ms margin
 V14_KMH = 355.0                   # REG: R26 C5.2.8 ii cut-off (decision 45 (i))
 V14_SETS = ("r26_l_deploy", "r27", "r27_a7")
@@ -654,6 +669,9 @@ EXTRA_STARTS.update({("monza", w, "r27", c): ("wref",)
                      for w in ("fast", "slow") for c in (8.5, 4.0)})
 # Monza W6 v20 registration (decisions 47-50, registered before the run)
 MV_SETS = ("r26", "r27", "r27_a5")   # decision 47 (b): the v20 Monza set list
+MEL_SETS = ("r26",)                  # decision 75 (a): Melbourne runs R26 only
+MEL_WINDOW = 3                       # decision 80 (a) run 1: W3 by containment
+REFS_ONLY = False                    # decision 81 (c): --refs-only, Melbourne only
 MV8_KMH = V14_KMH                    # REG: R26 C5.2.8 ii cut-off, 355 kph
 A5M1_KMH = 350.0                     # v19 A5M1 bound (printed for comparison only)
 # Nested pairs (sup, sub): every lap legal under sub is legal under sup, so sup cannot
@@ -1294,7 +1312,9 @@ def w8_window():
         b = build_windows()
     else:
         # The window is named by its index in the NOMINAL (mu x1.0) build and must be
-        # the SAME stretch (apex pair) in the world's own build.
+        # the SAME stretch (apex pair) in the world's own build: at mu x0.9 an extra
+        # boundary (2nd Roggia apex) shifts every later index by one, so an index taken
+        # from the world's build would pick the wrong window (found in the sandbox).
         from stresstest.world.circuits import bracket_world, get_circuit
         nom = build_windows(CIRCUIT, 1.0)
         w_nom = {w.index: w for w in nom["wins"]}[WINDOW]
@@ -1322,6 +1342,8 @@ def pending(stem, nodes8):
         need, _ = starts_used(laps_ok, {k for k, d in refs.items() if d is not None},
                                 force_k8())
         ref_jobs += [(cap, k) for k in need if refs[k] is None]
+        if REFS_ONLY:
+            continue
         for est in ENV_STARTS:
             for side in SIDES:
                 if _npz(env_file(stem, cap, side, est)) is None:
@@ -1341,6 +1363,8 @@ def plan(sets):
         tot_e += len(ej)
         print(f"  {st:<13s} [{version_of(st)}]  references {len(rj):2d}  envelopes {len(ej):2d}"
               + (f"   refs: {', '.join(f'{c:g}/{k}' for c, k in rj)}" if rj else ""))
+    if REFS_ONLY:
+        print("  references only (decision 81 (c)): no envelope solves are planned")
     print(f"  total pending: {tot_r} reference + {tot_e} envelope solves "
           + ("(K = 8 forced in this world, decisions 42 (c) / 48 (b))" if force_k8() else
              "(escalations appear here once a set's K = 3 laps are on disk)"))
@@ -1375,6 +1399,8 @@ def run(sets, verbose=False):
             for cap, k in ref_jobs:
                 mc.solve_one(ctx, DS, cap, k)
             ref_jobs, env_jobs = pending(st, nodes8)
+        if REFS_ONLY:
+            continue
         env_dir(st).mkdir(parents=True, exist_ok=True)
         order = [j for j in env_jobs if j[2] == "ref"] + \
                 [j for j in env_jobs if j[2] != "ref"]
@@ -1788,7 +1814,7 @@ def report_bracketed(sets):
 
 
 def main():
-    global CIRCUIT, WORLD, WINDOW
+    global CIRCUIT, WORLD, WINDOW, REFS_ONLY
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("mode", choices=("plan", "run", "report"))
     ap.add_argument("--sets", nargs="+", choices=SETS, default=None,
@@ -1798,7 +1824,16 @@ def main():
     ap.add_argument("--world", default=None, help="bracket world (fast / slow)")
     ap.add_argument("--window", type=int, default=None, help="window index")
     ap.add_argument("--verbose", action="store_true", help="print the IPOPT log")
+    ap.add_argument("--refs-only", action="store_true",
+                    help="reference laps only, no window envelopes (Melbourne only, "
+                         "decision 81 (c))")
     a = ap.parse_args()
+    REFS_ONLY = a.refs_only
+    if REFS_ONLY and (a.circuit or "suzuka").lower() != "melbourne":
+        raise SystemExit("--refs-only is for Melbourne only (decision 81 (c))")
+    if REFS_ONLY and a.mode == "report":
+        raise SystemExit("--refs-only has no ladder report (it needs the window "
+                         "envelopes); the references are judged by flatout_index (D-B)")
     if a.circuit not in (None, "suzuka"):
         from stresstest.world.circuits import bracket_world, get_circuit
         CIRCUIT = get_circuit(a.circuit).key
@@ -1806,6 +1841,10 @@ def main():
             raise SystemExit("--window is required off Suzuka")
         WINDOW = a.window
         sets = a.sets or list(MV_SETS)            # decision 47 (b)
+        if CIRCUIT == "melbourne":
+            if WINDOW != MEL_WINDOW:
+                raise SystemExit(f"Melbourne runs W{MEL_WINDOW} (decision 80 (a))")
+            sets = a.sets or list(MEL_SETS)       # decision 75 (a)
         if a.mode == "report" and a.world is None:
             report_bracketed(sets)
             return

@@ -35,10 +35,7 @@ Checks (correctness; PASS / FAIL):
       three-pass warm start mesh_convergence.setup builds (default ceiling) is not
       ceiling-clipped either.
 Predictions (PASS / PREDICTION MISSED, recorded). Basis: flat-road terminal speeds at
-the fuel-flow ceiling (N >= 10500 rpm, eta_th 0.45), computed in the sandbox before the
-run: R26-taper sets 348-354 km/h, r27_a5 341-350, slow worlds 308-366 (a7 Monza slow
-366 is not run); flat-cap sets in the Suzuka fast world 382 (r26_l_deploy), 386 (r27),
-399 (r27_a7); Monza r27 fast 421.6, below the 428.4 line (v19 reached 384-402).
+the fuel-flow ceiling (N >= 10500 rpm, eta_th 0.45).
   GP1  every r26, r26_l_fuel, r26_l_soc, r26_l_ers and r27_a5 case passes G0
   GP2  every case in both slow worlds passes G0
   GP3  Monza r26, r27, r27_a5 pass G0 in both worlds
@@ -48,8 +45,7 @@ Failure rule (registered with the check). A circuit with any G0 FAIL takes
   v_grid_hi_new = the first grid point (same step, collocate_gate1.cap_grid) at or
                   above RAISE_FACTOR (1.06, the decision 29h headroom) x the highest
                   QSS peak over every set and world at that circuit,
-for every set at that circuit (one grid per circuit, as in 29h). The run prints the
-value; world/circuits.py is changed only after the user locks it. At Suzuka the R26
+for every set at that circuit (one grid per circuit, as in 29h). At Suzuka the R26
 references from the noise-floor run (both worlds, 8.5 / 4 MJ, ds 6) were solved on the
 100 m/s grid, so the run also does a TABLE CHECK (no solves): the old and new CasADi
 interpolants, built exactly as the kernel builds them (collocation._interp, same kinds),
@@ -102,6 +98,38 @@ Saved: data/grid_preflight/grid_preflight_<circuit>.npz (gitignored).
 
 Run (repo root; a few minutes, OpenF1 cached after the first run):
   .venv\\Scripts\\python -u scripts\\grid_preflight.py run > data\\grid_preflight.txt 2>&1
+
+MELBOURNE (Gate 2b, decision 82 (a): before any Melbourne solve; registered BEFORE the
+run) [grip not validated at Melbourne]. Set r26 only (decision 75 (a)), both worlds of
+the Suzuka-car transfer (q_d 0.4798 / 0.9347, mu 1.6575 x1.1 / x0.9, q_l^C 3.3321;
+decisions 76-78), grid 100 m/s (registry default), pass line 356.4 km/h. G0, C1, C2
+judged per case as above. GP1-GP4 stay scoped to Suzuka and Monza (they were
+registered for those circuits); a bare run (no --circuit) runs those two only.
+Prediction (PASS / PREDICTION MISSED, recorded):
+  GPM  Melbourne r26 passes G0 in both worlds. Basis: the R26 quali curve (C5.2.8 ii)
+       tapers deploy to 0 at 355 km/h, so the full-deploy QSS settles at its taper
+       equilibrium, below 355 km/h: Suzuka r26, the same car, peaked at 349.0 / 317.2
+       km/h, and every R26-taper peak sat within 1 km/h of its flat-road terminal speed
+       (record above). The Melbourne windows run (default 120 m/s QSS ceiling, R26)
+       peaked at 348.3 km/h.
+Failure rule: as above (one grid per circuit, first grid point >= 1.06 x the highest
+peak, applied only once locked); no Melbourne lap exists yet, so no table check.
+  .venv\\Scripts\\python -u scripts\\grid_preflight.py run --circuit melbourne > data\\grid_preflight_melbourne.txt 2>&1
+
+Melbourne RUN RECORD (data\\grid_preflight_melbourne.txt) [grip not validated at
+Melbourne]. Grid 100 m/s, pass line 356.4 km/h; m 772 kg; steepest descent -0.05 deg;
+rules R26:overtake_active (C5.2.8 ii).
+  r26 fast  QSS peak 348.3 km/h at s 3203 m (lap 75.068 s); flat-road terminal 348.3,
+            descent terminal 348.3: G0, C1, C2 PASS
+  r26 slow  QSS peak 317.1 km/h at s 3191 m (lap 84.348 s); terminal 317.8 / 317.9:
+            G0, C1, C2 PASS
+G0 PASS 2/2, C1 PASS 2/2, C2 PASS 2/2. GPM PASS. Failure rule: no G0 FAIL -> grid top
+stays 100 m/s (registry default, now judged). Both peaks sit at the end of W3, just
+before T9 braking; the fast world reaches its taper equilibrium there (peak = terminal
+speed), 8.1 km/h under the pass line. GP1-GP4 print n/a: not run (Suzuka / Monza only).
+Note: grid_preflight_engineering.png is one figure for every circuit in the run, so a
+Melbourne-only run overwrites it; `report --circuit suzuka monza` re-draws theirs from
+the saved files (no OpenF1).
 """
 import argparse
 import sys
@@ -116,7 +144,10 @@ from collocate_gate1 import (GRID_MARGIN_MS, V_GRID_LO, V_GRID_STEP,  # noqa: E4
                              cap_grid, grid_headroom_ok)
 
 OUT_DIR = HERE.parent / "data" / "grid_preflight"
-CIRCUITS = ("suzuka", "monza")
+CIRCUITS = ("suzuka", "monza", "melbourne")
+DEFAULT_CIRCUITS = ("suzuka", "monza")   # a bare run re-runs no new circuit
+V20_CIRCUITS = ("suzuka", "monza")       # GP1-GP4 were registered for these
+MEL_LABEL = "grip not validated at Melbourne"     # decision 78 (a)
 WORLD_NAMES = ("fast", "slow")
 V_CEIL_PREFLIGHT = 150.0      # m/s; QSS straight-line ceiling for this check only
 RAISE_FACTOR = 1.06           # decision 29h headroom, reused by the failure rule
@@ -136,6 +167,8 @@ def sets_for(circuit):
         return tuple(lw.SETS)
     if circuit == "monza":
         return tuple(lw.MZ_SETS) + ("r27_a5",)
+    if circuit == "melbourne":
+        return tuple(lw.MEL_SETS)          # decision 75 (a): R26 only
     raise KeyError(circuit)
 
 
@@ -175,14 +208,18 @@ def judge_predictions(cases):
     def g0(sel):
         hit = [c["G0"] for k, c in cases.items() if sel(*k)]
         return hit
-    gp1 = g0(lambda c, s, w: s in GP1_SETS)
-    gp2 = g0(lambda c, s, w: w == "slow")
+    gp1 = g0(lambda c, s, w: c in V20_CIRCUITS and s in GP1_SETS)
+    gp2 = g0(lambda c, s, w: c in V20_CIRCUITS and w == "slow")
     gp3 = g0(lambda c, s, w: c == "monza" and s in ("r26", "r27", "r27_a5"))
     gp4 = g0(lambda c, s, w: c == "suzuka" and w == "fast" and s in GP4_SETS)
-    return dict(GP1=all(gp1) if gp1 else None,
-                GP2=all(gp2) if gp2 else None,
-                GP3=all(gp3) if gp3 else None,
-                GP4=(not all(gp4)) if gp4 else None)
+    gpm = g0(lambda c, s, w: c == "melbourne" and s == "r26")
+    out = dict(GP1=all(gp1) if gp1 else None,
+               GP2=all(gp2) if gp2 else None,
+               GP3=all(gp3) if gp3 else None,
+               GP4=(not all(gp4)) if gp4 else None)
+    if gpm:                                # Melbourne cases only (decision 82 (a))
+        out["GPM"] = all(gpm)
+    return out
 
 
 def table_deltas(tab_old, tab_new, v_eval):
@@ -359,6 +396,8 @@ def report(keys, built=None):
               f"({MS_TO_KMH*vh:.1f} km/h), pass line {MS_TO_KMH*(vh-GRID_MARGIN_MS):.1f} "
               f"km/h; m {float(d['m']):g} kg; steepest descent "
               f"{np.degrees(float(d['theta_min'])):.2f} deg ===")
+        if key == "melbourne":
+            print(f"   [{MEL_LABEL}]")
         print(f"   {'set':13s} {'world':5s} {'peak':>7s} {'flat-term':>9s} "
               f"{'desc-term':>9s}  G0    C1    C2    (km/h)")
         for i, st in enumerate(d["sets"]):
@@ -463,7 +502,8 @@ def draw(data, cases):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("mode", choices=("run", "report"))
-    ap.add_argument("--circuit", nargs="+", choices=CIRCUITS, default=list(CIRCUITS))
+    ap.add_argument("--circuit", nargs="+", choices=CIRCUITS,
+                    default=list(DEFAULT_CIRCUITS))
     a = ap.parse_args()
     built = {}
     if a.mode == "run":
