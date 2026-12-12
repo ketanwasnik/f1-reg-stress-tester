@@ -75,12 +75,28 @@ What lives here (rule-free inputs only; rule values stay in the rulebook):
                            transfer is kept with mu carried as x0.9 / x1.1, as Monza,
                            and every Melbourne result is labelled "grip not validated
                            at Melbourne". v_grid_hi: default until grid_preflight runs.
-                           Recharge cap (decision 79 (a')): one cap, 7.0 MJ, PUBLIC
-                           (press: the FIA cut the Australia quali recharge limit to 7
-                           MJ; the event document is not available). Which C5.2.10
-                           clause sets it is open (reading A9): i (event-wide, 7 MJ)
-                           or ii (Qualifying, no less than 4 MJ). The value is legal
-                           under either; the bound check is what the code enforces.
+                           Recharge cap (decision 79 (a')): one cap, 7.0 MJ, from the
+                           FIA event document (2026 Australian GP, Document 6, 05 Mar
+                           2026, "Power Unit Information", B7.2.1 b): C5.2.10 Maximum
+                           Recharge per lap, Qualifying 7.0 MJ (Race normal 8.0,
+                           Overtake 8.5; Free Practice 8.5; out laps 8.5). Reading A9
+                           (decision 83): a C5.2.10 ii value -- clause i stood at 8 MJ
+                           in the TR issue in force at the event (press), matching the
+                           8.0 MJ race value; 7.0 is legal under Issue 21 either way,
+                           and the bound check is what the code enforces.
+                           The same document's C5.2.8 chart shows "Base - Standard"
+                           and "Base - Overtake", identical to TR C5.2.8 i / ii: no
+                           B7.2.1 b i / ii adjustment at Melbourne (D-b ii closed
+                           here).
+                           Rules in force (decision 83 (a)): the model runs R26 Issue
+                           21. Disclosed: the event ran under an earlier TR issue;
+                           press (The Race, PUBLIC, unverified) reports super clipping
+                           was limited to 250 kW before the mid-season package (Issue
+                           21 has no such cap: harvest is bounded by C5.2.7 350 kW and
+                           C5.2.11 500 Nm only); C5.12.x rate limits (Melbourne power
+                           limited distance 3518 m, 50 kW/s) are not modelled. Gate
+                           2b therefore judges where the model super clips, not how
+                           much speed it loses.
                            rule_versions ("R26",): decision 75 (a), R26 only.
   legacy_paths             False for every circuit since v20 (Suzuka's v19 folders
                            at data/mesh_conv/<VERSION>-<FORM>/ were archived as *_v19).
@@ -161,7 +177,7 @@ CIRCUITS = {
         grip_fixed=(1.6574898795376316, 3.332071119105189),
         mu_scale_bracket=(0.9, 1.1),
         q_d_bracket=(0.4798, 0.9347),
-        recharge_caps_mj=(7.0,),            # PUBLIC (press), decision 79 (a')
+        recharge_caps_mj=(7.0,),            # FIA event document (Qualifying), decision 83
         rule_versions=("R26",)),            # decision 75 (a)
 }
 
