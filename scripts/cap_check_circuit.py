@@ -109,6 +109,31 @@ Run (repo root; up to 6 solves, ~10-35 min each in v19; one world per terminal i
   --world fast / --world slow)
   .venv\\Scripts\\python -u scripts\\cap_check_circuit.py run > data\\cap_check_v20_run.txt 2>&1
   .venv\\Scripts\\python scripts\\cap_check_circuit.py report > data\\cap_check_v20_report.txt 2>&1
+
+MELBOURNE (Gate 2b, decision 84 (a), registered BEFORE the run) [grip not validated at
+Melbourne]. --circuit melbourne (default monza: the v20 run above, unchanged).
+Why first: the model super clips only when the lap is short of energy. If the 7 MJ cap
+does not bind, the model has no reason to super clip on the T6 -> T8 -> T9 run, Gate 2b
+would almost surely fail, and the other five K = 8 starts per world would be wasted.
+What runs: R26 (Issue 21, decision 83 (a)), ds 6, cap 7.0 MJ (registry via
+energy_rules; FIA event document, decisions 79 (a') / 83), starts base / pert / pert1
+(= ladder_w8.STARTS_K3) in both worlds of the Suzuka-car transfer (fast q_d 0.4798, mu
+x1.1; slow q_d 0.9347, mu x0.9), saved as ds6_r7_<start>.npz in
+data/mesh_conv/melbourne/<world>/R26-<FORM>/ -- the files ladder_w8 --refs-only reads as
+3 of its 8 references (decision 81 (c)). No Suzuka control (its laps are at 8.5 / 4 MJ).
+  BINDING  shadow > SHADOW_EPS (0.001 s/MJ) AND harvest >= 7 - HARV_TOL (0.05 MJ), judged
+           on the best-of per world (the v19 lesson: one start can be a slow local optimum)
+  C1   (check) every solved lap: integrated harvest within C1_TOL (0.1 MJ) of the solver's
+  P-M  (prediction) the best-of is BINDING in both worlds. Basis: the same car binds at
+       8.5 MJ at Suzuka in both worlds (v20 record above); press calls Albert Park
+       harvest-poor; the FIA cut used C5.2.10 ii, the clause for harvesting strategies
+       judged excessive; the measured pole lap loses 52 km/h at full throttle on the
+       T6 -> T9 run (probe record).
+  Stop rule: a world whose best-of is NOT binding runs no further references (a new
+  decision follows); a world whose three starts all fail is recorded and stops.
+  .venv\\Scripts\\python -u scripts\\cap_check_circuit.py run --circuit melbourne --world fast > data\\cap_check_melbourne_fast.txt 2>&1
+  .venv\\Scripts\\python -u scripts\\cap_check_circuit.py run --circuit melbourne --world slow > data\\cap_check_melbourne_slow.txt 2>&1
+  .venv\\Scripts\\python scripts\\cap_check_circuit.py report --circuit melbourne > data\\cap_check_melbourne_report.txt 2>&1
 """
 import argparse
 import sys
@@ -130,6 +155,26 @@ SHADOW_EPS = 1e-3
 HARV_TOL = 0.05
 C1_TOL = 0.1
 V19_HARVEST = {"fast": 5.44, "slow": 6.838}  # P-H basis (fast best-of, slow 'base')
+NAME = "Monza"                               # printed circuit name (set_circuit)
+MEL_LABEL = "grip not validated at Melbourne"     # decision 78 (a)
+
+
+def set_circuit(key):
+    """Select the circuit (decision 84 (a)): 'monza' (default, the v20 run, unchanged)
+    or 'melbourne' (one cap from the registry via energy_rules: 7 MJ, R26 only). Sets
+    the module globals KEY, CAP, NAME; monza_dir / lap_file follow KEY and CAP."""
+    global KEY, CAP, NAME
+    if key == "monza":
+        KEY, CAP, NAME = "monza", 8.5, "Monza"
+        return
+    if key != "melbourne":
+        raise ValueError(f"cap check: no registration for circuit {key!r}")
+    from collocate_gate1 import energy_rules
+    from stresstest.rulebook.loader import load_rulebook
+    caps = energy_rules(load_rulebook(VERSION_STEM), "melbourne")["recharge_caps"]
+    if len(caps) != 1:
+        raise ValueError(f"Melbourne: one cap expected (decision 75 (a)), got {caps}")
+    KEY, CAP, NAME = "melbourne", float(caps[0]), "Melbourne"
 
 
 # ----------------------------------------------------------------- kernel -------
@@ -192,11 +237,14 @@ def load(f):
 
 
 def collect(worlds=WORLDS):
-    """({world: {start: lap or None}} for Monza, {world: {start: lap}} Suzuka control)."""
+    """({world: {start: lap or None}} for the circuit, {world: {start: lap}} Suzuka
+    control; no control off Monza: the Suzuka laps are at 8.5 / 4 MJ, not 7)."""
     mz, sz = {}, {}
     for w in worlds:
         mz[w] = {st: (load(lap_file(w, st)) if lap_file(w, st).exists() else None)
                  for st in STARTS}
+        if KEY != "monza":
+            continue
         sz[w] = {f.stem.split("_", 2)[2]: load(f) for f in
                  sorted(mc.results_dir(VERSION, "suzuka", w).glob(f"ds{DS:g}_r{CAP:g}_*.npz"))}
     return mz, sz
@@ -206,7 +254,71 @@ def tag(ok, pred=True):
     return "PASS" if ok else ("PREDICTION MISSED" if pred else "FAIL")
 
 
+def judge_melbourne(mz, cap=None):
+    """Decision 84 (a) rows, pure. mz {world: {start: lap or None}}. Per world: C1 on
+    every solved lap, the best-of, its binding verdict, and the stop rule. P-M is None
+    until both worlds have a best-of."""
+    cap = CAP if cap is None else cap
+    out = {}
+    for w, laps in mz.items():
+        done = {k: d for k, d in laps.items() if d is not None}
+        solved = {k: d for k, d in done.items() if not d["failed"]}
+        c1 = {k: bool(abs(d["cum"][-1] - d["harvest"]) <= C1_TOL) for k, d in solved.items()}
+        bk = best_of(laps)
+        b = None if bk is None else binding(laps[bk]["harvest"], laps[bk]["shadow"], cap)
+        all_failed = len(done) == len(STARTS) and bk is None
+        if b is True:
+            stop = "go: run the remaining K = 8 references (ladder_w8 --refs-only)"
+        elif b is False:
+            stop = f"STOP: {cap:g} MJ not binding -> no further references; a new decision"
+        elif all_failed:
+            stop = "STOP: no successful comparable start (recorded)"
+        else:
+            stop = "pending: not every start solved yet"
+        out[w] = dict(best=bk, binding=b, c1=c1, stop=stop)
+    pm = (all(o["binding"] for o in out.values())
+          if out and all(o["binding"] is not None for o in out.values()) else None)
+    return dict(worlds=out, pm=pm,
+                c1=all(v for o in out.values() for v in o["c1"].values()))
+
+
+def report_melbourne(mz):
+    print(f"=== recharge cap check: {NAME}, {CAP:g} MJ (FIA event document), {VERSION}, "
+          f"ds {DS:g}, starts {', '.join(STARTS)}, best-of per world (decision 84 (a)) "
+          f"[{MEL_LABEL}] ===")
+    j = judge_melbourne(mz)
+    for w, laps in mz.items():
+        for st, d in laps.items():
+            if d is None:
+                print(f"--- {NAME}/{w} {st}: no lap yet (run first)")
+                continue
+            if d["failed"]:
+                print(f"--- {NAME}/{w} {st}: solve FAILED ({d['name']})")
+                continue
+            b = binding(d["harvest"], d["shadow"], CAP)
+            print(f"--- {NAME}/{w} {st}: lap {d['lap']:.3f} s (success {d['success']}, "
+                  f"{'comparable' if lap_ok(d) else 'NOT comparable'}), harvest "
+                  f"{d['harvest']:.3f} MJ, shadow {d['shadow']:.4f} s/MJ -> "
+                  f"{'BINDING' if b else 'NOT binding'}; integrated {d['cum'][-1]:.3f} MJ "
+                  f"(C1 {tag(j['worlds'][w]['c1'][st], False)})")
+        o = j["worlds"][w]
+        if o["best"] is not None:
+            db = laps[o["best"]]
+            print(f"    {NAME}/{w} best-of '{o['best']}': {db['lap']:.3f} s, harvest "
+                  f"{db['harvest']:.3f} MJ, shadow {db['shadow']:.4f} -> "
+                  f"{'BINDING' if o['binding'] else 'NOT binding'}")
+        print(f"    {NAME}/{w} stop rule: {o['stop']}")
+    print(f"C1 harvest consistency (every {NAME} lap)      : {tag(j['c1'], False)}")
+    if j["pm"] is None:
+        print("P-M: not judged (a world has no best-of)")
+    else:
+        print(f"P-M {NAME} best-of BINDING at {CAP:g} MJ in both worlds : {tag(j['pm'])}")
+    return j
+
+
 def report(mz, sz):
+    if KEY == "melbourne":
+        return report_melbourne(mz)
     print(f"=== recharge cap check v20: {CAP:g} MJ, {VERSION}, ds {DS:g}, starts "
           f"{', '.join(STARTS)}, best-of per world (decision 39 (b)) ===")
     ok_c1, pb, ph, ps = True, {}, {}, {}
@@ -276,10 +388,10 @@ def make_figures(mz, sz):
             best = st == bk
             ax.plot(d["s"], d["v"] * 3.6, color=cols.get(w), lw=1.3 if best else 0.5,
                     alpha=1.0 if best else 0.5,
-                    label=f"Monza {w} {st}: {d['lap']:.3f} s" + (" (best-of)" if best else ""))
+                    label=f"{NAME} {w} {st}: {d['lap']:.3f} s" + (" (best-of)" if best else ""))
     ax.set_xlabel("lap distance s [m]")
     ax.set_ylabel("T2 speed [km/h]")
-    ax.set_title(f"Monza {VERSION} T2 laps at {CAP:g} MJ (ds {DS:g}); thick = best-of per world")
+    ax.set_title(f"{NAME} {VERSION} T2 laps at {CAP:g} MJ (ds {DS:g}); thick = best-of per world")
     ax.legend(fontsize=7, ncol=2)
     ax.grid(alpha=0.3)
     fig.tight_layout()
@@ -292,7 +404,7 @@ def make_figures(mz, sz):
         if bk:
             d = laps[bk]
             ax.plot(d["s"] / d["s"][-1], d["cum"], color=cols.get(w), lw=1.4,
-                    label=f"Monza {w} ({bk}): {d['harvest']:.2f} MJ, shadow {d['shadow']:.3f}")
+                    label=f"{NAME} {w} ({bk}): {d['harvest']:.2f} MJ, shadow {d['shadow']:.3f}")
     for w, laps in sz.items():
         bk = best_of(laps)
         if bk:
@@ -314,7 +426,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("cmd", choices=("run", "report"))
     ap.add_argument("--world", nargs="+", choices=WORLDS, default=list(WORLDS))
+    ap.add_argument("--circuit", choices=("monza", "melbourne"), default="monza")
     a = ap.parse_args()
+    set_circuit(a.circuit)
     worlds = tuple(a.world)
     if a.cmd == "run":
         run(worlds)
