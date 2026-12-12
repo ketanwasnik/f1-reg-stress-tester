@@ -1,4 +1,4 @@
-"""Non-REG provenance audit (handover: note/source enforcement, Rule 7/24).
+"""Non-REG provenance audit
 
 The `note` and `source` fields on TaggedValue are optional at the model level,
 because a REG value read straight from the TR needs no explanation beyond its
@@ -24,7 +24,9 @@ from dataclasses import dataclass
 from stresstest.rulebook.models import Rulebook, Tag, TaggedValue
 
 # Tags that require a note + source. REG is exempt (article + issue suffice).
-NON_REG_TAGS: frozenset[Tag] = frozenset({Tag.DERIVED, Tag.FITTED, Tag.ASSUMED})
+# SWEEP (decision 89): a D-C knob point names its TR anchor like any non-REG value.
+NON_REG_TAGS: frozenset[Tag] = frozenset({Tag.DERIVED, Tag.FITTED, Tag.ASSUMED,
+                                          Tag.SWEEP})
 
 
 @dataclass(frozen=True)

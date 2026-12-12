@@ -3,7 +3,7 @@
 Every regulation value is a TaggedValue carrying its provenance. The tag
 vocabulary and the required fields are enforced here by pydantic, so a value
 that is missing a field or carries an unknown tag fails to load rather than
-entering the model silently (handover Rule 7, Rule 23: no magic numbers).
+entering the model silently 
 
 Provenance tags
 ---------------
@@ -24,12 +24,18 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class Tag(str, enum.Enum):
-    """Provenance of a value. The only four permitted tags."""
+    """Provenance of a value. The only five permitted tags.
+
+    SWEEP (decision 89): a D-C rule-knob point that is not TR text, a value placed
+    on a knob axis by a registered sweep. It names its TR anchor in `note` and
+    `source` (the audit requires both) and is never reported as a regulation value.
+    """
 
     REG = "REG"
     DERIVED = "DERIVED"
     FITTED = "FITTED"
     ASSUMED = "ASSUMED"
+    SWEEP = "SWEEP"
 
 
 class TaggedValue(BaseModel):

@@ -1,0 +1,47 @@
+
+version: R26_DC_V0335
+base: r26
+
+values:
+
+  C5.2.8:
+    value:
+      overtake_inactive:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: 340.0, slope: -5.0, intercept: 1800.0}
+          - {in_min: 340.0, in_max: 345.0, slope: -20.0, intercept: 6900.0}
+          - {in_min: 345.0, in_max: null, slope: 0.0, intercept: 0.0}
+      overtake_active:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: 335.0, slope: -20.0, intercept: 6700.0}
+          - {in_min: 335.0, in_max: null, slope: 0.0, intercept: 0.0}
+      power_limited_sector:
+        kind: piecewise_linear
+        input: v
+        input_unit: kph
+        segments:
+          - {in_min: null, in_max: 310.0, slope: 0.0, intercept: 250.0}
+          - {in_min: 310.0, in_max: 340.0, slope: -5.0, intercept: 1800.0}
+          - {in_min: 340.0, in_max: 345.0, slope: -20.0, intercept: 6900.0}
+          - {in_min: 345.0, in_max: null, slope: 0.0, intercept: 0.0}
+    unit: kW
+    article: C5.2.8
+    issue: "2026 C Iss21"
+    tag: SWEEP
+    note: >
+      D-C knob C5.2.8, axis v0 (decision 89 (b)): the overtake_active (ii) zero-
+      power speed moved from 355 to 335 kph with the TR slope -20 kW/kph held,
+      P = 20 (v0 - v) = 6700 - 20 v below v0, 0 at and above. Only
+      overtake_active changes (the R26 qualifying mode, session.quali_deploy_key);
+      i and iii are R26 verbatim. With the C5.2.7 350 kW clip the plateau ends at
+      v0 - 17.5 = 317.5 kph. The shape a B7.2.1 b ii per-circuit adjustment
+      could take; a SWEEP step below 345, decision 89 (b).
+    source: >
+      Anchor: C5.2.8 ii [2026 C Iss21] 7100 - 20v, 0 at >= 355 kph; purpose of
+      the axis: B7.2.1 b ii [2026 B Iss09]. Step value: decision 89 (b).

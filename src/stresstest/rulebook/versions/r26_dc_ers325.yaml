@@ -1,0 +1,19 @@
+
+version: R26_DC_ERS325
+base: r26
+
+values:
+
+  C5.2.7:
+    value: 325.0
+    unit: kW
+    article: C5.2.7
+    issue: "2026 C Iss21"
+    tag: SWEEP
+    note: >
+      D-C knob C5.2.7 (decision 89 (b)): absolute ERS-K DC power ceiling set to
+      325 kW, both directions, swept down from the R26 anchor 350 kW (a SWEEP step between the 350 kW anchor and 300 kW, decision 89 (b)).
+      The physics layer still applies min(C5.2.8 curve, ceiling), so the
+      overtake_active plateau ends at (7100 - 325) / 20 = 338.75 kph.
+    source: >
+      Anchor: C5.2.7 [2026 C Iss21] 350 kW. Step value: decision 89 (b), no TR text.

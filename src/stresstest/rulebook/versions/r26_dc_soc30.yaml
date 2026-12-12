@@ -1,0 +1,25 @@
+# D-C rule-knob point (decision 89 (b), one knob at a time from the R26 anchor).
+# ---------------------------------------------------------------------------
+# Base r26, with ONLY C5.2.9 replaced by a SWEEP value: ES window 3 MJ. Every other
+# article is R26 Issue 21. SWEEP = a point placed on a knob axis by the registered
+# D-C sweep, not TR text; never reported as a regulation value.
+#
+version: R26_DC_SOC30
+base: r26
+
+values:
+
+  C5.2.9:
+    value: 3.0
+    unit: MJ
+    article: C5.2.9
+    issue: "2026 C Iss21"
+    tag: SWEEP
+    note: >
+      D-C knob C5.2.9 (decision 91 (a)): ES state-of-charge window set to 3 MJ,
+      down from the R26 anchor 4 MJ. In the collocation the window is both the box
+      0 <= E <= W and the full-start energy E(0) = W, so this point moves both
+      (disclosed). In D-A it sets the S- budget B = min(C5.2.10 cap, W).
+    source: >
+      Anchor: C5.2.9 [2026 C Iss21] 4 MJ. Step value: decision 91 (a), no TR text
+      below 4 MJ.

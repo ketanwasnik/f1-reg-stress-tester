@@ -61,6 +61,13 @@ RUN 1 RECORD (report saved as data\\soc_check_dc_report.txt). plan: Suzuka / Mon
   FIRST node of the global minimum; a floor touch earlier in the lap within tau is not
   excluded by it. Activity is necessary, not sufficient, for binding (as above); the
   C5.2.9 sweep measures the effect.
+  Figure reading (validation figure, context, read off the plot): the limit above is
+  real at Suzuka. The slow 8.5 MJ best-of sits on the floor mid-lap, about 4600-4800 m
+  and again about 5050-5150 m, before the drain at the line; fast 8.5 MJ comes within
+  ~0.1 MJ near 5150 m (outside tau). The 4 MJ laps and every Monza lap reach the floor
+  only on the final drain. All eight laps reach the top around 2900 m (Suzuka) and
+  around 930 m (Monza). The engineering figure's min E and E(L) bars are ~0 everywhere,
+  so only the deploy / harvest bars carry information there.
 
 Modes: plan (what is on disk) | report (checks, prediction, two figures).
 Figures (local only, not committed): soc_check_dc_validation.png (E(s), both worlds,

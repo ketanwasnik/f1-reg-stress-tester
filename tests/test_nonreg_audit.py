@@ -1,6 +1,4 @@
-"""Tests for the non-REG provenance audit (handover Rule 5: break it deliberately).
-
-Two concerns, kept separate:
+"""Two concerns, kept separate:
 
 1. Audit LOGIC, exercised on synthetic in-memory Rulebooks (no YAML): a clean
    REG-only book passes; an ASSUMED value with blank note/source is CAUGHT; a
@@ -36,7 +34,9 @@ from stresstest.rulebook.models import Rulebook, Tag, TaggedValue
 # if a *.yaml appears in versions/ that is not listed here.
 # ---------------------------------------------------------------------------
 AUDITED_VERSIONS: tuple[str, ...] = ("r26", "r27", "r27_a5", "r27_a1", "r27_a7",
-                                    "r26_l_fuel", "r26_l_deploy", "r26_l_soc", "r26_l_ers")
+                                    "r26_l_fuel", "r26_l_deploy", "r26_l_soc", "r26_l_ers",
+                                    "r26_dc_ers325", "r26_dc_ers300", "r26_dc_v0345",
+                                    "r26_dc_v0335", "r26_dc_soc35", "r26_dc_soc30")
 
 
 # ---- helpers: build synthetic Rulebooks directly, bypassing YAML -----------
@@ -160,7 +160,7 @@ def test_output_is_deterministically_sorted():
 
 
 def test_non_reg_tag_set_is_exactly_the_three():
-    assert NON_REG_TAGS == frozenset({Tag.DERIVED, Tag.FITTED, Tag.ASSUMED})
+    assert NON_REG_TAGS == frozenset({Tag.DERIVED, Tag.FITTED, Tag.ASSUMED, Tag.SWEEP})
     assert Tag.REG not in NON_REG_TAGS
 
 

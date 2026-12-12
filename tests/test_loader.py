@@ -1,4 +1,4 @@
-"""Loader-merge unit tests (handover D6, Rule 12: boolean diagnostics).
+"""Loader-merge unit tests
 
 These test the composition MECHANISM against fixtures only — no regulation
 values are asserted here. Real article values get their own per-article tests
@@ -134,7 +134,7 @@ def test_cyclic_base_chain_is_rejected(tmp_path):
         load_rulebook("a", versions_dir=tmp_path)
 
 
-def test_all_four_tags_accepted(tmp_path):
+def test_all_tags_accepted(tmp_path):
     vals = {}
     for i, t in enumerate(Tag):
         vals[f"Z{i}"] = {"value": float(i), "unit": "kW", "article": f"Z{i}",
