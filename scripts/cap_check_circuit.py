@@ -134,6 +134,26 @@ data/mesh_conv/melbourne/<world>/R26-<FORM>/ -- the files ladder_w8 --refs-only 
   .venv\\Scripts\\python -u scripts\\cap_check_circuit.py run --circuit melbourne --world fast > data\\cap_check_melbourne_fast.txt 2>&1
   .venv\\Scripts\\python -u scripts\\cap_check_circuit.py run --circuit melbourne --world slow > data\\cap_check_melbourne_slow.txt 2>&1
   .venv\\Scripts\\python scripts\\cap_check_circuit.py report --circuit melbourne > data\\cap_check_melbourne_report.txt 2>&1
+
+Melbourne RUN RECORD (data\\cap_check_melbourne_report.txt; run logs
+data\\cap_check_melbourne_{fast,slow}.txt) [grip not validated at Melbourne]. R26, ds 6,
+7 MJ; every lap Solved_To_Acceptable_Level (cv 7.0-7.1e-8), nominal eps, comparable.
+  fast (q_d 0.4798, mu 1.823): base 76.525 s (396 it, 11.6 min), pert 76.623 (388,
+     11.7), pert1 76.550 (578, 16.6); harvest 6.994-6.995 MJ, shadow 0.151-0.172 s/MJ;
+     best-of 'base' 76.525 s BINDING
+  slow (q_d 0.9347, mu 1.492): base / pert / pert1 all 87.186 s (876 / 917 / 897 it;
+     29.1 / 20.4 / 15.3 min); harvest 6.993 MJ, shadow 0.262-0.268; best-of 'pert1'
+     BINDING (one optimum)
+C1 PASS (6/6). P-M PASS. Stop rule: go in both worlds (the remaining five K = 8 starts,
+ladder_w8 --refs-only). Fast-world starts spread 98 ms ('base' and 'pert1' 25 ms apart):
+the case K = 8 is for.
+Reading (context, not judged): the slow world prices recharge higher (0.26 vs 0.17 s/MJ;
+Suzuka at 8.5 MJ: 0.15) -- more drag needs more deploy per straight. The measured pole
+78.518 s sits inside the bracket (fast 2.0 s faster, slow 8.7 s slower).
+Code fix after the run (no number changes): each per-world run printed "P-M ... both
+worlds: PASS" after judging only its own world (judge_melbourne read "every world
+present" as "both"). P-M now needs both worlds present; the registered verdict is the
+two-world report above.
 """
 import argparse
 import sys
@@ -276,8 +296,9 @@ def judge_melbourne(mz, cap=None):
         else:
             stop = "pending: not every start solved yet"
         out[w] = dict(best=bk, binding=b, c1=c1, stop=stop)
+    both = set(out) == set(WORLDS)          # a one-world run cannot judge P-M
     pm = (all(o["binding"] for o in out.values())
-          if out and all(o["binding"] is not None for o in out.values()) else None)
+          if both and all(o["binding"] is not None for o in out.values()) else None)
     return dict(worlds=out, pm=pm,
                 c1=all(v for o in out.values() for v in o["c1"].values()))
 
@@ -310,7 +331,7 @@ def report_melbourne(mz):
         print(f"    {NAME}/{w} stop rule: {o['stop']}")
     print(f"C1 harvest consistency (every {NAME} lap)      : {tag(j['c1'], False)}")
     if j["pm"] is None:
-        print("P-M: not judged (a world has no best-of)")
+        print("P-M: not judged (needs both worlds, each with a best-of)")
     else:
         print(f"P-M {NAME} best-of BINDING at {CAP:g} MJ in both worlds : {tag(j['pm'])}")
     return j

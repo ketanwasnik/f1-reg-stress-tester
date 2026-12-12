@@ -148,3 +148,8 @@ def test_bare_run_stays_monza(monkeypatch):
     monkeypatch.setattr(cc, "make_figures", lambda mz, sz: None)
     cc.main()
     assert seen == dict(key="monza", cap=8.5)
+
+
+def test_one_world_cannot_judge_pm(mel):
+    j = cc.judge_melbourne({"fast": {"base": _lap(80.0, 6.99, 0.2)}})
+    assert j["worlds"]["fast"]["binding"] is True and j["pm"] is None
