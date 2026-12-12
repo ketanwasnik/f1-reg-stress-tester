@@ -62,6 +62,37 @@ Modes (repo root):
   report  judge and draw (needs the world build: OpenF1 cached)
   .venv\\Scripts\\python scripts\\gate2b_melbourne.py plan
   .venv\\Scripts\\python scripts\\gate2b_melbourne.py report > data\\gate2b_melbourne_report.txt 2>&1
+
+RUN 1 RECORD (data\\gate2b_melbourne_report.txt) [grip not validated at Melbourne].
+R26 Issue 21, 7 MJ, K = 8 all on disk in both worlds, 7 MJ binding on both best-ofs.
+  fast  best-of 'base' 76.525 s, second 'pert2' 76.537 s; 13 sections; largest 240 m
+        (2983 -> 3217 m) / 246 m (2977 -> 3217 m), 100 % inside the run:
+        G2b-1 PASS, G2b-R PASS
+  slow  best-of 'pert5', second 'pert2', both 87.186 s; 14 sections; largest 90 m
+        (870 -> 954 m, the end of straight 1) on both, 0 % inside the run:
+        G2b-1 FAIL, G2b-R FAIL
+GATE 2b: FAIL. Prediction (PASS in both worlds): PREDICTION MISSED (recorded).
+Context as printed (best-of): decay arc covered by SUPER/LIFT fast 39 %, slow 20 %;
+main straight PART fast 49 %, slow 62 %. SUPER metres per straight 1..7: fast 162,
+156, 0, 240, 192, 72, 90; slow 90, 126, 0, 120, 84, 66, 48. LIFT 0 on every straight
+in both worlds.
+Read from the figures after the run (context only; never a re-judgement, no
+redefinition):
+  (1) the model recovers energy at the end of every straight (13-14 short SUPER
+      sections, LIFT nowhere); the real car's loss is concentrated on the T6 -> T9
+      run (52 km/h against 9 and 7 elsewhere);
+  (2) slow world: the 120 m of SUPER on straight 4 is interleaved with PART in gaps
+      longer than GAP_NODES, so no section there exceeds the 90 m one on straight 1
+      (PART on singular arcs is expected: stresstest.hazard.flatout docstring);
+  (3) both worlds do lose about 45-50 km/h at full force on the run before T9 (fast
+      about 348 -> 300, slow about 285 -> 240 km/h, read off the validation figure),
+      against the measured 52 km/h, mostly as PART (deploy cut to 0) rather than
+      SUPER. The criterion counted SUPER or LIFT by registration; the measured trace
+      cannot separate clipping from super clipping (stated at registration).
+  (4) main straight mostly PART in the model, consistent with the measured 298 km/h
+      plateau.
+A test built on (3) would be designed after this run: it can be registered only as a
+new, labelled post-hoc test and cannot change this verdict.
 """
 import argparse
 import sys
