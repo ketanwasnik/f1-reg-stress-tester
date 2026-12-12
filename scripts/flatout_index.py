@@ -472,7 +472,15 @@ from stresstest.hazard import flatout as fo  # noqa: E402
 
 # ---------------------------------------------------------------- protocol ----
 DS = 6.0
-CAPS = (8.5, 4.0)
+CAPS = (8.5, 4.0)                 # Suzuka / Monza (rulebook key sweep)
+
+
+def caps():
+    """C5.2.10 caps of the active circuit (decision 79 (a')): the registry's own
+    recharge_caps_mj where set (Melbourne 7 MJ), else CAPS."""
+    from stresstest.world.circuits import get_circuit
+    own = get_circuit(CIRCUIT).recharge_caps_mj
+    return CAPS if own is None else tuple(float(c) for c in own)
 W_RELAX = R_RELAX = 40.0          # MJ, DERIVED slack bound (docstring)
 U_FEAS = 1e-4                     # C0 friction-use feasibility margin
 E_MARGIN_MJ, SHADOW_EPS = 0.5, 1e-3   # C3
@@ -749,7 +757,7 @@ def analyse_context(geos):
     reading the saved laps."""
     out = {"ref": {}, "free": {}, "notes": []}
     for st in index_sets():
-        for cap in CAPS:
+        for cap in caps():
             rk, _, esc = ref_ranked(st, cap)
             if not rk:
                 out["notes"].append(f"{st} {cap:g} MJ: no successful reference")
@@ -795,7 +803,7 @@ def analyse_context(geos):
                               floor=max(floors) if floors else 0.0)
     out["res_f"] = max(out["res_f_parts"].values())          # decision 53
     out["dtem"] = {(st, cap): fo.dt_em(out["ref"][(st, cap)]["lap"], out["free"][st]["lap"])
-                   for st in out["free"] for cap in CAPS if (st, cap) in out["ref"]}
+                   for st in out["free"] for cap in caps() if (st, cap) in out["ref"]}
     return out
 
 
@@ -867,13 +875,13 @@ def db_lines(res, circuit=None, world=None):
     if ref:
         L.append(f"DB1 (measured): worst f_lift^t "
                  f"{100 * max(r['sh']['time']['lift'] for r in ref.values()):.3f} %")
-    for cap in CAPS:
+    for cap in caps():
         if ("r26", cap) in ref and ("r27", cap) in ref:
             a, b = (ref[(s, cap)]["sh"]["time"]["flat"] for s in ("r26", "r27"))
             flag = "" if abs(b - a) > rf else "  below resolution"
             L.append(f"DB3[{cap:g}] (measured): f_flat r26 {a:.3f} -> r27 {b:.3f} "
                      f"({100 * (b - a):+.1f} pp){flag}")
-    for cap in CAPS:
+    for cap in caps():
         e2, e4, e5 = est[cap]
         if ("r26", cap) in dtem and ("r27", cap) in dtem:
             d = dtem[("r27", cap)] - dtem[("r26", cap)]
@@ -900,7 +908,7 @@ def db_lines(res, circuit=None, world=None):
              "verdict ---")
     if ref:
         L.append(f"  B1: {held(all(r['sh']['time']['lift'] <= rf for r in ref.values()))}")
-    for cap in CAPS:
+    for cap in caps():
         if ("r26", cap) in dtem and ("r27", cap) in dtem:
             L.append(f"  B2[{cap:g}]: {held(dtem[('r27', cap)] < dtem[('r26', cap)] - rt)}")
         if ("r26", cap) in ref and ("r27", cap) in ref:
@@ -928,9 +936,9 @@ def table(res):
                  f"floor {f['floor']:.4f}  three-pass dev {100 * f['v2']:.2f} %  "
                  f"esc {'Y' if f['esc'] else 'n'}")
     if suzuka_ctx() and all((s, c) in res["ref"] for s in ("r26", "r27") + SUZUKA_RUNGS
-                            for c in CAPS):
+                            for c in caps()):
         L.append("  attribution of f_flat^t (Suzuka rungs; I = interaction):")
-        for cap in CAPS:
+        for cap in caps():
             x = {s: res["ref"][(s, cap)]["sh"]["time"]["flat"]
                  for s in ("r26", "r27") + SUZUKA_RUNGS}
             at = fo.attribution(x["r26"], x["r27"], {k: x[k] for k in SUZUKA_RUNGS})
@@ -1139,7 +1147,7 @@ def diag():
     free_rows, v1, v1_rows = {}, {}, {}
     for st in sorted(set(index_sets()) | set(free_sets()), key=list(index_sets()).index):
         geo = geometry(st)
-        for cap in (CAPS if st in index_sets() else ()):
+        for cap in (caps() if st in index_sets() else ()):
             rk = ref_ranked(st, cap)[0]
             if not rk:
                 print(f"--- {st} {cap:g} MJ: no successful reference")

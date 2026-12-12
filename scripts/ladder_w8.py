@@ -1171,7 +1171,7 @@ def env_file(stem, cap, side, start):
 def caps_of(stem):
     from stresstest.rulebook.loader import load_rulebook
     from collocate_gate1 import energy_rules
-    return tuple(energy_rules(load_rulebook(stem))["recharge_caps"])
+    return tuple(energy_rules(load_rulebook(stem), CIRCUIT)["recharge_caps"])
 
 
 def common_dt():
@@ -1294,9 +1294,7 @@ def w8_window():
         b = build_windows()
     else:
         # The window is named by its index in the NOMINAL (mu x1.0) build and must be
-        # the SAME stretch (apex pair) in the world's own build: at mu x0.9 an extra
-        # boundary (2nd Roggia apex) shifts every later index by one, so an index taken
-        # from the world's build would pick the wrong window (found in the sandbox).
+        # the SAME stretch (apex pair) in the world's own build.
         from stresstest.world.circuits import bracket_world, get_circuit
         nom = build_windows(CIRCUIT, 1.0)
         w_nom = {w.index: w for w in nom["wins"]}[WINDOW]

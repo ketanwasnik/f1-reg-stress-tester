@@ -75,17 +75,36 @@ SHADOW_BAND = (0.1, 0.5)            # s/MJ: marginal lap-time value of recharge
 BUDGET_BINDS = True                 # the cap should bind on the real lap
 
 
-def energy_rules(rb):
+def energy_rules(rb, circuit=None):
     """The rule-version-dependent energy values the step-5 layer needs, read from
     the loaded rulebook (Rule 23; values verified against the TR extracts):
       ers_cap        [kW] C5.2.7  absolute ERS-K DC power (R26 350, R27 375)
       soc_window     [MJ] C5.2.9  ES state-of-charge window (R26 4.0, R27 4.5)
       recharge_caps  [MJ] C5.2.10 swept caps, in RECHARGE_SWEEP_KEYS order
+    circuit (key, optional; decision 79 (a')): None, or a circuit whose registry
+    recharge_caps_mj is None, gives the key sweep above unchanged. A circuit with its
+    own caps gets those, each checked inside [quali_floor_ii, base] of the loaded
+    rulebook (the range C5.2.10 i / ii can set for Qualifying), and a circuit with
+    rule_versions refuses any other version. Both refusals raise before any solve.
     """
     rc = rb.values["C5.2.10"].value
+    caps = tuple(float(rc[k]) for k in RECHARGE_SWEEP_KEYS)
+    if circuit is not None:
+        from stresstest.world.circuits import get_circuit
+        circ = get_circuit(circuit)
+        if circ.rule_versions is not None and rb.name not in circ.rule_versions:
+            raise ValueError(f"{circ.name}: rule version {rb.name} not allowed "
+                             f"(registry rule_versions {circ.rule_versions})")
+        if circ.recharge_caps_mj is not None:
+            lo, hi = float(rc["quali_floor_ii"]), float(rc["base"])
+            caps = tuple(float(c) for c in circ.recharge_caps_mj)
+            bad = [c for c in caps if not lo <= c <= hi]
+            if not caps or bad:
+                raise ValueError(f"{circ.name}: recharge caps {caps} MJ outside the "
+                                 f"C5.2.10 range [{lo:g}, {hi:g}] of {rb.name}")
     return dict(ers_cap=float(rb.values["C5.2.7"].value),
                 soc_window=float(rb.values["C5.2.9"].value),
-                recharge_caps=tuple(float(rc[k]) for k in RECHARGE_SWEEP_KEYS),
+                recharge_caps=caps,
                 version=rb.name)
 
 

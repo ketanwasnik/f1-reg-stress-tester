@@ -54,6 +54,16 @@ What lives here (rule-free inputs only; rule values stay in the rulebook):
                            point below 100 m/s is unchanged, and the T1 table check
                            found the R26 Suzuka references unaffected (|dP_ice| <=
                            6e-12 kW, linear caps identical), so they stand.
+  recharge_caps_mj         per-circuit C5.2.10 per-lap Recharge caps [MJ], or None.
+                           None (Suzuka, Monza) = the rulebook key sweep
+                           (collocate_gate1.RECHARGE_SWEEP_KEYS: base, quali_floor_ii),
+                           so those circuits run exactly what they ran before decision
+                           79. A tuple replaces the sweep for that circuit only
+                           (decision 79 (a')); collocate_gate1.energy_rules refuses any
+                           value outside [quali_floor_ii, base] of the loaded rulebook,
+                           i.e. outside what C5.2.10 i or ii could set for Qualifying.
+  rule_versions            rule versions a circuit may be solved under, or None (any).
+                           energy_rules refuses any other version before a solve.
   melbourne                Gate 2b (decision 75 (a)): 2026 Australian GP qualifying,
                            R26 only, one cap (7 MJ, press, PUBLIC). The Suzuka car,
                            ASSUMED transfer: q_d bracket [0.4798, 0.9347] (decision 76
@@ -65,6 +75,13 @@ What lives here (rule-free inputs only; rule values stay in the rulebook):
                            transfer is kept with mu carried as x0.9 / x1.1, as Monza,
                            and every Melbourne result is labelled "grip not validated
                            at Melbourne". v_grid_hi: default until grid_preflight runs.
+                           Recharge cap (decision 79 (a')): one cap, 7.0 MJ, PUBLIC
+                           (press: the FIA cut the Australia quali recharge limit to 7
+                           MJ; the event document is not available). Which C5.2.10
+                           clause sets it is open (reading A9): i (event-wide, 7 MJ)
+                           or ii (Qualifying, no less than 4 MJ). The value is legal
+                           under either; the bound check is what the code enforces.
+                           rule_versions ("R26",): decision 75 (a), R26 only.
   legacy_paths             False for every circuit since v20 (Suzuka's v19 folders
                            at data/mesh_conv/<VERSION>-<FORM>/ were archived as *_v19).
                            Every circuit writes one level down, and each bracket world
@@ -97,6 +114,8 @@ class Circuit:
     q_d_bracket: tuple | None = None       # (q_lo, q_hi) kg/m carried as a bracket
     v_grid_hi: float = 100.0               # m/s; top of the solver's cap-table speed
                                            # grid (collocate_gate1.cap_grid)
+    recharge_caps_mj: tuple | None = None  # C5.2.10 caps [MJ]; None = rulebook sweep
+    rule_versions: tuple | None = None     # allowed rule versions; None = any
 
     def require_q_d(self) -> float:
         """The fitted q_d^S; raises before any solve if this circuit has none yet."""
@@ -141,7 +160,9 @@ CIRCUITS = {
         legacy_paths=False,
         grip_fixed=(1.6574898795376316, 3.332071119105189),
         mu_scale_bracket=(0.9, 1.1),
-        q_d_bracket=(0.4798, 0.9347)),
+        q_d_bracket=(0.4798, 0.9347),
+        recharge_caps_mj=(7.0,),            # PUBLIC (press), decision 79 (a')
+        rule_versions=("R26",)),            # decision 75 (a)
 }
 
 
