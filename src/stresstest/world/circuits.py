@@ -192,18 +192,45 @@ def get_circuit(key: str | None = None) -> Circuit:
 
 WORLDS = ("fast", "slow")
 
+# Interior points of the bracket line, slow end at 0, fast end at 1. The endpoints are
+# the frozen fast / slow worlds and are not lambda worlds. Not part of WORLDS, so no
+# loop over the bracket worlds picks them up.
+LAMBDAS = {"lam25": 0.25, "lam50": 0.5, "lam75": 0.75}
+LAMBDA_CIRCUITS = ("suzuka", "monza")
+
+
+def bracket_line(ends: tuple, lam: float) -> float:
+    """slow + lam (fast - slow); lam 0 gives the slow end, 1 the fast end."""
+    slow, fast = ends
+    return slow + lam * (fast - slow)
+
+
+def lambda_world(circuit: Circuit, world: str) -> dict:
+    """The car at one interior point of the bracket line: q_d and mu_scale move
+    together from the slow world (lam 0) to the fast world (lam 1)."""
+    if circuit.key not in LAMBDA_CIRCUITS:
+        raise ValueError(f"{circuit.name} has no lambda worlds (got {world!r})")
+    lam = LAMBDAS[world]
+    slow, fast = bracket_world(circuit, "slow"), bracket_world(circuit, "fast")
+    return dict(name=world,
+                q_d=float(bracket_line((slow["q_d"], fast["q_d"]), lam)),
+                mu_scale=float(bracket_line((slow["mu_scale"], fast["mu_scale"]), lam)))
+
 
 def bracket_world(circuit: Circuit, world: str | None = None) -> dict:
     """The car of one bracket world (decision 29g): dict(name, q_d, mu_scale).
     A circuit without brackets has one world, 'nominal' (world None), with its fitted
     q_d (none since v20). A bracketed circuit (both, v20) needs world 'fast' (q_lo,
     mu x high) or 'slow' (q_hi, mu x low): the two extremes that bound the car's
-    speed. Suzuka has no mu bracket, so its worlds differ in q_d only."""
+    speed. Suzuka has no mu bracket, so its worlds differ in q_d only. A LAMBDAS name
+    gives an interior point of the bracket line (lambda_world)."""
     bracketed = circuit.q_d_bracket is not None or circuit.mu_scale_bracket is not None
     if not bracketed:
         if world not in (None, "nominal"):
             raise ValueError(f"{circuit.name} has no bracket worlds (got {world!r})")
         return dict(name="nominal", q_d=circuit.require_q_d(), mu_scale=1.0)
+    if world in LAMBDAS:
+        return lambda_world(circuit, world)
     if world not in WORLDS:
         raise ValueError(f"{circuit.name} is bracketed: world must be one of {WORLDS}, "
                          f"got {world!r}")
