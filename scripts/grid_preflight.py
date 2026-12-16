@@ -130,6 +130,40 @@ speed), 8.1 km/h under the pass line. GP1-GP4 print n/a: not run (Suzuka / Monza
 Note: grid_preflight_engineering.png is one figure for every circuit in the run, so a
 Melbourne-only run overwrites it; `report --circuit suzuka monza` re-draws theirs from
 the saved files (no OpenF1).
+
+LAMBDA WORLDS (registered BEFORE the run). Interior points of the bracket line,
+world/circuits.py LAMBDAS (lam25 / lam50 / lam75; q_d and mu_scale together, slow end
+0, fast end 1), before any solve in them. Sets r26, r27 (the crossover sets); circuits
+Suzuka, Monza; 12 cases. Grids as in world/circuits.py (Suzuka 112.1429, Monza 120
+m/s). G0, C1, C2 judged per case as above; GP1-GP4 judge fast / slow cases only.
+Predictions (PASS / PREDICTION MISSED, recorded):
+  GPL1  every lambda case passes G0. Basis: every r26 / r27 endpoint peak (record
+        above) is below its pass line, Monza fast r27 by 21.8 km/h.
+  GPL2  each lambda peak lies within [min, max] of its set's slow and fast endpoint
+        peaks, widened by C1_TOL_MS (the QSS explicit-step allowance). Basis: lower q_d
+        and higher mu raise the forward pass; not a bound, since lower q_d also lowers
+        the braking pass (drag helps braking). Endpoints read from the saved fast /
+        slow file of the same circuit; NOT JUDGED without it.
+Failure rule: as above. A Monza lambda G0 FAIL stops the sweep there (its frozen
+references have no table check here): a separate decision.
+Saved: data/grid_preflight/grid_preflight_<circuit>_lambda.npz (the fast / slow file
+is not touched). Figures: grid_preflight_<circuit>_lambda_validation.png (QSS v(s) per
+lambda world), grid_preflight_lambda_engineering.png (peak along the bracket line).
+  .venv\\Scripts\\python -u scripts\\grid_preflight.py run --lambda > data\\grid_preflight_lambda.txt 2>&1
+
+Lambda RUN RECORD (data\\grid_preflight_lambda.txt). QSS peaks [km/h], lam25 / lam50 /
+lam75 (endpoints slow .. fast from the v20 record):
+  Suzuka  r26 329.0 / 340.0 / 344.5 (317.2 .. 349.0)   r27 324.4 / 337.4 / 352.0
+          (312.7 .. 368.4); q_d 0.82098 / 0.70725 / 0.59352, mu 1.6575 (live fit)
+  Monza   r26 344.9 / 347.7 / 350.5 (342.3 .. 353.5)   r27 361.5 / 374.7 / 389.6
+          (349.8 .. 406.6); q_d 0.56122 / 0.49135 / 0.42148, mu 1.5742 / 1.6570 / 1.7399
+G0, C1, C2 PASS 12/12. GPL1 PASS, GPL2 PASS (every peak strictly inside its endpoint
+range; every set rises with lambda). Failure rule: no G0 FAIL, grid tops unchanged
+(Suzuka 112.1429, Monza 120 m/s). Highest peak Monza r27 lam75, 38.8 km/h under the
+pass line. Monza r26 peaks sit on their descent terminal speed (taper equilibrium,
+as at the endpoints).
+Note (not a check): the full-deploy QSS has no energy limit, so its r26 / r27 order
+is not L2. Suzuka QSS r26 leads at lam25 and lam50 and trails at lam75.
 """
 import argparse
 import sys
@@ -149,6 +183,8 @@ DEFAULT_CIRCUITS = ("suzuka", "monza")   # a bare run re-runs no new circuit
 V20_CIRCUITS = ("suzuka", "monza")       # GP1-GP4 were registered for these
 MEL_LABEL = "grip not validated at Melbourne"     # decision 78 (a)
 WORLD_NAMES = ("fast", "slow")
+LAMBDA_SETS = ("r26", "r27")
+LAMBDA_KEYS = ("suzuka", "monza")
 V_CEIL_PREFLIGHT = 150.0      # m/s; QSS straight-line ceiling for this check only
 RAISE_FACTOR = 1.06           # decision 29h headroom, reused by the failure rule
 C1_TOL_MS = 0.1               # m/s; QSS explicit-step overshoot allowance
@@ -208,9 +244,10 @@ def judge_predictions(cases):
     def g0(sel):
         hit = [c["G0"] for k, c in cases.items() if sel(*k)]
         return hit
-    gp1 = g0(lambda c, s, w: c in V20_CIRCUITS and s in GP1_SETS)
+    gp1 = g0(lambda c, s, w: c in V20_CIRCUITS and s in GP1_SETS and w in WORLD_NAMES)
     gp2 = g0(lambda c, s, w: c in V20_CIRCUITS and w == "slow")
-    gp3 = g0(lambda c, s, w: c == "monza" and s in ("r26", "r27", "r27_a5"))
+    gp3 = g0(lambda c, s, w: c == "monza" and s in ("r26", "r27", "r27_a5")
+             and w in WORLD_NAMES)
     gp4 = g0(lambda c, s, w: c == "suzuka" and w == "fast" and s in GP4_SETS)
     gpm = g0(lambda c, s, w: c == "melbourne" and s == "r26")
     out = dict(GP1=all(gp1) if gp1 else None,
@@ -220,6 +257,37 @@ def judge_predictions(cases):
     if gpm:                                # Melbourne cases only (decision 82 (a))
         out["GPM"] = all(gpm)
     return out
+
+
+def judge_gpl2(peak, ends, tol=C1_TOL_MS):
+    """GPL2 for one case: peak [m/s] within [min, max] of the endpoint peaks, +-tol.
+    ends None (no endpoint file) -> None."""
+    if ends is None:
+        return None
+    lo, hi = min(ends), max(ends)
+    return bool(lo - tol <= peak <= hi + tol)
+
+
+def judge_lambda(cases, ends):
+    """cases: {(circuit, set, lambda world): dict with G0, peak}; ends: {(circuit,
+    set): (slow peak, fast peak)}. Returns ({GPL1, GPL2}, {case: GPL2 bool or None})."""
+    per = {k: judge_gpl2(c["peak"], ends.get(k[:2])) for k, c in cases.items()}
+    judged = [v for v in per.values() if v is not None]
+    gpl2 = None if len(judged) < len(per) or not judged else all(judged)
+    return dict(GPL1=all(c["G0"] for c in cases.values()) if cases else None,
+                GPL2=gpl2), per
+
+
+def endpoint_peaks(key, sets=LAMBDA_SETS):
+    """{(circuit, set): (slow, fast) peak [m/s]} from the saved fast / slow file."""
+    d = load_saved(key)
+    if d is None:
+        return {}
+    si = [str(s) for s in d["sets"]]
+    wi = [str(w) for w in d["worlds"]]
+    return {(key, s): (float(d["peak"][si.index(s), wi.index("slow")]),
+                       float(d["peak"][si.index(s), wi.index("fast")]))
+            for s in sets if s in si}
 
 
 def table_deltas(tab_old, tab_new, v_eval):
@@ -279,16 +347,16 @@ def world_car(cb, world_name):
     return w["q_d"], cb["circ"].grip_fixed[0] * w["mu_scale"], cb["circ"].grip_fixed[1]
 
 
-def run_circuit(key):
+def run_circuit(key, sets=None, worlds=WORLD_NAMES, suffix=""):
     from stresstest.physics import qss
     from stresstest.physics.eom import resistive_force
     from stresstest.rulebook.loader import load_rulebook
     from stresstest.rulebook.session import quali_deploy_key
     from plot_gate1_qss import make_closures
     cb = build_circuit(key)
-    sets = sets_for(key)
+    sets = sets or sets_for(key)
     th_min = float(np.min(cb["theta"]))
-    n = (len(sets), len(WORLD_NAMES))
+    n = (len(sets), len(worlds))
     peak, vt_flat, vt_desc, q_d_a, mu_a, q_l_a = (np.full(n, np.nan) for _ in range(6))
     s_peak = np.full(n, np.nan)
     v_prof = np.full(n + (len(cb["s"]),), np.nan)
@@ -297,7 +365,7 @@ def run_circuit(key):
         rb = load_rulebook(st)
         rules.append(f"{rb.name}:{quali_deploy_key(rb)}")
         drive, deploy = make_closures(rb, cb["sched"])
-        for j, wn in enumerate(WORLD_NAMES):
+        for j, wn in enumerate(worlds):
             q_d, mu, q_l = world_car(cb, wn)
             res = qss.solve_qss(cb["s"], cb["kappa"], cb["theta"], cb["m"], mu, q_l,
                                 q_d, drive, deploy, lap_length=cb["world"]["lap_length"],
@@ -317,8 +385,8 @@ def run_circuit(key):
                   f"at s {s_peak[i, j]:6.0f} m (lap {res.lap_time_s:.3f} s)", flush=True)
         keys.append(st)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    np.savez(OUT_DIR / f"grid_preflight_{key}.npz", sets=np.array(keys),
-             worlds=np.array(WORLD_NAMES), rules=np.array(rules), s=cb["s"],
+    np.savez(OUT_DIR / f"grid_preflight_{key}{suffix}.npz", sets=np.array(keys),
+             worlds=np.array(worlds), rules=np.array(rules), s=cb["s"],
              v=v_prof, peak=peak, s_peak=s_peak, vt_flat=vt_flat, vt_desc=vt_desc,
              q_d=q_d_a, mu=mu_a, q_l=q_l_a, theta_min=th_min, m=cb["m"],
              v_grid_hi=cb["circ"].v_grid_hi, v_ceiling_default=qss.V_CEILING_DEFAULT,
@@ -326,8 +394,8 @@ def run_circuit(key):
     return cb
 
 
-def load_saved(key):
-    f = OUT_DIR / f"grid_preflight_{key}.npz"
+def load_saved(key, suffix=""):
+    f = OUT_DIR / f"grid_preflight_{key}{suffix}.npz"
     if not f.exists():
         return None
     return dict(np.load(f, allow_pickle=False))
@@ -447,6 +515,11 @@ def report(keys, built=None):
 
 # --------------------------------------------------------------- figures ------
 def draw(data, cases):
+    draw_profiles(data)
+    draw_engineering(data)
+
+
+def draw_profiles(data, suffix=""):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -456,7 +529,8 @@ def draw(data, cases):
             print(f"   figure {key}: speed profile out of range -- not drawn")
             continue
         vh = float(d["v_grid_hi"])
-        fig, axes = plt.subplots(2, 1, figsize=(11, 7), sharex=True)
+        nw = len(d["worlds"])
+        fig, axes = plt.subplots(nw, 1, figsize=(11, 3.5 * nw), sharex=True)
         for j, (ax, wn) in enumerate(zip(axes, d["worlds"])):
             for i, st in enumerate(d["sets"]):
                 ax.plot(d["s"] / 1e3, MS_TO_KMH * v[i, j], lw=0.9, label=str(st))
@@ -471,8 +545,14 @@ def draw(data, cases):
         fig.suptitle(f"G0 validation: QSS upper-bound speed per set, {key} "
                      f"(grid top {MS_TO_KMH*vh:.0f} km/h)")
         fig.tight_layout()
-        fig.savefig(HERE / f"grid_preflight_{key}_validation.png", dpi=130)
+        fig.savefig(HERE / f"grid_preflight_{key}{suffix}_validation.png", dpi=130)
         plt.close(fig)
+
+
+def draw_engineering(data):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
     fig, axes = plt.subplots(1, len(data), figsize=(6 * len(data), 5), squeeze=False)
     for ax, (key, d) in zip(axes[0], data.items()):
         vh = float(d["v_grid_hi"])
@@ -499,13 +579,131 @@ def draw(data, cases):
     plt.close(fig)
 
 
+def report_lambda(keys, built=None):
+    from stresstest.world.circuits import LAMBDAS
+    built = built or {}
+    cases, data, ends = {}, {}, {}
+    for key in keys:
+        d = load_saved(key, "_lambda")
+        if d is None:
+            print(f"=== {key}: no saved lambda preflight (run it first) ===")
+            continue
+        data[key] = d
+        cases.update(cases_of(key, d))
+        ends.update(endpoint_peaks(key))
+    if not cases:
+        return
+    gpl, per = judge_lambda(cases, ends)
+    for key, d in data.items():
+        vh = float(d["v_grid_hi"])
+        print(f"\n=== G0 grid pre-flight, lambda worlds [{key}]: grid top {vh:g} m/s "
+              f"({MS_TO_KMH*vh:.1f} km/h), pass line {MS_TO_KMH*(vh-GRID_MARGIN_MS):.1f} "
+              f"km/h; m {float(d['m']):g} kg ===")
+        print(f"   {'set':5s} {'world':5s} {'lam':>5s} {'q_d':>8s} {'mu':>6s} {'peak':>7s} "
+              f"{'desc-term':>9s} {'slow..fast end peaks':>21s}  G0    C1    C2    GPL2")
+        for i, st in enumerate(d["sets"]):
+            for j, wn in enumerate(d["worlds"]):
+                k = (key, str(st), str(wn))
+                c, e = cases[k], ends.get(k[:2])
+                rng = (f"{MS_TO_KMH*e[0]:7.1f} .. {MS_TO_KMH*e[1]:7.1f}" if e
+                       else "n/a".rjust(18))
+                print(f"   {str(st):5s} {str(wn):5s} {LAMBDAS[str(wn)]:5.2f} "
+                      f"{float(d['q_d'][i, j]):8.5f} {float(d['mu'][i, j]):6.4f} "
+                      f"{MS_TO_KMH*c['peak']:7.1f} {MS_TO_KMH*c['vt_desc']:9.1f} "
+                      f"{rng:>21s}  {pf(c['G0']):5s} {pf(c['C1']):5s} {pf(c['C2']):5s} "
+                      f"{pm(per[k])}")
+            print(f"   {'':5s} rules {str(d['rules'][i])}")
+    print("\n=== registered checks ===")
+    for chk in ("G0", "C1", "C2"):
+        bad = [k for k, c in cases.items() if not c[chk]]
+        print(f"   {chk}: {pf(not bad)}  ({len(cases) - len(bad)}/{len(cases)} cases)"
+              + (f"  failing: {', '.join('/'.join(k) for k in bad)}" if bad else ""))
+    print("\n=== predictions ===")
+    for gp, val in gpl.items():
+        print(f"   {gp}: {pm(val)}")
+    print(f"   (GPL2 tolerance C1_TOL_MS {C1_TOL_MS:g} m/s = {MS_TO_KMH*C1_TOL_MS:.2f} km/h)")
+    print("\n=== failure rule ===")
+    for key, d in data.items():
+        fails = [k for k, c in cases.items() if k[0] == key and not c["G0"]]
+        if not fails:
+            print(f"   {key}: no G0 FAIL -> grid top stays {float(d['v_grid_hi']):g} m/s")
+            continue
+        top = float(np.nanmax(d["peak"]))
+        v_new = raised_grid_hi(top)
+        print(f"   {key}: G0 FAIL in {len(fails)} case(s); highest QSS peak "
+              f"{MS_TO_KMH*top:.1f} km/h -> proposed v_grid_hi {v_new:.4f} m/s. Not applied.")
+        if key != "suzuka":
+            print("   STOP: no table check for this circuit's frozen references here; "
+                  "a separate decision.")
+            continue
+        if key not in built:
+            print("   T1 table check needs the gear fit: run mode only")
+            continue
+        rows, ok = table_check_suzuka(built[key], v_new)
+        for wn, cap, st, dl, okr in rows:
+            if dl is None:
+                print(f"   T1 {wn} {cap:g} MJ: no R26 reference found")
+                continue
+            print(f"   T1 {wn} {cap:g} MJ (best-of '{st}'): |dP_ice| {dl['pice']:.2e} kW, "
+                  f"|d deploy| {dl['dep']:.1e} kW  {pf(okr)}")
+        print(f"   T1: {'n/a' if ok is None else pf(ok)}")
+    draw_profiles(data, "_lambda")
+    draw_lambda_engineering(data, ends)
+
+
+def draw_lambda_engineering(data, ends):
+    """Peak along the bracket line: endpoints (open) and lambda worlds (filled)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from stresstest.world.circuits import LAMBDAS
+    fig, axes = plt.subplots(1, len(data), figsize=(6 * len(data), 5), squeeze=False)
+    for ax, (key, d) in zip(axes[0], data.items()):
+        vh = float(d["v_grid_hi"])
+        lam = np.array([LAMBDAS[str(w)] for w in d["worlds"]])
+        for i, st in enumerate(d["sets"]):
+            pk = MS_TO_KMH * np.asarray(d["peak"], float)[i]
+            line, = ax.plot(lam, pk, "o", label=f"{st} lambda worlds")
+            e = ends.get((key, str(st)))
+            if e:
+                xe = np.array([0.0, 1.0])
+                ye = MS_TO_KMH * np.array(e)
+                ax.plot(xe, ye, "o", mfc="none", color=line.get_color(),
+                        label=f"{st} slow / fast")
+                ax.plot(xe, ye, ":", lw=0.8, color=line.get_color())
+        ax.axhline(MS_TO_KMH * (vh - GRID_MARGIN_MS), color="k", ls="--", lw=1.0,
+                   label="G0 pass line")
+        ax.set_xlabel("lambda (0 = slow world, 1 = fast world)")
+        ax.set_ylabel("QSS peak speed [km/h]")
+        ax.set_xlim(-0.05, 1.05)
+        ax.set_title(f"{key}: peak along the bracket line")
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=7)
+    fig.suptitle("G0 engineering, lambda worlds: dotted = straight line between "
+                 "the endpoint peaks (a guide, not a model)")
+    fig.tight_layout()
+    fig.savefig(HERE / "grid_preflight_lambda_engineering.png", dpi=130)
+    plt.close(fig)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("mode", choices=("run", "report"))
     ap.add_argument("--circuit", nargs="+", choices=CIRCUITS,
                     default=list(DEFAULT_CIRCUITS))
+    ap.add_argument("--lambda", dest="lam", action="store_true",
+                    help="lambda worlds, r26 / r27, Suzuka / Monza")
     a = ap.parse_args()
     built = {}
+    if a.lam:
+        from stresstest.world.circuits import LAMBDAS
+        keys = [k for k in a.circuit if k in LAMBDA_KEYS]
+        if a.mode == "run":
+            for key in keys:
+                print(f"=== building {key} (lambda worlds) ===", flush=True)
+                built[key] = run_circuit(key, LAMBDA_SETS, tuple(LAMBDAS), "_lambda")
+        report_lambda(keys, built)
+        return
     if a.mode == "run":
         for key in a.circuit:
             print(f"=== building {key} ===", flush=True)
