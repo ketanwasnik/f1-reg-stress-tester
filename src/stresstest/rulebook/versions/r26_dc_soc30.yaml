@@ -1,9 +1,4 @@
-# D-C rule-knob point (decision 89 (b), one knob at a time from the R26 anchor).
-# ---------------------------------------------------------------------------
-# Base r26, with ONLY C5.2.9 replaced by a SWEEP value: ES window 3 MJ. Every other
-# article is R26 Issue 21. SWEEP = a point placed on a knob axis by the registered
-# D-C sweep, not TR text; never reported as a regulation value.
-#
+
 version: R26_DC_SOC30
 base: r26
 
