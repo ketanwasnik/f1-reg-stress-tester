@@ -45,6 +45,31 @@ Judged by the report step (straight line between the frozen endpoints):
   PD2  Monza D2 < -RES_T (35.2 ms) at lam25 and lam50 (line: -0.902, -0.472 s); at lam75
        not resolved positive, D2 <= +RES_T (line: -0.042 s, about 1.2 RES_T).
 
+RUN RECORD (run 1; data\\cx_plan.txt, data\\cx_run_log.txt, data\\cx_check.txt).
+Plan: 6 cells in the registered order, 48 solves listed, no WORLD MISMATCH.
+All 6 cells DONE (24 items); no Monza r26 free lap
+needed the warm starts (the K = 3 protocol solved at every lambda; at the endpoints
+it failed only in the fast world). Best-of laps [s], ref r26 / ref r27 / free r26 /
+free r27, probe range [ms]:
+  suzuka lam50  92.698 / 92.319                      probe FAIL 11.8
+  monza  lam50  77.761 / 77.051 / 75.443 / 75.071    probe PASS  3.1
+  suzuka lam25  93.986 / 93.512                      probe FAIL 173.8
+  monza  lam75  75.712 / 74.837 / 73.882 / 72.975    probe FAIL 50.0
+  suzuka lam75  91.440 / 91.148                      probe FAIL 13.1
+  monza  lam25  79.988 / 79.219 / 77.111 / 77.205    probe PASS  2.9
+Every reference lap falls monotonically with lambda at both circuits.
+  PX0  PASS.
+  PK1  PREDICTION MISSED: lam25 FAILS at Suzuka (173.8) but PASSES at Monza (2.9).
+  PK2  PREDICTION MISSED: lam75 FAILS at both (Suzuka 13.1, Monza 50.0).
+  PT   PASS (12/12).
+multi-basin structure is not monotone along the line. 
+Suzuka: basins at every interior lambda, one optimum only at the fast end. Monza: one
+optimum at lam25 and lam50, basins 50 ms apart at lam75, one optimum at the fast end.
+The basis of PK1 / PK2 (basins fade from slow to fast) was wrong. The probe did its
+job: r27 ran K = 8 in the 4 FAIL cells. Disclosed with every lambda number: at
+Monza lam75 the basin spread (50 ms) exceeds RES_T, so a best-of-8 reference there
+is a best-of-8, not a certified optimum.
+
 Modes:
   plan               order and per-cell state from the files (no solve)
   run   [--cells]    solve in run order; --cells circuit:lamNN ... restricts
