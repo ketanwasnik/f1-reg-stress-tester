@@ -23,6 +23,9 @@ Figures:
   post11_rule_steps        Suzuka 4 MJ lap time R26 -> R27 one rule at a time (context)
   post12_monza_map         Monza outline with only W6 (main straight) highlighted
                            (hazard_windows_suzuka build_windows('monza'), as the ladder)
+  post13_suzuka_windows    Suzuka outline with every window numbered (nominal build)
+  post14_monza_windows     Monza outline with every window numbered (nominal mu x1.0
+                           build: the high-drag world splits W2 into W2a / W2b)
 
 Reference and envelope laps are found as the ladder found them: an envelope file
 names its reference start (ref_start) and lap (ref_lap); of the two envelope starts
@@ -43,6 +46,8 @@ Checks (PASS / FAIL; a FAIL means a figure would not match the frozen forecast):
   F7 the best start in post04 is the frozen reference lap (R26 and R27, 0.05 ms)
   F8 the Monza map highlights W6, it wraps the lap start, and its length is the logged
      1538 m (1 m; windows_circuit Monza record, unchanged in v20 by MP1)
+  F9 the window maps hold 15 Suzuka windows (W0-W14, h1_map report) and 7 Monza
+     windows (W0-W6, windows_circuit Monza record M0)
 
 Run (repo root):
   .venv\\Scripts\\python scripts\\post_figures.py > data\\post_figures_v20.txt 2>&1
@@ -75,6 +80,7 @@ F4_TOL_MS = 1.0
 F3_TOL = 0.05
 W8_LEN_M, W8_LEN_TOL_M = 896.0, 1.0          # hazard_windows_map legend, W8
 W6_LEN_M, W6_LEN_TOL_M = 1538.0, 1.0         # windows_circuit Monza record, W6
+N_WIN = {"suzuka": 15, "monza": 7}           # h1_map report; windows_circuit M0
 SLOW_STARTS = ("base", "pert", "pert1") + tuple(f"pert{k}" for k in range(2, 7)) + ("wref",)
 SET_STYLE = {"r26": ("2026 rules", "0.35", "-"), "r27": ("2027 rules", "C3", "-"),
              "r27_a5": ("2027 + speed taper (a5)", "C0", "--")}
@@ -331,6 +337,59 @@ def main():
         fig.savefig(OUT / fname, dpi=150)
         plt.close(fig)
 
+    def windows_map(b, title, fname):
+        geo, sc, L = b["geo"], b["world"]["scale"], float(b["L"])
+        sx = geo.s * sc
+        gx, gy = np.asarray(geo.x, float), np.asarray(geo.y, float)
+        span = max(np.ptp(gx), np.ptp(gy))
+        wins = sorted(b["wins"], key=lambda w: w.index)
+        cols = ["C0", "C1", "C2"]
+        cx, cy, placed = float(np.mean(gx)), float(np.mean(gy)), []
+        h0 = heading_at(gx, gy, 0)
+        sn = np.array([np.sin(h0), -np.cos(h0)])
+        if (gx[0] - cx) * sn[0] + (gy[0] - cy) * sn[1] < 0:   # start label away from the middle
+            sn = -sn
+        sfx, sfy = gx[0] + 0.10 * span * sn[0], gy[0] + 0.10 * span * sn[1]
+        placed += [(sfx + k * 0.04 * span, sfy) for k in (-1.5, -0.5, 0.5, 1.5)]
+        fig, ax = plt.subplots(figsize=(9, 6))
+        ax.plot(gx, gy, color="0.85", lw=9, zorder=1)
+        for k, w in enumerate(wins):
+            col = cols[k % 3]
+            if k == len(wins) - 1 and k > 0 and k % 3 == 0:   # last meets W0 across the line
+                col = cols[1]
+            m = ((sx >= w.apex_in) | (sx <= w.apex_out)) if w.wraps else \
+                ((sx >= w.apex_in) & (sx <= w.apex_out))
+            ax.plot(np.where(m, gx, np.nan), np.where(m, gy, np.nan), color=col, lw=5,
+                    zorder=2)
+            idx = np.flatnonzero(m)
+            if idx.size == 0:
+                continue
+            arc = (sx[idx] - w.apex_in) % L
+            i = int(idx[np.argmin(np.abs(arc - 0.5 * float(w.window_len)))])
+            h = heading_at(gx, gy, i)
+            nx_, ny_ = np.sin(h), -np.cos(h)              # unit normal to the right of travel
+            if (gx[i] - cx) * nx_ + (gy[i] - cy) * ny_ < 0:   # point it away from the middle
+                nx_, ny_ = -nx_, -ny_
+            d = 0.05 * span
+            while any(np.hypot(gx[i] + d * nx_ - px, gy[i] + d * ny_ - py) < 0.06 * span
+                      for px, py in placed) and d < 0.2 * span:
+                d += 0.03 * span
+            px, py = gx[i] + d * nx_, gy[i] + d * ny_
+            placed.append((px, py))
+            ax.plot([gx[i], px], [gy[i], py], color=col, lw=0.8, zorder=3)
+            ax.text(px, py, f"W{w.index}", ha="center", va="center", fontsize=9, zorder=4,
+                    bbox=dict(boxstyle="round,pad=0.2", fc="white", ec=col, lw=1))
+        ax.plot(gx[0], gy[0], marker="s", color="k", ms=6, zorder=5)
+        ax.annotate("start / finish", (gx[0], gy[0]), xytext=(sfx, sfy), ha="center",
+                    va="center", fontsize=9, arrowprops=dict(arrowstyle="-", color="0.4"))
+        ax.set_aspect("equal")
+        ax.axis("off")
+        ax.set_title(title)
+        footer(fig)
+        fig.tight_layout()
+        fig.savefig(OUT / fname, dpi=150)
+        plt.close(fig)
+
     f6 = False
     try:
         from hazard_windows_suzuka import build_windows
@@ -352,6 +411,19 @@ def main():
                   legend_loc="upper left", dir_ha="right")
     except Exception as exc:
         missing.append(f"post12 map: {exc}")
+    f9 = False
+    try:
+        from hazard_windows_suzuka import build_windows
+        built = {"suzuka": build_windows(), "monza": build_windows("monza")}
+        f9 = all(len(bb["wins"]) == N_WIN[k] for k, bb in built.items())
+        for n, (k, bb) in zip((13, 14), built.items()):
+            windows_map(bb, f"{k.title()}: every window",
+                        f"post{n}_{k}_windows.png")
+            for w in sorted(bb["wins"], key=lambda w: w.index):
+                print(f"window {k} W{w.index}: {w.apex_in:.0f} -> {w.apex_out:.0f} m "
+                      f"({w.window_len:.0f} m{', wraps' if w.wraps else ''})")
+    except Exception as exc:
+        missing.append(f"post13/14 window maps: {exc}")
 
     # -- post04: many starting points (Suzuka slow, 8.5 MJ) ----------------------
     f7 = []
@@ -648,6 +720,8 @@ def main():
     print(f"F6: {ok(f6)}  map highlights W8 ({W8_LEN_M:g} m)")
     print(f"F7: {ok(bool(f7) and all(f7))}  best start = frozen reference lap")
     print(f"F8: {ok(f8)}  Monza map highlights W6, wraps the start ({W6_LEN_M:g} m)")
+    ns, nm = N_WIN["suzuka"], N_WIN["monza"]
+    print(f"F9: {ok(f9)}  window maps hold {ns} Suzuka and {nm} Monza windows")
     print("figures:", ", ".join(sorted(x.name for x in OUT.glob("post*.png"))), "in data/post/")
 
 
