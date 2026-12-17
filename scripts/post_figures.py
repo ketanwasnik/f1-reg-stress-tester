@@ -21,6 +21,8 @@ Figures:
   post09_flat_out          flat-out time share R26 -> R27 per circuit, car, cap (frozen)
   post10_compute           solve wall-clock time of every saved lap behind the forecast
   post11_rule_steps        Suzuka 4 MJ lap time R26 -> R27 one rule at a time (context)
+  post12_monza_map         Monza outline with only W6 (main straight) highlighted
+                           (hazard_windows_suzuka build_windows('monza'), as the ladder)
 
 Reference and envelope laps are found as the ladder found them: an envelope file
 names its reference start (ref_start) and lap (ref_lap); of the two envelope starts
@@ -39,6 +41,8 @@ Checks (PASS / FAIL; a FAIL means a figure would not match the frozen forecast):
      R27 300 kW flat; a5 300 kW to 300 km/h and 0 at 345
   F6 the highlighted window is W8 and its length is the logged 896 m (1 m)
   F7 the best start in post04 is the frozen reference lap (R26 and R27, 0.05 ms)
+  F8 the Monza map highlights W6, it wraps the lap start, and its length is the logged
+     1538 m (1 m; windows_circuit Monza record, unchanged in v20 by MP1)
 
 Run (repo root):
   .venv\\Scripts\\python scripts\\post_figures.py > data\\post_figures_v20.txt 2>&1
@@ -70,6 +74,7 @@ F4_RECORD = {"fast": {"r26_l_fuel": -545.4, "r26_l_deploy": 183.0, "r26_l_soc": 
 F4_TOL_MS = 1.0
 F3_TOL = 0.05
 W8_LEN_M, W8_LEN_TOL_M = 896.0, 1.0          # hazard_windows_map legend, W8
+W6_LEN_M, W6_LEN_TOL_M = 1538.0, 1.0         # windows_circuit Monza record, W6
 SLOW_STARTS = ("base", "pert", "pert1") + tuple(f"pert{k}" for k in range(2, 7)) + ("wref",)
 SET_STYLE = {"r26": ("2026 rules", "0.35", "-"), "r27": ("2027 rules", "C3", "-"),
              "r27_a5": ("2027 + speed taper (a5)", "C0", "--")}
@@ -270,27 +275,23 @@ def main():
           and np.isclose(cap_at("r27_a5", 300.0), 300.0)
           and np.isclose(cap_at("r27_a5", 345.0), 0.0))
 
-    # -- post02: Suzuka map, W8 only ------------------------------------------
-    f6 = False
-    try:
-        from hazard_windows_suzuka import build_windows
-        b = build_windows()
+    # -- post02 / post12: circuit maps, one window each ---------------------------
+    def track_map(b, w, names, offs, title, fname, legend_loc="lower left", dir_ha="center"):
         geo, sc = b["geo"], b["world"]["scale"]
-        w8 = {w.index: w for w in b["wins"]}[8]
         sx = geo.s * sc
-        m8 = ((sx >= w8.apex_in) | (sx <= w8.apex_out)) if w8.wraps else \
-            ((sx >= w8.apex_in) & (sx <= w8.apex_out))
-        f6 = abs(float(w8.window_len) - W8_LEN_M) <= W8_LEN_TOL_M
+        mw = ((sx >= w.apex_in) | (sx <= w.apex_out)) if w.wraps else \
+            ((sx >= w.apex_in) & (sx <= w.apex_out))
         fig, ax = plt.subplots(figsize=(9, 6))
         ax.plot(geo.x, geo.y, color="0.8", lw=7, zorder=1)
-        ax.plot(np.where(m8, geo.x, np.nan), np.where(m8, geo.y, np.nan), color="C3",
-                lw=7, zorder=2, label=f"window W8: {w8.window_len:.0f} m, hairpin exit to Spoon")
-        i0 = int(np.argmin(np.abs(sx - w8.apex_in)))
-        i1 = int(np.argmin(np.abs(sx - w8.apex_out)))
-        ax.annotate("hairpin exit", (geo.x[i0], geo.y[i0]), xytext=(15, -25),
+        ax.plot(np.where(mw, geo.x, np.nan), np.where(mw, geo.y, np.nan), color="C3",
+                lw=7, zorder=2,
+                label=f"window W{w.index}: {w.window_len:.0f} m, {names[0]} to {names[1]}")
+        i0 = int(np.argmin(np.abs(sx - w.apex_in)))
+        i1 = int(np.argmin(np.abs(sx - w.apex_out)))
+        ax.annotate(names[0], (geo.x[i0], geo.y[i0]), xytext=offs[0],
                     textcoords="offset points", fontsize=10,
                     arrowprops=dict(arrowstyle="-", color="0.4"))
-        ax.annotate("Spoon", (geo.x[i1], geo.y[i1]), xytext=(-10, 20),
+        ax.annotate(names[1], (geo.x[i1], geo.y[i1]), xytext=offs[1],
                     textcoords="offset points", fontsize=10,
                     arrowprops=dict(arrowstyle="-", color="0.4"))
         from matplotlib.patches import Polygon, Rectangle
@@ -319,18 +320,38 @@ def main():
         lx, ly = -np.sin(h_car), np.cos(h_car)          # unit normal to the left of travel
         ax.annotate("direction of travel", (gx[i_car], gy[i_car]),
                     xytext=(gx[i_car] + 0.10 * span * lx, gy[i_car] + 0.10 * span * ly),
-                    ha="center", va="center", fontsize=9, color="0.3",
+                    ha=dir_ha, va="center", fontsize=9, color="0.3",
                     arrowprops=dict(arrowstyle="-", color="0.5", lw=0.8))
         ax.set_aspect("equal")
         ax.axis("off")
-        ax.set_title("Suzuka, rebuilt from public car-position data")
-        ax.legend(frameon=False, loc="lower left", fontsize=9)
+        ax.set_title(title)
+        ax.legend(frameon=False, loc=legend_loc, fontsize=9)
         footer(fig)
         fig.tight_layout()
-        fig.savefig(OUT / "post02_suzuka_map.png", dpi=150)
+        fig.savefig(OUT / fname, dpi=150)
         plt.close(fig)
+
+    f6 = False
+    try:
+        from hazard_windows_suzuka import build_windows
+        b = build_windows()
+        w8 = {w.index: w for w in b["wins"]}[8]
+        f6 = abs(float(w8.window_len) - W8_LEN_M) <= W8_LEN_TOL_M
+        track_map(b, w8, ("hairpin exit", "Spoon"), ((15, -25), (-10, 20)),
+                  "Suzuka, rebuilt from public car-position data", "post02_suzuka_map.png")
     except Exception as exc:                      # window build needs the local cache
         missing.append(f"post02 map: {exc}")
+    f8 = False
+    try:
+        from hazard_windows_suzuka import build_windows
+        b = build_windows("monza")
+        w6 = {w.index: w for w in b["wins"]}[6]
+        f8 = bool(w6.wraps) and abs(float(w6.window_len) - W6_LEN_M) <= W6_LEN_TOL_M
+        track_map(b, w6, ("Parabolica exit", "Rettifilo"), ((30, -4), (-10, 20)),
+                  "Monza, rebuilt from public car-position data", "post12_monza_map.png",
+                  legend_loc="upper left", dir_ha="right")
+    except Exception as exc:
+        missing.append(f"post12 map: {exc}")
 
     # -- post04: many starting points (Suzuka slow, 8.5 MJ) ----------------------
     f7 = []
@@ -626,6 +647,7 @@ def main():
     print(f"F5: {ok(bool(f5))}  deploy limits vs the rule text")
     print(f"F6: {ok(f6)}  map highlights W8 ({W8_LEN_M:g} m)")
     print(f"F7: {ok(bool(f7) and all(f7))}  best start = frozen reference lap")
+    print(f"F8: {ok(f8)}  Monza map highlights W6, wraps the start ({W6_LEN_M:g} m)")
     print("figures:", ", ".join(sorted(x.name for x in OUT.glob("post*.png"))), "in data/post/")
 
 
