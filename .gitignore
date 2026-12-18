@@ -50,5 +50,23 @@ htmlcov/
 *.swp
 .DS_Store
 Thumbs.db
-scripts/*.png
 scripts/diag_gate1_warmstart.py
+# Figures from older model runs, kept locally only
+scripts/collocate_gate1_*.png
+scripts/corner_speed_diag_*.png
+scripts/envelope_*.png
+scripts/fit_drag_circuit_*.png
+scripts/fit_gate1_*.png
+scripts/fused_geometry_*.png
+scripts/grid_check_*.png
+scripts/grip_fit_peak_*.png
+scripts/h1_*.png
+scripts/implied_deploy_*.png
+scripts/ladder_w8_traces_*.png
+scripts/mesh_*.png
+!scripts/mesh_convergence_*.png
+scripts/plot_energy_ledger.png
+scripts/plot_gate1_qss_*.png
+scripts/plot_physics_kernel.png
+scripts/plot_powertrain.png
+scripts/plot_suzuka_aero_drag.png
